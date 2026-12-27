@@ -170,8 +170,8 @@ _.env.pipeline.production.local
 .test-server/
 
 # Local agent instructions, memory, credentials and scratch work
-/AGENTS.md
-/CLAUDE.md
+/AGENTS.local.md
+/CLAUDE.local.md
 /memory/
 .claude/
 .codex/
