@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
+import { readVoiceNote } from "@/api/readVoiceNote";
 import { t } from "@/i18n";
 import { sendFailureDetail } from "@/sessions/rpcProblemModel";
 import { parseMeta, readControls } from "@/sessions/controlsModel";
@@ -125,7 +126,9 @@ function SessionView({ id }: { id: string }) {
         const root = meta.path ?? "";
         return sessionMediaLoader(async (path) => {
             if (!machineId) throw new Error("offline");
-            const r = await sessionRpc<{ content: string }>(machineId, "readFile", { path: toolImageFilePath(root, path) });
+            const absolute = toolImageFilePath(root, path);
+            if (/\.wav$/i.test(path)) return readVoiceNote((method, params) => sessionRpc(machineId, method, params), absolute);
+            const r = await sessionRpc<{ content: string }>(machineId, "readFile", { path: absolute });
             return r.content;
         });
     }, [meta.machineId, meta.path]);
