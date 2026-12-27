@@ -47,6 +47,7 @@ export function WorkspacePanel({
     agent,
     logPath,
     panel,
+    initialFile,
 }: {
     sid: string;
     root: string;
@@ -54,6 +55,7 @@ export function WorkspacePanel({
     agent: string | null;
     logPath: string | null;
     panel: PanelId;
+    initialFile?: string;
 }) {
     // the rail (desktop) or the tab bar (phone) picks and closes the panel, so the head only names it
     const current = PANELS.find((p) => p.id === panel) ?? PANELS[0]!;
@@ -72,7 +74,7 @@ export function WorkspacePanel({
             ) : !root || !machineId ? (
                 <p className="panel-note">{t(root ? "sessionUnreachable" : "noSessionFolder")}</p>
             ) : panel === "files" ? (
-                <FilesPanel machineId={machineId} root={root} />
+                <FilesPanel machineId={machineId} root={root} initialFile={initialFile} />
             ) : (
                 <GitPanel machineId={machineId} root={root} />
             )}
@@ -82,7 +84,7 @@ export function WorkspacePanel({
 
 // ---- files ----
 
-function FilesPanel({ machineId, root }: { machineId: string; root: string }) {
+function FilesPanel({ machineId, root, initialFile }: { machineId: string; root: string; initialFile?: string }) {
     const [dir, setDir] = useState(root);
     const [entries, setEntries] = useState<DirEntry[] | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -103,7 +105,7 @@ function FilesPanel({ machineId, root }: { machineId: string; root: string }) {
     );
     useEffect(() => void load(dir), [load, dir]);
 
-    const open = async (path: string) => {
+    const open = useCallback(async (path: string) => {
         setFile({ path, view: null, error: null });
         try {
             const r = await sessionRpc<{ content: string }>(machineId, "readFile", { path });
@@ -111,7 +113,10 @@ function FilesPanel({ machineId, root }: { machineId: string; root: string }) {
         } catch (e) {
             setFile({ path, view: null, error: errText(e) });
         }
-    };
+    }, [machineId]);
+    useEffect(() => {
+        if (initialFile) void open(joinPath(root, initialFile));
+    }, [initialFile, open, root]);
 
     if (file) return <FileViewer path={file.path} root={root} view={file.view} error={file.error} onBack={() => setFile(null)} />;
 
