@@ -100,6 +100,7 @@ it("records once on a long Space press and leaves the WAV ready to send", () => 
     expect(space(input, "keydown", { repeat: true })).toBe(true);
     expect(mocks.start).toHaveBeenCalledOnce();
     space(window, "keyup");
+    act(() => vi.advanceTimersByTime(80));
     expect(el.querySelector(".file-chip-name")?.textContent).toBe(file.name);
     expect(mocks.send).not.toHaveBeenCalled();
     click("button[type=submit]");
@@ -127,6 +128,7 @@ it("cancels a short press and releases a pending mic request on focus loss", () 
     act(() => vi.advanceTimersByTime(400));
     act(() => { window.dispatchEvent(new Event("blur")); });
     space(window, "keyup");
+    act(() => vi.advanceTimersByTime(80));
     expect(finish).toHaveBeenCalledOnce();
     expect(el.querySelector(".note-mic")).toBeTruthy();
     expect(el.querySelector(".file-chip")).toBeNull();
@@ -152,6 +154,7 @@ it.each([2, 5, 30])("keeps recording through %i seconds of Space repeats and foc
     expect(mocks.close).not.toHaveBeenCalled();
     expect(space(document.activeElement!, "keyup")).toBe(true);
     space(window, "keyup");
+    act(() => vi.advanceTimersByTime(80));
     expect(finish).toHaveBeenCalledOnce();
     expect(mocks.send).not.toHaveBeenCalled();
     click("button[type=submit]");
@@ -171,4 +174,57 @@ it("stages once on window blur and suppresses trailing repeats until release", (
     expect(finish).toHaveBeenCalledOnce();
     expect(el.querySelectorAll(".file-chip-name")).toHaveLength(1);
     expect(mocks.send).not.toHaveBeenCalled();
+});
+
+it("keeps one recording through three seconds of X11 Space keyup/keydown pairs", () => {
+    const input = shortcut();
+    const finish = vi.fn(() => file);
+    mocks.start.mockReturnValue({ finish, close: mocks.close });
+    space(input);
+    for (let ms = 33; ms + 5 <= 3000; ms += 33) {
+        act(() => vi.advanceTimersByTime(ms === 33 ? 33 : 28));
+        expect(space(input, "keyup")).toBe(true);
+        act(() => vi.advanceTimersByTime(5));
+        expect(space(input, "keydown", { repeat: ms % 2 === 0 })).toBe(true);
+        expect(mocks.start).toHaveBeenCalledTimes(ms + 5 < 300 ? 0 : 1);
+        expect(finish).not.toHaveBeenCalled();
+        expect(mocks.close).not.toHaveBeenCalled();
+    }
+    act(() => vi.advanceTimersByTime(25));
+    expect(space(input, "keyup")).toBe(true);
+    act(() => vi.advanceTimersByTime(79));
+    expect(finish).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(finish).toHaveBeenCalledOnce();
+    expect(el.querySelectorAll(".file-chip-name")).toHaveLength(1);
+});
+
+it("does not start the mic when a short press ends just before the threshold", () => {
+    const input = shortcut();
+    space(input);
+    act(() => vi.advanceTimersByTime(299));
+    space(input, "keyup");
+    act(() => vi.advanceTimersByTime(100));
+    expect(mocks.start).not.toHaveBeenCalled();
+});
+
+it("survives the first repeat at 540 ms and clears a pending release on hide", () => {
+    const input = shortcut();
+    const finish = vi.fn(() => file);
+    mocks.start.mockReturnValue({ finish, close: mocks.close });
+    space(input);
+    act(() => vi.advanceTimersByTime(540));
+    space(input, "keyup");
+    act(() => vi.advanceTimersByTime(2));
+    space(input);
+    act(() => vi.advanceTimersByTime(100));
+    expect(finish).not.toHaveBeenCalled();
+    space(input, "keyup");
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    hidden.mockRestore();
+    expect(finish).toHaveBeenCalledOnce();
+    space(document.body);
+    act(() => vi.advanceTimersByTime(300));
+    expect(mocks.start).toHaveBeenCalledTimes(2);
 });
