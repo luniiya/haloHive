@@ -1,0 +1,67 @@
+// The test room: one office with every piece of furniture, chair, harness and agent state in it, so a screenshot shows
+// when a change breaks something elsewhere (`showroom/run.sh`). Its test fails when something new is not in it.
+
+import type { Agent, OfficeSession } from "./agentsModel";
+import { FLOOR_KITCHEN, FLOOR_REST, FLOOR_WORK, GLASS_WALL, isChairKind, isCounterFinish, seatsOf, WALL, type ChairKind, type CounterFinish, type Item, type ItemKind, type Layout, type Tile } from "./officeModel";
+
+const COLS = 40;
+const ROWS = 24;
+
+function tileFor(c: number, r: number): Tile {
+    if (r <= 1 || r === ROWS - 1 || c === 0 || c === COLS - 1) return WALL;
+    if (c === 25 && r <= 12) return WALL; // desks | lounge
+    if (r === 15 && c >= 3 && c <= 10) return GLASS_WALL;
+    if (r === 15 && c >= 26 && c <= 35) return GLASS_WALL;
+    if (c >= 26) return r >= 15 ? FLOOR_KITCHEN : FLOOR_REST;
+    return r >= 16 ? FLOOR_REST : FLOOR_WORK;
+}
+
+/** [kind, col, row, chair, counter finish or rotation] */
+const FURNITURE: readonly [ItemKind, number, number, (ChairKind | CounterFinish | number)?][] = [
+    // the back wall
+    ["window", 2, 0], ["painting", 5, 0], ["clock", 8, 0], ["board", 10, 0], ["elevator", 13, 0], ["door", 17, 0], ["window", 20, 0], ["window", 28, 0], ["painting", 33, 0],
+    // every desk, every chair and one desk without
+    ["desk", 2, 3, "swivel"], ["itDesk", 6, 3, "wooden"], ["studyDesk", 10, 3, "library"], ["researchDesk", 14, 3, "task"], ["commsDesk", 19, 3, "mesh"],
+    ["analystDesk", 2, 7, "command"], ["securityDesk", 7, 7, "command"], ["tradingDesk", 12, 7, "racing"], ["videoDesk", 17, 7, "throne"], ["executiveDesk", 2, 11, "throne"], ["desk", 8, 11],
+    ["shelf", 22, 0], ["bin", 23, 5], ["plant", 1, 2], ["tallPlant", 23, 10], ["printer", 14, 11], ["rack", 17, 11], ["partition", 20, 12], ["partition", 12, 11, 1],
+    // lounge
+    ["sofa", 27, 3, 0], ["sofa", 31, 3, 1], ["sofa", 34, 3, 2], ["sofa", 37, 3, 3], ["cushion", 28, 6], ["cushion", 29, 6], ["table", 31, 7], ["aquarium", 36, 7],
+    ["tv", 27, 9], ["pingpong", 31, 10], ["treadmill", 35, 10], ["weights", 37, 12], ["arcade", 27, 12],
+    // kitchen
+    // one long run under the glass, then loose pieces: a lone counter, the cafe counter as an island, a two-deep island
+    ["counter", 27, 16], ["counter", 28, 16], ["counter", 29, 16], ["snackTable", 30, 16], ["counter", 32, 16], ["counter", 33, 16], ["fridge", 34, 16], ["vending", 35, 16],
+    ["espresso", 27, 16], ["coffee", 28, 16], ["boba", 29, 16], ["toaster", 32, 16], ["microwave", 33, 16],
+    ["snackTable", 27, 19], ["counter", 30, 19, "oak"], ["counter", 31, 19, "oak"], ["pastries", 31, 19],
+    ["counter", 33, 19, "slate"], ["counter", 34, 19, "slate"], ["counter", 33, 20, "slate"], ["counter", 34, 20, "slate"], ["mugs", 33, 20], ["counter", 37, 19], ["toaster", 37, 19],
+    // lights and the seasonal spot
+    ["lamp", 2, 17], ["lavaLamp", 5, 17], ["mushroomLamp", 8, 17], ["moonLamp", 11, 17], ["lantern", 14, 17], ["starLamp", 17, 17], ["centerpiece", 20, 17],
+];
+
+const HARNESSES = ["claude", "codex", "agy", "grok", "copilot", "qwen", "other"];
+
+export function showroomScene(): { layout: Layout; agents: Agent[]; sessions: OfficeSession[] } {
+    const tiles: Tile[] = [];
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) tiles.push(tileFor(c, r));
+    const items: Item[] = FURNITURE.map(([kind, col, row, extra], i) => ({
+        id: `${kind}-${i}`,
+        kind,
+        col,
+        row,
+        ...(isChairKind(extra) ? { chair: extra } : {}),
+        ...(isCounterFinish(extra) ? { finish: extra } : {}),
+        ...(typeof extra === "number" ? { rot: extra } : {}),
+        ...(kind === "elevator" ? { entry: true } : {}),
+    }));
+    const layout: Layout = { cols: COLS, rows: ROWS, tiles, items };
+
+    // one at every chair: typing, waiting for the owner, or asleep; plus a crowd with nothing to do
+    const desks = seatsOf(layout).filter((s) => s.kind === "desk");
+    const sessions: OfficeSession[] = desks.map((_, i) => ({ id: `s${i}`, harness: HARNESSES[i % HARNESSES.length]!, project: null, busy: true, working: i % 4 < 2, needsYou: i % 4 === 2, title: `Task ${i + 1}` }));
+    const rest = seatsOf(layout).filter((s) => s.kind === "rest");
+    const agent = (i: number, harness: string, sessionId: string | null, seatId: string | null): Agent => ({ id: `${harness}-${i}`, harness, sessionId, lastSessionId: sessionId, seatId, lastWorkedAt: 1_000_000 + i });
+    const agents = [
+        ...desks.map((seat, i) => agent(i, sessions[i]!.harness, sessions[i]!.id, seat.id)),
+        ...Array.from({ length: 12 }, (_, i) => agent(100 + i, HARNESSES[i % HARNESSES.length]!, null, rest[i]?.id ?? null)),
+    ];
+    return { layout, agents, sessions };
+}

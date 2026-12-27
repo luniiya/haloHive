@@ -1,0 +1,84 @@
+{
+  "name": "monorepo",
+  "private": true,
+  "redisMemoryServer": {
+    "disablePostinstall": true
+  },
+  "scripts": {
+    "tsc": "node scripts/workspaces/runTypeScriptCli.mjs",
+    "build:packages": "yarn workspace privacy-kit build && yarn workspace @halohive/protocol build && yarn workspace @halohive/transfers build && yarn workspace @halohive/agents build && yarn workspace @halohive/connection-supervisor build",
+    "generate:agents-strip": "node --experimental-strip-types scripts/generateSupportedAgentsStrip.mjs",
+    "typecheck:inner": "yarn --cwd packages/protocol -s typecheck && yarn --cwd apps/server -s typecheck && yarn --cwd apps/cli -s typecheck && yarn --cwd apps/ui -s typecheck",
+    "typecheck": "node scripts/runWithHeartbeat.mjs --label typecheck -- yarn -s typecheck:inner",
+    "ui": "yarn workspace @halohive/app start",
+    "ui:web": "yarn workspace @halohive/app web",
+    "server": "yarn --cwd apps/server dev",
+    "server:light": "yarn --cwd apps/server dev:light",
+    "server:build": "yarn --cwd apps/server build",
+    "server:start": "yarn --cwd apps/server start",
+    "server:start:light": "yarn --cwd apps/server start:light",
+    "cli": "yarn workspace @halohive/cli dev",
+    "cli:build": "yarn workspace @halohive/cli build",
+    "cli:start": "yarn workspace @halohive/cli start",
+    "cli:doctor": "yarn workspace @halohive/cli doctor",
+    "test": "yarn --cwd apps/server -s test && yarn --cwd apps/cli -s test && yarn --cwd apps/ui -s test && yarn --cwd packages/protocol -s test",
+    "test:import-cycles": "yarn workspace @halohive/cli test:import-cycles",
+    "dev": "./start.sh",
+    "cli:pack": "node apps/cli/scripts/packForServer.mjs"
+  },
+  "workspaces": {
+    "packages": [
+      "apps/ui",
+      "apps/cli",
+      "apps/server",
+      "packages/agents",
+      "packages/cli-common",
+      "packages/connection-supervisor",
+      "packages/release-runtime",
+      "packages/privacy-kit",
+      "packages/protocol",
+      "packages/transfers",
+      "packages/relay-server"
+    ],
+    "nohoist": [
+      "**/zod",
+      "**/react",
+      "**/react-dom",
+      "**/react-native",
+      "**/react-native/**",
+      "**/react-native-edge-to-edge/**",
+      "**/react-native-incall-manager/**",
+      "**/sharp",
+      "**/sharp/**"
+    ]
+  },
+  "resolutions": {
+    "basic-ftp": "5.2.0",
+    "@elevenlabs/client": "1.8.0",
+    "@elevenlabs/react": "1.6.2",
+    "@elevenlabs/react-native": "1.2.2",
+    "livekit-client": "2.16.1",
+    "tar": "7.5.22",
+    "vite@^5.0.0 || ^6.0.0 || ^7.0.0-0": "7.3.2",
+    "vitest/vite": "7.3.2",
+    "vite-node/vite": "7.3.2",
+    "@fastify/proxy-addr": "5.1.2",
+    "engine.io": "6.6.11",
+    "**/socket.io/socket.io-adapter": "2.5.8",
+    "socket.io-parser": "4.2.7",
+    "defu": "6.1.7",
+    "lodash": "4.18.1",
+    "**/@prisma/config/deepmerge-ts": "8.0.2",
+    "**/@prisma/config/effect": "3.22.2",
+    "**/minio/fast-xml-parser/fast-xml-builder": "1.1.7",
+    "**/@fastify/otel/minimatch/brace-expansion": "5.0.12"
+  },
+  "devDependencies": {
+    "@sentry/cli": "^3.2.2",
+    "@typescript/native": "npm:typescript@7.0.2",
+    "sharp": "^0.35.5",
+    "typescript": "5.9.3",
+    "vite": "7.3.2"
+  },
+  "packageManager": "yarn@1.22.22"
+}

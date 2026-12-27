@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Composer } from "./Composer";
+import { FileChips } from "./FileChips";
+import { SessionMediaLoader, sessionMediaLoader } from "./mediaLoader";
+
+const mocks = vi.hoisted(() => ({ start: vi.fn(), close: vi.fn(), send: vi.fn() }));
+vi.mock("@/voice/recordNote", () => ({ recordNote: mocks.start }));
+vi.mock("@/store/accountSettings", () => ({ useAccountSettings: () => ({ settings: {} }) }));
+
+let el: HTMLDivElement;
+let root: Root;
+const file = new File(["pcm"], "voice-note-1.wav", { type: "audio/wav" });
+beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    el = document.createElement("div");
+    document.body.append(el);
+    root = createRoot(el);
+    mocks.start.mockReturnValue({ close: mocks.close, finish: () => file });
+});
+afterEach(() => {
+    act(() => root.unmount());
+    el.remove();
+    sessionStorage.clear();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+});
+
+function click(selector: string) {
+    act(() => el.querySelector<HTMLButtonElement>(selector)!.click());
+}
+
+function record() {
+    act(() => root.render(<Composer sessionId="s" onSend={mocks.send} />));
+    click(".note-mic");
+    expect(el.querySelector("button[type=submit]")?.hasAttribute("disabled")).toBe(true);
+    act(() => mocks.start.mock.calls[0]![0](4));
+    expect(el.querySelector('[role="timer"]')?.textContent).toBe("0:04");
+}
+
+it.each(["", "a caption"])("sends a single normal attachment with draft %s", draft => {
+    sessionStorage.setItem("halohive.draft.s", draft);
+    record();
+    click("button[type=submit]");
+    expect(mocks.send).toHaveBeenCalledExactlyOnceWith(draft || "Voice message", [file]);
+    expect(el.querySelector(".note-mic")).toBeTruthy();
+});
+
+it("discards recording without losing the draft", () => {
+    sessionStorage.setItem("halohive.draft.s", "draft");
+    record();
+    click(".note-bar .icon-btn");
+    expect(mocks.close).toHaveBeenCalledOnce();
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(el.querySelector("textarea")?.value).toBe("draft");
+});
+
+it("returns to the mic on access failure", () => {
+    act(() => root.render(<Composer sessionId="s" onSend={mocks.send} />));
+    click(".note-mic");
+    act(() => mocks.start.mock.calls[0]![1]());
+    expect(el.querySelector('[role="alert"]')).toBeTruthy();
+    expect(el.querySelector(".note-mic")).toBeTruthy();
+});
+
+it("plays an uploaded note through the session file reader", async () => {
+    const audio = { name: file.name, path: ".halohive/uploads/x/note.wav", mimeType: file.type };
+    const read = vi.fn().mockResolvedValue("QUJD");
+    await act(async () => root.render(
+        <SessionMediaLoader.Provider value={sessionMediaLoader(read)}>
+            <FileChips files={[{ name: file.name, sizeBytes: 3, audio }]} />
+        </SessionMediaLoader.Provider>
+    ));
+    expect(read).toHaveBeenCalledWith(audio.path);
+    expect(el.querySelector<HTMLAudioElement>("audio[controls]")?.src).toBe("data:audio/wav;base64,QUJD");
+});
+
+function shortcut(draft = "") {
+    vi.useFakeTimers();
+    sessionStorage.setItem("halohive.draft.s", draft);
+    act(() => root.render(<Composer sessionId="s" onSend={mocks.send} />));
+    return el.querySelector("textarea")!;
+}
+
+function space(target: EventTarget, type = "keydown", options: KeyboardEventInit = {}) {
+    const event = new KeyboardEvent(type, { code: "Space", key: " ", bubbles: true, cancelable: true, ...options });
+    act(() => { target.dispatchEvent(event); });
+    return event.defaultPrevented;
+}
+
+it("records once on a long Space press and leaves the WAV ready to send", () => {
+    const input = shortcut();
+    expect(space(input)).toBe(false);
+    act(() => vi.advanceTimersByTime(299));
+    expect(mocks.start).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(space(input, "keydown", { repeat: true })).toBe(true);
+    expect(mocks.start).toHaveBeenCalledOnce();
+    space(window, "keyup");
+    expect(el.querySelector(".file-chip-name")?.textContent).toBe(file.name);
+    expect(mocks.send).not.toHaveBeenCalled();
+    click("button[type=submit]");
+    expect(mocks.send).toHaveBeenCalledExactlyOnceWith("Voice message", [file]);
+});
+
+it("leaves typing, modified Space and native controls alone", () => {
+    const input = shortcut("a caption");
+    expect(space(input)).toBe(false);
+    expect(space(el.querySelector(".note-mic")!)).toBe(false);
+    expect(space(document.body, "keydown", { ctrlKey: true })).toBe(false);
+    act(() => vi.advanceTimersByTime(400));
+    expect(mocks.start).not.toHaveBeenCalled();
+});
+
+it("cancels a short press and releases a pending mic request on focus loss", () => {
+    const input = shortcut();
+    space(input);
+    space(input, "keyup");
+    act(() => vi.advanceTimersByTime(400));
+    expect(mocks.start).not.toHaveBeenCalled();
+    const finish = vi.fn(() => null);
+    mocks.start.mockReturnValue({ finish, close: mocks.close });
+    space(document.body);
+    act(() => vi.advanceTimersByTime(400));
+    act(() => { window.dispatchEvent(new Event("blur")); });
+    space(window, "keyup");
+    expect(finish).toHaveBeenCalledOnce();
+    expect(el.querySelector(".note-mic")).toBeTruthy();
+    expect(el.querySelector(".file-chip")).toBeNull();
+    expect(mocks.send).not.toHaveBeenCalled();
+});

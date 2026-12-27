@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh native Antigravity limits every four minutes
+
+[Timer]
+OnStartupSec=30s
+OnUnitActiveSec=4min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

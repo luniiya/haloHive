@@ -1,0 +1,27 @@
+import { getDisplayName } from '@/sync/domains/profiles/profile';
+import { readRegisteredStorageState } from '@/sync/domains/state/storageStateReaderBridge';
+
+/**
+ * The short form of an account id, for when nothing more readable is known (K1). Long enough to
+ * tell two accounts apart at a glance, short enough to sit inside a sentence.
+ */
+export function formatShortAccountId(accountId: string): string {
+    const id = accountId.trim();
+    // Shortened in the MIDDLE: the label often ends a sentence ("… as cmuijuzr…."), and a trailing
+    // ellipsis followed by that sentence's period read as a typo in every locale.
+    return id.length > 12 ? `${id.slice(0, 6)}…${id.slice(-4)}` : id;
+}
+
+/**
+ * The account the app is signed in as, labelled the same way as the daemon's so the two read as
+ * comparable: the profile's username, else its display name, else a short id. Only the app's own
+ * signed-in profile is known here, so any other account id falls back to the short form.
+ */
+export function resolveAppAccountLabel(accountId: string): string {
+    const profile = readRegisteredStorageState()?.profile ?? null;
+    if (profile && profile.id === accountId) {
+        const label = profile.username ?? getDisplayName(profile);
+        if (label) return label;
+    }
+    return formatShortAccountId(accountId);
+}

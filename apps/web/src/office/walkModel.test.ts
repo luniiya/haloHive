@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+
+import type { Agent } from "./agentsModel";
+import { placeItem, removeItem, setEntryDoor } from "./editorModel";
+import { blockedGrid, defaultLayout, doorTile, elevatorCabPoint, seatsOf } from "./officeModel";
+import { advance, goalsFor, retarget, shouldElevatorOpen, step, stepElevatorOpen, type Walker } from "./walkModel";
+
+describe("walkModel", () => {
+    const l = defaultLayout();
+    const blocked = blockedGrid(l);
+    const seats = seatsOf(l);
+    const desk = seats.find((s) => s.kind === "desk")!;
+    const agent = (id: string, seatId: string | null, sessionId: string | null = "s"): Agent => ({ id, harness: "claude", sessionId, lastSessionId: sessionId, seatId, lastWorkedAt: 0 });
+    const run = (w: Walker) => {
+        for (let i = 0; i < 400 && !w.arrived && !w.gone; i++) w = step(w, 0.05);
+        return w;
+    };
+
+    it("places everyone at once on first load", () => {
+        const agents = [agent("a", desk.id)];
+        const [w] = retarget(l, blocked, [], agents, goalsFor(l, blocked, agents, seats), true);
+        expect(w).toMatchObject({ x: desk.x, y: desk.y, arrived: true });
+    });
+
+    it("walks a newcomer from the door to its desk", () => {
+        const agents = [agent("a", desk.id)];
+        const [w] = retarget(l, blocked, [], agents, goalsFor(l, blocked, agents, seats), false);
+        expect(w!.y).toBe(doorTile(l).row + 0.5);
+        const done = run(w!);
+        expect(done).toMatchObject({ x: desk.x, y: desk.y, arrived: true });
+    });
+
+    it("walks a removed agent out of the door and drops it", () => {
+        const agents = [agent("a", desk.id)];
+        const placed = retarget(l, blocked, [], agents, goalsFor(l, blocked, agents, seats), true);
+        const [leaving] = retarget(l, blocked, placed, [], new Map(), false);
+        expect(leaving!.goal.kind).toBe("leave");
+        expect(run(leaving!).gone).toBe(true);
+    });
+
+    it("stands seatless workers in the desk area and seatless resters in the rest area", () => {
+        const goals = goalsFor(l, blocked, [agent("w", null), agent("r", null, null)], seats);
+        const w = goals.get("w")!;
+        const r = goals.get("r")!;
+        expect(w.kind === "stand" && w.x < 14).toBe(true);
+        expect(r.kind === "stand" && r.x > 15).toBe(true);
+    });
+
+    it("opens the entry elevator, spawns newcomers inside the cab, and closes doors after they leave", () => {
+        // replace the whiteboard at cols 10..11 with a 2x2 elevator and make it the entry door
+        let withElev = removeItem(l, l.items.find((i) => i.kind === "board")!.id);
+        withElev = placeItem(withElev, "elevator", 10, 0);
+        const elev = withElev.items.find((i) => i.kind === "elevator")!;
+        withElev = setEntryDoor(withElev, elev.id);
+        const elevBlocked = blockedGrid(withElev);
+        const elevSeats = seatsOf(withElev);
+        const elevDesk = elevSeats.find((s) => s.kind === "desk")!;
+
+        const agents = [agent("a", elevDesk.id)];
+        const [arriving] = retarget(withElev, elevBlocked, [], agents, goalsFor(withElev, elevBlocked, agents, elevSeats), false);
+        const cab = elevatorCabPoint(elev);
+        expect(arriving!.x).toBe(cab.x);
+        expect(arriving!.y).toBe(cab.y);
+        expect(shouldElevatorOpen(withElev, [arriving!])).toBe(true);
+        expect(stepElevatorOpen(0, true, 0.2)).toBeGreaterThan(0.4);
+
+        const seated = run(arriving!);
+        expect(seated).toMatchObject({ x: elevDesk.x, y: elevDesk.y, arrived: true });
+        expect(shouldElevatorOpen(withElev, [seated])).toBe(false);
+
+        // leaving walks into the cab, holds briefly while doors close, then vanishes
+        const [leaving] = retarget(withElev, elevBlocked, [seated], [], new Map(), false);
+        let cur = leaving!;
+        let sawClosing = false;
+        for (let i = 0; i < 400 && !cur.gone; i++) {
+            cur = step(cur, 0.05);
+            if (cur.closing) {
+                sawClosing = true;
+                expect(shouldElevatorOpen(withElev, [cur])).toBe(false);
+            }
+        }
+        expect(sawClosing).toBe(true);
+        expect(cur.gone).toBe(true);
+    });
+});
+
+describe("advance", () => {
+    it("catches walkers up on the time the Hive was away and drops the ones that left", () => {
+        const w: Walker = { id: "a", harness: "claude", x: 1.5, y: 1.5, path: [{ x: 4.5, y: 1.5 }], goal: { kind: "stand", x: 4.5, y: 1.5 }, arrived: false, gone: false, facingLeft: false, wait: 0.3 };
+        const gone: Walker = { ...w, id: "b", goal: { kind: "leave" } };
+        expect(advance([w, gone], 10)).toEqual([{ ...w, x: 4.5, path: [], arrived: true, wait: 0 }]);
+        expect(advance([w], 0)).toEqual([w]);
+    });
+});

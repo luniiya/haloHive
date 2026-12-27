@@ -1,0 +1,9 @@
+[Unit]
+Description=Publish native Antigravity limits to haloHive
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/halohive/agy-usage.env
+WorkingDirectory=%h/dev/haloHive/apps/cli
+ExecStart=%h/dev/haloHive/apps/cli/node_modules/.bin/tsx src/backends/agy/connectedServices/syncNativeAgy.ts ${HALOHIVE_SERVER_URL}
+TimeoutStartSec=90

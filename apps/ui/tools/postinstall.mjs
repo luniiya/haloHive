@@ -1,0 +1,348 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+import url from 'node:url';
+import { resolveUiPostinstallTasks } from './resolveUiPostinstallTasks.mjs';
+import { ensureNohoistPeerLinks } from './ensureNohoistPeerLinks.mjs';
+import { createFilteredPatchDir } from './postinstall/filteredPatchDirectory.mjs';
+import { prepareKokoroWebRuntime } from './postinstall/kokoroWebStreams.mjs';
+import { runCommandBestEffort, runCommandOrExit } from './postinstall/runCommand.mjs';
+import {
+    formatVendoredLegendPatchFailure,
+    verifyVendoredLegendPatchMarkers,
+} from './postinstall/verifyVendoredLegendPatchMarkers.mjs';
+import { verifyReactNativeEnrichedMarkdownPatch } from './postinstall/verifyReactNativeEnrichedMarkdownPatch.mjs';
+import { repairReactNativeEnrichedMarkdownPatch } from './postinstall/repairReactNativeEnrichedMarkdownPatch.mjs';
+
+// Yarn workspaces can execute this script via a symlinked path (e.g. repoRoot/node_modules/happy/...).
+// Resolve symlinks so repoRootDir/expoAppDir are computed from the real filesystem location.
+const toolsDir = path.dirname(fs.realpathSync(url.fileURLToPath(import.meta.url)));
+const expoAppDir = path.resolve(toolsDir, '..');
+
+function findRepoRoot(startDir) {
+    let dir = startDir;
+    for (let i = 0; i < 8; i++) {
+        if (
+            fs.existsSync(path.resolve(dir, 'package.json')) &&
+            fs.existsSync(path.resolve(dir, 'yarn.lock'))
+        ) {
+            return dir;
+        }
+        const parent = path.dirname(dir);
+        if (parent === dir) break;
+        dir = parent;
+    }
+    // Fallback: historic layout had the app at repoRoot/expo-app.
+    return path.resolve(startDir, '..');
+}
+
+const repoRootDir = findRepoRoot(expoAppDir);
+const patchDir = path.resolve(expoAppDir, 'patches');
+const patchDirFromRepoRoot = path.relative(repoRootDir, patchDir);
+const patchDirFromExpoApp = path.relative(expoAppDir, patchDir);
+const repoRootNodeModulesDir = path.resolve(repoRootDir, 'node_modules');
+const expoAppNodeModulesDir = path.resolve(expoAppDir, 'node_modules');
+
+try {
+    ensureNohoistPeerLinks({ repoRootDir, expoAppDir });
+} catch (e) {
+    console.error(e instanceof Error ? e.message : String(e));
+    process.exit(1);
+}
+
+const patchPackageCliCandidatePaths = [
+    path.resolve(expoAppDir, 'node_modules', 'patch-package', 'dist', 'index.js'),
+    path.resolve(repoRootDir, 'node_modules', 'patch-package', 'dist', 'index.js'),
+];
+
+const patchPackageCliPath = patchPackageCliCandidatePaths.find((candidatePath) =>
+    fs.existsSync(candidatePath),
+);
+
+if (!patchPackageCliPath) {
+    console.error(
+        `Could not find patch-package CLI at:\n${patchPackageCliCandidatePaths
+            .map((p) => `- ${p}`)
+            .join('\n')}`,
+    );
+    process.exit(1);
+}
+
+const tasks = resolveUiPostinstallTasks({ env: process.env });
+const wants = (id) => tasks.includes(id);
+
+function findReactNativeEnrichedMarkdownPackageDirs() {
+    return [
+        path.resolve(repoRootNodeModulesDir, 'react-native-enriched-markdown'),
+        path.resolve(expoAppNodeModulesDir, 'react-native-enriched-markdown'),
+    ].filter((packageDir) => fs.existsSync(packageDir));
+}
+
+if (wants('patch-package')) {
+    // Note: this repo uses Yarn workspaces, so some dependencies are hoisted to the repo root.
+    // patch-package only patches packages present in the current working directory's
+    // node_modules, so we run it from the repo root but keep patch files in expo-app/patches.
+    if (fs.existsSync(repoRootNodeModulesDir)) {
+        const filteredPatchDir = createFilteredPatchDir({ patchDir, nodeModulesDir: repoRootNodeModulesDir, label: 'root' });
+        if (filteredPatchDir) {
+            try {
+                runCommandOrExit({
+                    command: process.execPath,
+                    args: [patchPackageCliPath, '--error-on-fail', '--patch-dir', path.relative(repoRootDir, filteredPatchDir)],
+                    options: { cwd: repoRootDir },
+                });
+            } finally {
+                fs.rmSync(filteredPatchDir, { recursive: true, force: true });
+            }
+        }
+    }
+
+    // Some dependencies are not hoisted (e.g. expo-router) and are installed under expo-app/node_modules.
+    // Run patch-package again scoped to expo-app to apply those patches.
+    if (fs.existsSync(expoAppNodeModulesDir)) {
+        const filteredPatchDir = createFilteredPatchDir({ patchDir, nodeModulesDir: expoAppNodeModulesDir, label: 'ui' });
+        if (filteredPatchDir) {
+            try {
+                runCommandOrExit({
+                    command: process.execPath,
+                    args: [patchPackageCliPath, '--error-on-fail', '--patch-dir', path.relative(expoAppDir, filteredPatchDir)],
+                    options: { cwd: expoAppDir },
+                });
+            } finally {
+                fs.rmSync(filteredPatchDir, { recursive: true, force: true });
+            }
+        }
+    }
+}
+
+// Same failure mode as the reanimated guard above, and the reason this one exists at all: patch-package
+// regenerates silently and can drop hunks without a non-zero exit. Until now this check ran only inside
+// `yarn test`, so an install-time hunk drop stayed invisible for a ~27-minute suite - long enough to
+// build and ship a client from it.
+if (wants('verify-vendored-legend-patch')) {
+    const legendPackageDirs = [
+        path.resolve(repoRootNodeModulesDir, '@legendapp', 'list'),
+        path.resolve(expoAppNodeModulesDir, '@legendapp', 'list'),
+    ];
+
+    const failureReports = [];
+    for (const packageDir of legendPackageDirs) {
+        const result = verifyVendoredLegendPatchMarkers({ packageDir });
+        // Every installed copy must carry the markers: Metro and the native build resolve independently,
+        // so a patched root copy does not vindicate an unpatched app-local one.
+        //
+        // Fail on anything that is not explicitly OK or a legitimate skip, rather than matching a
+        // status name. This guard reports 'missing' where its reanimated sibling reports 'failed', and
+        // an `=== 'failed'` check copied across from that sibling passes a dropped marker silently -
+        // measured, not hypothetical. Allow-listing the safe outcomes also fails closed if a future
+        // status is added.
+        if (result.status !== 'ok' && result.status !== 'skipped') {
+            failureReports.push(`${packageDir}\n${formatVendoredLegendPatchFailure(result)}`);
+        }
+    }
+
+    if (failureReports.length > 0) {
+        console.error(`\n${failureReports.join('\n\n')}\n`);
+        process.exit(1);
+    }
+}
+
+if (wants('install-react-native-enriched-markdown-web-wasm')) {
+    const packageDirs = findReactNativeEnrichedMarkdownPackageDirs();
+    const vendoredWasmModulePath = path.resolve(
+        toolsDir,
+        'react-native-enriched-markdown',
+        'md4c.esm.single-file.js',
+    );
+
+    if (!fs.existsSync(vendoredWasmModulePath)) {
+        console.error(`Could not find vendored react-native-enriched-markdown WASM module at ${vendoredWasmModulePath}`);
+        process.exit(1);
+    }
+
+    for (const packageDir of packageDirs) {
+        const sourceTargetPath = path.resolve(packageDir, 'src', 'web', 'wasm', 'md4c.js');
+        const builtTargetPath = path.resolve(packageDir, 'lib', 'module', 'web', 'wasm', 'md4c.js');
+        fs.mkdirSync(path.dirname(sourceTargetPath), { recursive: true });
+        fs.mkdirSync(path.dirname(builtTargetPath), { recursive: true });
+        fs.copyFileSync(vendoredWasmModulePath, sourceTargetPath);
+        fs.copyFileSync(vendoredWasmModulePath, builtTargetPath);
+    }
+}
+
+if (wants('verify-react-native-enriched-markdown-web-streaming-patch')) {
+    const packageDirs = findReactNativeEnrichedMarkdownPackageDirs();
+
+    if (packageDirs.length === 0) {
+        console.error('Could not find react-native-enriched-markdown under repo or UI node_modules.');
+        process.exit(1);
+    }
+
+    const unpatchedPaths = [];
+    for (const [index, packageDir] of packageDirs.entries()) {
+        if (
+            !verifyReactNativeEnrichedMarkdownPatch({ packageDir })
+            && !repairReactNativeEnrichedMarkdownPatch({
+                packageDir,
+                patchDir,
+                patchPackageCliPath,
+                label: index === 0 ? 'root' : 'ui',
+            })
+        ) {
+            unpatchedPaths.push(packageDir);
+        }
+    }
+
+    if (unpatchedPaths.length > 0) {
+        console.error(
+            `react-native-enriched-markdown web streaming patch does not appear to be applied to:\n${unpatchedPaths
+                .map((p) => `- ${p}`)
+                .join('\n')}`,
+        );
+        process.exit(1);
+    }
+}
+
+if (wants('verify-expo-router-web-modal-patch')) {
+    const expoRouterWebModalCandidatePaths = [
+        path.resolve(repoRootDir, 'node_modules', 'expo-router', 'build', 'layouts', '_web-modal.js'),
+        path.resolve(expoAppDir, 'node_modules', 'expo-router', 'build', 'layouts', '_web-modal.js'),
+    ];
+
+    const existingExpoRouterWebModalPaths = expoRouterWebModalCandidatePaths.filter((candidatePath) =>
+        fs.existsSync(candidatePath),
+    );
+
+    if (existingExpoRouterWebModalPaths.length === 0) {
+        console.error(
+            `Could not find expo-router _web-modal.js at:\n${expoRouterWebModalCandidatePaths
+                .map((p) => `- ${p}`)
+                .join('\n')}`,
+        );
+        process.exit(1);
+    }
+
+    const unpatchedPaths = [];
+    for (const filePath of existingExpoRouterWebModalPaths) {
+        const contents = fs.readFileSync(filePath, 'utf8');
+        if (!contents.includes('ExperimentalModalStack')) {
+            unpatchedPaths.push(filePath);
+        }
+    }
+
+    if (unpatchedPaths.length > 0) {
+        console.error(
+            `expo-router web modals patch does not appear to be applied to:\n${unpatchedPaths
+                .map((p) => `- ${p}`)
+                .join('\n')}`,
+        );
+        process.exit(1);
+    }
+}
+
+if (wants('setup-skia-web')) {
+    const skiaSetupCliCandidatePaths = [
+        path.resolve(expoAppNodeModulesDir, '@shopify', 'react-native-skia', 'scripts', 'setup-canvaskit.js'),
+        path.resolve(repoRootNodeModulesDir, '@shopify', 'react-native-skia', 'scripts', 'setup-canvaskit.js'),
+    ];
+    const skiaSetupCliPath = skiaSetupCliCandidatePaths.find((candidatePath) =>
+        fs.existsSync(candidatePath),
+    );
+
+    if (!skiaSetupCliPath) {
+        console.error(
+            `Could not find the React Native Skia web setup CLI at:\n${skiaSetupCliCandidatePaths
+                .map((candidatePath) => `- ${candidatePath}`)
+                .join('\n')}`,
+        );
+        process.exit(1);
+    }
+
+    runCommandOrExit({
+        command: process.execPath,
+        args: [skiaSetupCliPath, 'public'],
+        options: { cwd: expoAppDir },
+    });
+}
+
+// Vendor Monaco static assets for web/desktop code editor. Metro can't bundle Monaco workers reliably, so we serve
+// the minified `vs/` directory as static files and load via AMD loader at runtime.
+if (wants('vendor-monaco')) {
+    try {
+        const monacoCandidateDirs = [
+            path.resolve(expoAppDir, 'node_modules', 'monaco-editor'),
+            path.resolve(repoRootDir, 'node_modules', 'monaco-editor'),
+        ];
+        const monacoDir = monacoCandidateDirs.find((p) => fs.existsSync(p));
+        if (monacoDir) {
+            const src = path.resolve(monacoDir, 'min', 'vs');
+            const dst = path.resolve(expoAppDir, 'public', 'monaco', 'vs');
+            if (fs.existsSync(src)) {
+                fs.mkdirSync(path.dirname(dst), { recursive: true });
+                fs.cpSync(src, dst, { recursive: true, force: true });
+            }
+        }
+    } catch (e) {
+        // Best-effort: Monaco is an experimental feature and should not break installs.
+    }
+}
+
+// Vendor Kokoro JS runtime for web. Metro can't bundle kokoro-js reliably (it contains `import.meta` and other
+// ESM-only patterns), so we load it as a separate ESM module from `public/` at runtime.
+if (wants('vendor-kokoro-web')) {
+    try {
+        const kokoroCandidateDirs = [
+            path.resolve(expoAppDir, 'node_modules', 'kokoro-js'),
+            path.resolve(repoRootDir, 'node_modules', 'kokoro-js'),
+        ];
+        const kokoroDir = kokoroCandidateDirs.find((p) => fs.existsSync(p));
+        if (kokoroDir) {
+            const src = path.resolve(kokoroDir, 'dist', 'kokoro.web.js');
+            const dst = path.resolve(expoAppDir, 'public', 'vendor', 'kokoro', 'kokoro.web.js');
+            if (fs.existsSync(src)) {
+                fs.mkdirSync(path.dirname(dst), { recursive: true });
+                fs.writeFileSync(dst, prepareKokoroWebRuntime(fs.readFileSync(src, 'utf8')), 'utf8');
+            }
+        }
+
+        const ortCandidateDirs = [
+            path.resolve(expoAppDir, 'node_modules', 'onnxruntime-web', 'dist'),
+            path.resolve(repoRootDir, 'node_modules', 'onnxruntime-web', 'dist'),
+        ];
+        const ortDistDir = ortCandidateDirs.find((p) => fs.existsSync(p));
+        if (ortDistDir) {
+            const dstDir = path.resolve(expoAppDir, 'public', 'vendor', 'kokoro', 'onnxruntime-web');
+            fs.mkdirSync(dstDir, { recursive: true });
+            const files = [
+                'ort-wasm-simd-threaded.jsep.mjs',
+                'ort-wasm-simd-threaded.jsep.wasm',
+                'ort-wasm-simd-threaded.mjs',
+                'ort-wasm-simd-threaded.wasm',
+            ];
+            for (const fileName of files) {
+                const src = path.resolve(ortDistDir, fileName);
+                const dst = path.resolve(dstDir, fileName);
+                if (fs.existsSync(src)) {
+                    fs.cpSync(src, dst, { force: true });
+                }
+            }
+        }
+    } catch (e) {
+        // Kokoro is optional, but a failed vendor step must remain visible.
+        console.warn('[postinstall] Failed to vendor Kokoro web runtime:', e);
+    }
+}
+
+// Vendor Pierre diffs worker assets for web/desktop. Metro can't reliably resolve worker-module URLs for ESM workers,
+// so we copy Pierre's "portable worker" bundle into `public/` and load it via `new Worker(url, { type: 'module' })`.
+if (wants('vendor-pierre-diffs-worker')) {
+    try {
+        runCommandBestEffort({
+            command: process.execPath,
+            args: [path.resolve(expoAppDir, 'tools', 'diffs', 'buildPierreWorker.mjs')],
+            options: { cwd: expoAppDir },
+        });
+    } catch (e) {
+        // Best-effort: Pierre diffs have a runtime fallback when workers cannot be created.
+    }
+}

@@ -1,0 +1,23 @@
+import { FastifyBaseLogger, FastifyInstance } from "fastify";
+import { ZodTypeProvider } from "fastify-type-provider-zod";
+import { IncomingMessage, Server, ServerResponse } from "http";
+
+export type Fastify = FastifyInstance<
+    Server<typeof IncomingMessage, typeof ServerResponse>,
+    IncomingMessage,
+    ServerResponse<IncomingMessage>,
+    FastifyBaseLogger,
+    ZodTypeProvider
+>;
+
+declare module 'fastify' {
+    interface FastifyRequest {
+        userId: string;
+        /** AuthSession id of the bearer token (set by app.authenticate). */
+        authSessionId?: string;
+        startTime?: number;
+    }
+    interface FastifyInstance {
+        authenticate: any;
+    }
+}

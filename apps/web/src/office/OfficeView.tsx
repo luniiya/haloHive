@@ -1,0 +1,1250 @@
+// The Hive: a little pixel office where every agent at work sits at a desk. Purely a view of the live sessions,
+// plus an edit mode where the owner lays the office out (floors, walls, furniture, desks per project).
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useNavigate, useSearchParams } from "react-router";
+
+import { t } from "@/i18n";
+import { machineList } from "@/sessions/newSessionModel";
+import { sessionProjectKey } from "@/sessions/projectsModel";
+import { parseMetadata, sessionStatus, sessionTitle } from "@/sessions/sessionModel";
+import { useAccountSettings } from "@/store/accountSettings";
+import { loadMachines, useStore } from "@/store/store";
+import { onThemeChange } from "@/theme";
+import { agentMarkId } from "@/ui/AgentMark";
+import { IconPencil } from "@/ui/icons";
+import { Dialog } from "@/ui/Dialog";
+import { loadPool, poolSignature, savePool } from "./agentPool";
+import { atDesk, type Activity } from "./activityModel";
+import { BEAT_MS, beatOf, goalsAt, replay, walk } from "./lifeModel";
+import { counterEdges } from "./counterModel";
+import { toasterLine } from "./toasterTalk";
+import { antic, drawHeld, drawServed } from "./held";
+import { seasonPiece } from "./centerpiece";
+import { drawLights, lightsOf } from "./lightsModel";
+import { drawGarlands, drawHat, NIGHT_SHADE } from "./seasonArt";
+import { hatFor, previewSeason, seasonFor } from "./seasonModel";
+import { dimSprite } from "./styles/night";
+import type { ItemSprite } from "./styles/types";
+import { agentMood } from "./agentCardModel";
+import { AgentPanel } from "./AgentPanel";
+import { assignAgents, bubbleOf, parseAgents, toOfficeSessions, type Agent, type BubbleKind, type OfficeSession } from "./agentsModel";
+import { clampCam, fitCam, type Cam, type View } from "./cameraModel";
+import { chibiFor, type Pose } from "./chibis";
+import { puffAt, wroteRecently, zzzAt, type ToolPuff } from "./particlesModel";
+import { deskAtTile, deskTagText } from "./deskConfigModel";
+import { canRemoveItem, counterAt, escapeStep, fits, itemAtPoint, itemsOn, lineTiles, moveItem, paintTile, placeItem, problemsOf, reframe, RISE, removeItem, canRotate, rotateItem, setCounterFinish, setDeskChair, setDeskProject, setEntryDoor } from "./editorModel";
+import { OfficeDeskPanel, OfficeEmptyPanel } from "./OfficeDeskPanel";
+import { OfficeDoorPanel } from "./OfficeDoorPanel";
+import { OfficeItemPanel } from "./OfficeItemPanel";
+import { OfficeEditBar, type Tool } from "./OfficeEditBar";
+import { blockedGrid, entryDoor, FLOOR_WORK, FOOTPRINT, isDeskKind, isDoorKind, isFloorTile, itemBottom, layerOf, seatsOf, sizeOf, TILE, tileAt, VOID, WALL, type ChairKind, type CounterFinish, type Item, type ItemKind, type Layout, standsOn } from "./officeModel";
+import { officeLayout, withOfficeLayout, withOfficeStyle } from "./officeSettingsModel";
+import { OUTSIDE_VIEW_PAD } from "./outsideModel";
+import { OutsideRenderer } from "./outsideRender";
+import { punchHoles, type Hole } from "./glass";
+import { paintTiles, standsUp, type Hold } from "./roomPaint";
+import { localHours } from "./skyModel";
+import { mapSprite, type Sprite } from "./paint";
+import { loadKit, officeStyle } from "./styles";
+import type { DeskActivity, Scheme, StyleKit } from "./styles/types";
+import { dueFrame } from "./framePace";
+import { agentAtPoint, type AgentBounds } from "./officeHitModel";
+import { useZoomPan, type LiveCam } from "./useZoomPan";
+import { retarget, shouldElevatorOpen, stepElevatorOpen, type Walker } from "./walkModel";
+
+const AGENTS_KEY = "halohive.office.agents";
+
+const readScheme = (): Scheme => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+
+function useScheme(): Scheme {
+    const [scheme, setScheme] = useState(readScheme);
+    useEffect(() => onThemeChange(() => setScheme(readScheme())), []);
+    return scheme;
+}
+
+/** The live sessions as the office sees them. */
+function useOfficeSessions(publicSessions?: readonly OfficeSession[]): OfficeSession[] {
+    const sessions = useStore((s) => s.sessions);
+    return useMemo(
+        () =>
+            publicSessions ? [...publicSessions] : toOfficeSessions(
+                Object.values(sessions).map((row) => {
+                    const meta = parseMetadata(row.metadata);
+                    return { id: row.id, status: sessionStatus(row), harness: agentMarkId(meta.flavor), project: sessionProjectKey(row), title: sessionTitle(meta), archived: row.archivedAt != null };
+                }),
+            ),
+        [sessions, publicSessions],
+    );
+}
+
+const chibiCache = new Map<string, Sprite>();
+/** Back in the Hive after a while: walks catch up at most this much, so you still see agents get where they go. */
+const CATCH_UP_S = 1;
+function chibiDay(harness: string, pose: Pose, tick: number): Sprite {
+    const c = chibiFor(harness);
+    const key = `${harness}:${pose}:${tick % 8}`;
+    let s = chibiCache.get(key);
+    if (!s) chibiCache.set(key, (s = mapSprite(c.frame(pose, tick % 8), c.palette)));
+    return s;
+}
+
+const nightChibis = new WeakMap<Sprite, Sprite>();
+/** After dark they dim with the room (lamps and screens light them up again, on top). Painted once per frame. */
+function chibiSprite(harness: string, pose: Pose, tick: number, dark = false): Sprite {
+    const day = chibiDay(harness, pose, tick);
+    if (!dark) return day;
+    let night = nightChibis.get(day);
+    if (!night) {
+        const img = document.createElement("canvas");
+        img.width = day.w;
+        img.height = day.h;
+        const g = img.getContext("2d")!;
+        g.drawImage(day.img, 0, 0);
+        g.globalCompositeOperation = "source-atop";
+        g.fillStyle = NIGHT_SHADE;
+        g.fillRect(0, 0, day.w, day.h);
+        nightChibis.set(day, (night = { ...day, img }));
+    }
+    return night;
+}
+
+/** Bubble over an agent: what it works on, that it needs you, or that it has no desk. */
+type Bubble = { agentId: string; sessionId: string; kind: BubbleKind; text: string };
+const BUBBLE_ICON: Record<BubbleKind, string | null> = { alert: "?", nodesk: "+", title: null };
+
+/** The furniture preview while placing or moving: where it would go and whether it fits there. */
+/** How long the printer runs after a file is written (ms). */
+const PRINT_MS = 4000;
+
+type Ghost = { kind: ItemKind; rot?: number; finish?: CounterFinish; col: number; row: number; ok: boolean; movingId?: string };
+
+/** Chair-snap preview when hovering with a chair tool in edit mode. */
+type ChairGhost = { chair: ChairKind | null; desk: Item | null; col: number; row: number };
+
+const UNDO_LIMIT = 100;
+/** Empty tiles kept around the room while editing, so there is always somewhere to paint the room bigger. */
+const MARGIN = 4;
+
+/** A draft step, and where its top-left sits relative to the first draft (to keep the camera still on undo). */
+type Step = { layout: Layout; ox: number; oy: number };
+
+/** `editable` shows the pencil that opens the layout editor (not on the bare full-screen view). */
+export function OfficeView({ styleId, fill = false, editable = false, layout: publicLayout, sessions: publicSessions, agents: publicAgents, publicView = false }: { styleId: string | null; fill?: boolean; editable?: boolean; layout?: Layout; sessions?: readonly OfficeSession[]; agents?: unknown; publicView?: boolean }) {
+    const navigate = useNavigate();
+    const scheme = useScheme();
+    const sessions = useOfficeSessions(publicSessions);
+    const sessionsLoaded = useStore((s) => s.sessionsLoaded);
+    const toolPuffs = useStore((s) => s.toolPuffs);
+    const machineRows = useStore((s) => s.machines);
+    const machines = useMemo(() => machineList(machineRows ?? []), [machineRows]);
+    const { settings, save } = useAccountSettings(!publicView);
+    useEffect(() => {
+        if (editable && machineRows === null) void loadMachines().catch(() => undefined);
+    }, [editable, machineRows]);
+
+    // the saved office, and the draft while editing (with its undo history)
+    const saved = useMemo(() => publicLayout ?? officeLayout(settings ?? {}), [publicLayout, settings]);
+    const [draft, setDraft] = useState<Layout | null>(null);
+    const [draftStyle, setDraftStyle] = useState<string | null>(null);
+    const [history, setHistory] = useState<Step[]>([]);
+    const [origin, setOrigin] = useState({ x: 0, y: 0 });
+    const [tool, setTool] = useState<Tool>({ kind: "move" });
+    const [selected, setSelected] = useState<string | null>(null);
+    const lastDeskEdit = useRef<string | null>(null);
+    const [saving, setSaving] = useState(false);
+    const [confirmExit, setConfirmExit] = useState(false);
+    const editing = draft !== null;
+    const style = officeStyle(editing && draftStyle ? draftStyle : styleId);
+    const tokens = style.tokens[scheme];
+    const layout = draft ?? saved;
+    const problems = useMemo(() => (draft ? problemsOf(draft) : []), [draft]);
+    useEffect(() => {
+        // the phone nav would cover the build panel
+        if (!editing) return;
+        document.body.dataset.officeEditing = "";
+        return () => void delete document.body.dataset.officeEditing;
+    }, [editing]);
+    const [params, setParams] = useSearchParams();
+    /** Moves the camera with the art when the room grows or shrinks on the left/top, so nothing jumps on screen. */
+    const shiftCam = (dc: number, dr: number) => {
+        if (!dc && !dr) return;
+        const { cam: c, view: v } = camRef.current;
+        const tile = (TILE * c.scale) / v.dpr;
+        live.current.cam = null;
+        setCam({ ...c, x: c.x - dc * tile, y: c.y - dr * tile });
+    };
+    const startEdit = () => {
+        setDraft(reframe(saved, MARGIN).layout);
+        setDraftStyle(officeStyle(styleId).id);
+        setOrigin({ x: 0, y: 0 });
+        live.current.cam = null;
+        setCam(null);
+        setHistory([]);
+        setSelected(null);
+        setHovered(null);
+        setShownAgent(null);
+        lastDeskEdit.current = null;
+        setTool({ kind: "move" });
+    };
+    useEffect(() => {
+        // /hive?edit=1 (from settings) opens the editor
+        if (!editable || params.get("edit") !== "1" || !settings) return;
+        startEdit();
+        setParams((p) => (p.delete("edit"), p), { replace: true });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [editable, params, settings]);
+    /** One edit step. `merge` folds it into the previous step (a paint stroke or a drag is one undo). `grow`: re-fit the
+     *  margin right away (not mid-stroke, where the tiles under the pointer must stay put). */
+    const edit = (next: Layout, merge = false, grow = true) => {
+        if (!draft || next === draft) return;
+        lastDeskEdit.current = null;
+        if (!merge) setHistory((h) => [...h.slice(-UNDO_LIMIT + 1), { layout: draft, ox: origin.x, oy: origin.y }]);
+        if (!grow) return setDraft(next);
+        const f = reframe(next, MARGIN);
+        setDraft(f.layout);
+        setOrigin((o) => ({ x: o.x + f.dc, y: o.y + f.dr }));
+        shiftCam(f.dc, f.dr);
+    };
+    /** After a paint stroke: grow the margin out past what was just painted. */
+    const settle = () => {
+        setDraft((d) => {
+            if (!d) return d;
+            const f = reframe(d, MARGIN);
+            if (f.layout === d) return d;
+            setOrigin((o) => ({ x: o.x + f.dc, y: o.y + f.dr }));
+            shiftCam(f.dc, f.dr);
+            return f.layout;
+        });
+    };
+    const undo = () => {
+        const prev = history[history.length - 1];
+        if (!prev) return;
+        lastDeskEdit.current = null;
+        setHistory((h) => h.slice(0, -1));
+        setDraft(prev.layout);
+        shiftCam(prev.ox - origin.x, prev.oy - origin.y);
+        setOrigin({ x: prev.ox, y: prev.oy });
+        setSelected((id) => (id && prev.layout.items.some((i) => i.id === id) ? id : null));
+    };
+    const stopEdit = () => {
+        lastDeskEdit.current = null;
+        setPanelOpen(false);
+        setDraft(null);
+        setDraftStyle(null);
+        setSelected(null);
+        live.current.cam = null;
+        setCam(null);
+    };
+    const saveDraft = async () => {
+        if (!draft || problems.length) return;
+        setSaving(true);
+        try {
+            await save((s) => {
+                const next = withOfficeLayout(s, reframe(draft, 0).layout);
+                return draftStyle ? withOfficeStyle(next, draftStyle) : next;
+            });
+            stopEdit();
+            setConfirmExit(false);
+        } finally {
+            setSaving(false);
+        }
+    };
+    /** Unsaved work: any undoable step or a changed style. */
+    const dirty = history.length > 0 || (draftStyle !== null && draftStyle !== officeStyle(styleId).id);
+    /** Leaves the editor, asking first when there is something to lose. */
+    const requestExit = () => (dirty ? setConfirmExit(true) : stopEdit());
+    const escRef = useRef(() => {});
+    escRef.current = () => {
+        const step = escapeStep({ toolPicked: tool.kind !== "move", selected: selected !== null, dirty });
+        if (step === "drop-tool") setTool({ kind: "move" });
+        else if (step === "deselect") setSelected(null);
+        else if (step === "ask") setConfirmExit(true);
+        else stopEdit();
+    };
+    /** Delete / Backspace: removes the selected item, unless it is the last door. */
+    const delRef = useRef(() => {});
+    delRef.current = () => {
+        if (!draft || !selected || !canRemoveItem(draft, selected)) return;
+        edit(removeItem(draft, selected));
+        setSelected(null);
+    };
+    /** R: turns the selected item (partitions, ...). */
+    const rotRef = useRef(() => {});
+    rotRef.current = () => {
+        if (draft && selected) edit(rotateItem(draft, selected));
+    };
+    useEffect(() => {
+        if (!editing || confirmExit) return;
+        const onKey = (e: KeyboardEvent) => {
+            const del = e.key === "Delete" || e.key === "Backspace";
+            const rot = (e.key === "r" || e.key === "R") && !e.ctrlKey && !e.metaKey && !e.altKey;
+            if ((e.key !== "Escape" && !del && !rot) || e.defaultPrevented) return;
+            // typing in a field (a desk's project search, ...) keeps its own keys
+            const el = document.activeElement;
+            if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el instanceof HTMLElement && el.isContentEditable)) return;
+            if (del) {
+                e.preventDefault();
+                delRef.current();
+            } else if (rot) rotRef.current();
+            else escRef.current();
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [editing, confirmExit]);
+    const seats = useMemo(() => seatsOf(saved), [saved]);
+    const blocked = useMemo(() => blockedGrid(saved), [saved]);
+
+    const [kit, setKit] = useState<StyleKit | null>(null);
+    useEffect(() => {
+        let live = true;
+        void loadKit(style, scheme).then((k) => live && setKit(k));
+        return () => void (live = false);
+    }, [style, scheme]);
+
+    // agents: assigned from the sessions, kept across reloads so the same Claude keeps its desk
+    const targets = useRef<AgentBounds[]>([]);
+    const walkers = useRef<Walker[]>([]);
+    const placedIn = useRef<string | null>(null);
+    const layoutKey = useMemo(() => JSON.stringify(saved), [saved]);
+    const [agents, setAgents] = useState<Agent[]>(() => (publicView ? [] : parseAgents(localStorage.getItem(AGENTS_KEY))));
+    // the saved office comes first, so every device (and a visitor) starts from the same people
+    const [poolReady, setPoolReady] = useState(publicView);
+    useEffect(() => {
+        if (publicView) return;
+        let live = true;
+        void loadPool().then((pool) => {
+            if (!live) return;
+            if (pool) setAgents(pool);
+            setPoolReady(true);
+        });
+        return () => void (live = false);
+    }, [publicView]);
+    // a visitor takes the owner's pool each time it changes; the owner's other screens do the same with each other's
+    const [remotePool, setRemotePool] = useState("[]");
+    const poolJson = publicView ? JSON.stringify(publicAgents ?? []) : remotePool;
+    const takenPool = useRef("[]");
+    const savedPool = useRef<string | null>(null);
+    const activities = useRef(new Map<string, Activity>());
+    // ticks on the shared beats (lifeModel), so every screen decides at the same moment
+    const [clock, setClock] = useState(() => Date.now());
+    const preview = useRef(previewSeason(window.location.search));
+    const pieces = useRef<{ key: string; sprite: ItemSprite | null } | null>(null);
+    useEffect(() => {
+        let timer = 0;
+        const next = () => {
+            timer = window.setTimeout(() => {
+                setClock(Date.now());
+                next();
+            }, beatOf(Date.now()) + BEAT_MS - Date.now() + 5);
+        };
+        next();
+        // coming back to a hidden tab: rebuild the picture instead of walking on from a stale one
+        const back = () => {
+            if (document.visibilityState !== "visible") return;
+            placedIn.current = null;
+            setClock(Date.now());
+        };
+        document.addEventListener("visibilitychange", back);
+        return () => {
+            window.clearTimeout(timer);
+            document.removeEventListener("visibilitychange", back);
+        };
+    }, []);
+    useEffect(() => {
+        if (!publicView && (!sessionsLoaded || !poolReady)) return;
+        const incoming = poolJson !== takenPool.current ? parseAgents(poolJson) : null;
+        takenPool.current = poolJson;
+        setAgents((prev) => {
+            const next = assignAgents(incoming ?? prev, sessions, seats, Date.now());
+            if (!publicView) localStorage.setItem(AGENTS_KEY, JSON.stringify(next));
+            // first load (or a hidden tab coming back): replay the last beats. An edited office keeps everyone who still
+            // stands on floor, and they walk to their (maybe moved) seats; anyone else walks in like a newcomer.
+            const scene = { layout: saved, blocked, seats, agents: next, sessions };
+            if (placedIn.current === null) {
+                const now = replay(scene, Date.now());
+                walkers.current = now.walkers;
+                activities.current = now.plan;
+            } else {
+                if (placedIn.current !== layoutKey) walkers.current = walkers.current.filter((w) => isFloorTile(tileAt(saved, Math.floor(w.x), Math.floor(w.y))));
+                const { goals, plan } = goalsAt(scene, beatOf(Date.now()));
+                activities.current = plan;
+                walkers.current = retarget(saved, blocked, walkers.current, next, goals, false);
+            }
+            placedIn.current = layoutKey;
+            return next;
+        });
+    }, [sessions, sessionsLoaded, seats, saved, layoutKey, blocked, clock, publicView, poolReady, poolJson]);
+    useEffect(() => {
+        if (publicView || !poolReady || !sessionsLoaded || !agents.length) return;
+        const signature = poolSignature(agents);
+        if (signature === savedPool.current) return;
+        savedPool.current = signature;
+        void savePool(agents);
+    }, [agents, poolReady, sessionsLoaded, publicView]);
+    useEffect(() => {
+        if (publicView || !poolReady) return;
+        const id = window.setInterval(() => {
+            void loadPool().then((pool) => {
+                if (!pool || poolSignature(pool) === savedPool.current) return;
+                savedPool.current = poolSignature(pool);
+                setRemotePool(JSON.stringify(pool));
+            });
+        }, BEAT_MS);
+        return () => window.clearInterval(id);
+    }, [poolReady, publicView]);
+
+    const sessionOf = useMemo(() => new Map(sessions.map((s) => [s.id, s])), [sessions]);
+    const [hovered, setHovered] = useState<string | null>(null);
+    const bubbles = useMemo<Bubble[]>(
+        () =>
+            editing
+                ? []
+                : agents.flatMap((a): Bubble[] => {
+                      const sid = a.sessionId ?? a.lastSessionId;
+                      const s = sid ? sessionOf.get(sid) : undefined;
+                      const kind = bubbleOf(a, s, hovered === a.id);
+                      // visitors only see who needs a look: no session titles, no layout hints
+                      if (!s || !kind || (publicView && kind !== "alert")) return [];
+                      return [{ agentId: a.id, sessionId: s.id, kind, text: kind === "alert" ? t("officeNeedsYou") : kind === "nodesk" ? t("officeNoDesk") : s.title }];
+                  }),
+        [agents, sessionOf, hovered, editing, publicView],
+    );
+
+    // drawing: integer device-pixel scale so every art pixel stays square
+    const wrap = useRef<HTMLDivElement>(null);
+    const cv = useRef<HTMLCanvasElement>(null);
+    const bubbleEls = useRef(new Map<string, HTMLElement>());
+    const artW = layout.cols * TILE;
+    const artH = layout.rows * TILE;
+    const [box, setBox] = useState({ w: 0, h: 0 });
+    useEffect(() => {
+        const el = wrap.current;
+        if (!el) return;
+        const fit = () => {
+            setBox({ w: el.clientWidth, h: el.clientHeight });
+            // how far the pane sits from the window's left edge: the room is drawn that far under the sidebar too
+            el.style.setProperty("--office-bleed", `${Math.max(0, el.getBoundingClientRect().left)}px`);
+        };
+        fit();
+        const ro = new ResizeObserver(fit);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
+    // the build panel takes the bottom of the box while editing
+    const dock = useRef<HTMLDivElement>(null);
+    const [dockH, setDockH] = useState(0);
+    useEffect(() => {
+        const el = dock.current;
+        if (!el) return setDockH(0);
+        const fit = () => setDockH(el.offsetHeight + 10);
+        fit();
+        const ro = new ResizeObserver(fit);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [editing]);
+    const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
+    // when viewing, the camera frames a bit of sky above the room and of the building below it (editing has its own
+    // margin to grow the room into)
+    const view: View = useMemo(
+        () => ({ w: box.w || artW, h: Math.max(1, (box.h || artH) - dockH), dpr, artW, artH, pad: editing ? undefined : OUTSIDE_VIEW_PAD }),
+        [box, dpr, artW, artH, dockH, editing],
+    );
+    // null: the whole room, centered (follows resizes); set once you zoom or drag
+    const [camState, setCam] = useState<Cam | null>(null);
+    const cam = camState ? clampCam(camState, view) : fitCam(view);
+    const scale = cam.scale;
+    const camRef = useRef({ cam, view });
+    camRef.current = { cam, view };
+    const live = useRef<LiveCam>({ cam: null });
+    const dragged = useZoomPan(wrap, camRef, setCam, live);
+
+    const ghost = useRef<Ghost | null>(null);
+    const chairGhost = useRef<ChairGhost | null>(null);
+    const elevatorOpen = useRef(0);
+    const stateRef = useRef({ agents, sessionOf, layout, editing, selected, problems, styleId: style.id, toolPuffs, tokens, dark: scheme === "dark" });
+    stateRef.current = { agents, sessionOf, layout, editing, selected, problems, styleId: style.id, toolPuffs, tokens, dark: scheme === "dark" };
+
+    // the outside: sky, clouds and the tower under the room, on a canvas behind the whole page (nav included)
+    const outsideCv = useRef<HTMLCanvasElement>(null);
+    const [page, setPage] = useState({ w: 0, h: 0 });
+    useEffect(() => {
+        const fit = () => setPage({ w: window.innerWidth, h: window.innerHeight });
+        fit();
+        window.addEventListener("resize", fit);
+        return () => window.removeEventListener("resize", fit);
+    }, []);
+    const outside = useRef(new OutsideRenderer());
+    const reducedMotion = useRef(false);
+    useEffect(() => {
+        const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+        if (!mq) return;
+        const set = () => void (reducedMotion.current = mq.matches);
+        set();
+        mq.addEventListener("change", set);
+        return () => mq.removeEventListener("change", set);
+    }, []);
+    /** The room's top-left in whole device pixels, so the room and the tower under it line up pixel for pixel. */
+    const roomAt = (c: Cam) => ({ x: Math.round(c.x * dpr), y: Math.round(c.y * dpr) });
+    /** Where the camera is right now: a gesture in progress, else the settled one. */
+    const camNow = () => live.current.cam ?? camRef.current.cam;
+    // the room is moved here, not through React, so a drag or pinch never waits for a render. Its canvas keeps the
+    // settled scale; an in-between pinch scale stretches it with CSS until it snaps to a whole one.
+    const roomEl = useRef<HTMLDivElement>(null);
+    const placeRoom = () => {
+        const el = roomEl.current;
+        const canvas = cv.current;
+        if (!el || !canvas) return false;
+        const c = camNow();
+        const base = canvas.width / Math.max(1, stateRef.current.layout.cols * TILE);
+        const at = roomAt(c);
+        const k = c.scale / base;
+        const tf = `translate(${at.x / dpr}px, ${at.y / dpr}px)` + (Math.abs(k - 1) > 1e-4 ? ` scale(${k})` : "");
+        if (el.style.transform === tf) return false;
+        el.style.transform = tf;
+        // bubbles and tags are text: stretched mid-pinch they would balloon, so they wait for the snap
+        el.toggleAttribute("data-zooming", Math.abs(k - 1) > 1e-4);
+        return true;
+    };
+    useLayoutEffect(() => void placeRoom());
+
+    useEffect(() => {
+        const canvas = cv.current;
+        if (!canvas || !kit) return;
+        const g = canvas.getContext("2d")!;
+        const dpr = window.devicePixelRatio || 1;
+        let raf = 0;
+        let last = Date.now();
+        let drawn = -Infinity;
+        const frame = (now: number) => {
+            raf = requestAnimationFrame(frame);
+            // nothing at all while the room is not on screen (a hidden pane)
+            if (canvas.offsetParent === null) return;
+            // the camera follows the finger every frame; the room itself animates at 30 fps, plenty for pixel art
+            const moved = placeRoom();
+            const due = dueFrame(now, drawn);
+            if (!due && !moved) return;
+            if (due) {
+                drawn = now;
+                const wall = Date.now();
+                const elapsed = Math.min(30, Math.max(0, (wall - last) / 1000));
+                const dt = Math.min(0.1, elapsed);
+                last = wall;
+                walkers.current = walk(walkers.current, elapsed);
+                const wantOpen = !stateRef.current.editing && shouldElevatorOpen(stateRef.current.layout, walkers.current);
+                elevatorOpen.current = stepElevatorOpen(elevatorOpen.current, wantOpen, dt);
+            }
+            const oc = outsideCv.current;
+            const og = oc?.getContext("2d");
+            if (oc && og) {
+                const st = stateRef.current;
+                const c = camNow();
+                const at = roomAt(c);
+                const rect = wrap.current?.getBoundingClientRect();
+                const roomDx = Math.round((rect?.left ?? 0) * dpr) + at.x;
+                const roomDy = Math.round((rect?.top ?? 0) * dpr) + at.y;
+                outside.current.draw(og, { layout: st.layout, styleId: st.styleId, hours: localHours(new Date()), season: seasonNow(), scale, roomScale: c.scale, roomDx, roomDy, now: Date.now(), reducedMotion: reducedMotion.current });
+            }
+            if (!due) return;
+            draw(g, kit, now);
+            for (const w of walkers.current) {
+                const el = bubbleEls.current.get(w.id);
+                if (!el) continue;
+                el.style.visibility = (w.wait ?? 0) > 0.12 || w.closing ? "hidden" : "";
+                const top = w.y * TILE - chibiFor(w.harness).frame("idle", 0).length - 2;
+                el.style.transform = `translate(${(w.x * TILE * scale) / dpr}px, ${(top * scale) / dpr}px) translate(-50%, -100%)`;
+            }
+        };
+        raf = requestAnimationFrame(frame);
+        return () => cancelAnimationFrame(raf);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [kit, scale, tokens.backdrop]);
+
+    function seasonNow() {
+        return preview.current ?? seasonFor(new Date());
+    }
+
+    /** The seasonal centerpiece, painted once per season and light. */
+    function centerpiece() {
+        const season = seasonNow();
+        const { dark } = stateRef.current;
+        const today = new Date();
+        const year = today.getFullYear() + (today.getMonth() >= 6 ? 1 : 0);
+        const key = `${season}:${dark}:${year}`;
+        if (pieces.current?.key !== key) {
+            const sp = seasonPiece(season, year);
+            pieces.current = { key, sprite: sp && (dark ? dimSprite(sp) : sp) };
+        }
+        return pieces.current.sprite;
+    }
+
+    function draw(g: CanvasRenderingContext2D, k: StyleKit, now: number) {
+        const { layout, editing, selected, problems } = stateRef.current;
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.imageSmoothingEnabled = false;
+        g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+        g.setTransform(scale, 0, 0, scale, 0, 0);
+        const blit = (sp: Sprite, x: number, y: number) => g.drawImage(sp.img, Math.round(x), Math.round(y));
+
+        // walls with floor behind them, furniture and agents, drawn back to front
+        targets.current.length = 0;
+        const things: { y: number; draw: () => void }[] = [];
+        // not while furnishing: nothing may hide from the one arranging it
+        const hold: Hold | undefined = editing ? undefined : (r, draw) => things.push({ y: r + 1, draw });
+        paintTiles(g, layout, k, hold);
+
+        // from the wall clock, so a rally or a TV show looks the same on every screen
+        const tick = Math.floor(Date.now() / 250);
+        const gh = editing ? ghost.current : null;
+        const entry = entryDoor(layout);
+        const deskActivity = new Map<string, DeskActivity>();
+        // tool-call puffs and z's, drawn over everything once the room is done
+        const overhead: (() => void)[] = [];
+        if (!editing) {
+            const { agents: as, sessionOf: so } = stateRef.current;
+            const byId = new Map(as.map((a) => [a.id, a]));
+            for (const w of walkers.current) {
+                if (!w.arrived || w.goal.kind !== "seat") continue;
+                const a = byId.get(w.id);
+                const s = a?.sessionId ? so.get(a.sessionId) : undefined;
+                const prev = deskActivity.get(w.goal.seat.itemId);
+                deskActivity.set(w.goal.seat.itemId, s?.working || prev === "working" ? "working" : "seated");
+            }
+        }
+        // furniture somebody is using: open fridge, rally on the table, TV on (it also needs a watcher)
+        if (!editing) {
+            const using = new Map<string, number>();
+            for (const w of walkers.current) {
+                const a = activities.current.get(w.id);
+                if (a && w.arrived) using.set(a.act === "tv" ? "tv" : a.itemId, (using.get(a.act === "tv" ? "tv" : a.itemId) ?? 0) + 1);
+            }
+            for (const it of layout.items) {
+                const here = using.get(it.kind === "tv" ? "tv" : it.id) ?? 0;
+                if (here >= (it.kind === "pingpong" ? 2 : 1)) deskActivity.set(it.id, "working");
+            }
+        }
+        // a printer prints for a few seconds after any agent writes or edits a file
+        if (!editing) {
+            const wrote = wroteRecently(stateRef.current.toolPuffs, now, PRINT_MS);
+            for (const it of layout.items) if (it.kind === "printer") deskActivity.set(it.id, wrote ? "working" : "empty");
+        }
+        const drawItem = (it: Item, alpha = 1, bringCounter = true) => {
+            const onTop = layerOf(it.kind) === "counter";
+            // an appliance never floats: over bare floor it shows the counter it will bring along
+            if (onTop && bringCounter && !counterAt(layout, it.col, it.row)) drawItem({ id: `${it.id}:counter`, kind: "counter", col: it.col, row: it.row }, alpha);
+            let sp = it.kind === "centerpiece" ? (centerpiece() ?? k.item(it)) : k.item(it);
+            if (!sp) return;
+            if (sp.connected) {
+                sp = sp.connected(counterEdges(it, layout.items, gh?.movingId));
+            }
+            // what hangs on a standing wall is drawn right after that wall, the rest straight onto the room
+            const foot = itemBottom(it);
+            const standing = !!hold && !!FOOTPRINT[it.kind].onWall && Array.from({ length: sizeOf(it).w }, (_, i) => it.col + i).some((c) => standsUp(layout, c, foot - 1));
+            const hang = (draw: () => void) => (standing ? hold!(foot - 1, draw) : draw());
+            // the active entry elevator draws its lit interior behind agents and sliding doors in front of the cab
+            if (!editing && alpha === 1 && it.kind === "elevator" && entry?.id === it.id && sp.elevator) {
+                const ev = sp.elevator;
+                const x = it.col * TILE + (sp.dx ?? 0);
+                const top = itemBottom(it) * TILE + (sp.dy ?? 0) - sp.h;
+                hang(() => blit(ev.cab, x, top));
+                things.push({
+                    y: itemBottom(it),
+                    draw: () => {
+                        const open = elevatorOpen.current;
+                        const slide = Math.round(open * ev.slide);
+                        g.save();
+                        g.beginPath();
+                        g.rect(Math.round(x + ev.openX), Math.round(top + ev.openY), ev.openW, ev.openH);
+                        g.clip();
+                        blit(ev.doorL, x + ev.openX - slide, top + ev.openY);
+                        blit(ev.doorR, x + ev.openX + ev.doorL.w + slide, top + ev.openY);
+                        g.restore();
+                        blit(ev.frame, x, top);
+                        if (open > 0.05) {
+                            g.fillStyle = ev.indicator;
+                            g.fillRect(Math.round(x + 15), Math.round(top + 6), 2, 1);
+                        }
+                    },
+                });
+                return;
+            }
+            const activity: DeskActivity = !editing && alpha === 1 ? (deskActivity.get(it.id) ?? "empty") : "empty";
+            const push = (layer: Sprite & { dx?: number; dy?: number; holes?: readonly Hole[] }, y: number, overlay?: typeof sp.overlay) => {
+                const x = it.col * TILE + (layer.dx ?? 0);
+                const bottom = itemBottom(it) * TILE + (layer.dy ?? 0);
+                const d = () => {
+                    // see-through glass (only solid placements: a ghost being dragged keeps the wall behind it)
+                    if (alpha === 1) punchHoles(g, layer, x, bottom - layer.h);
+                    g.globalAlpha = alpha;
+                    blit(layer, x, bottom - layer.h);
+                    if (overlay && (activity !== "empty" || sp.live)) overlay(g, Math.round(x), Math.round(bottom - layer.h), tick, activity);
+                    g.globalAlpha = 1;
+                };
+                if (FOOTPRINT[it.kind].onWall) hang(d);
+                else things.push({ y, draw: d });
+            };
+            if (sp.back) push(sp.back, it.row + 0.5);
+            push(sp, itemBottom(it) + (onTop ? 0.001 : 0), sp.overlay);
+        };
+        const moving = gh?.movingId ? layout.items.find((i) => i.id === gh.movingId) : undefined;
+        const riding = moving ? itemsOn(layout, moving) : [];
+        for (const it of layout.items) drawItem(it, it === moving || riding.includes(it) ? 0.35 : 1);
+        // dressed up for whatever is being celebrated (not while furnishing)
+        const season = editing ? "none" : seasonNow();
+        drawGarlands(g, layout, season, tick, hold);
+        if (gh) drawItem({ id: "ghost", kind: gh.kind, col: gh.col, row: gh.row, chair: null, finish: gh.finish }, 0.75);
+        // a counter on the move carries what stands on it
+        if (gh) for (const it of riding) drawItem({ ...it, id: `${it.id}:ghost`, col: gh.col, row: gh.row }, 0.75, false);
+        const cg = editing ? chairGhost.current : null;
+        if (cg?.desk && cg.chair) {
+            const previewSp = k.item({ ...cg.desk, chair: cg.chair });
+            if (previewSp?.back) {
+                const back = previewSp.back;
+                const x = cg.desk.col * TILE + (back.dx ?? 0);
+                const bottom = itemBottom(cg.desk) * TILE + (back.dy ?? 0);
+                things.push({
+                    y: cg.desk.row + 0.51,
+                    draw: () => {
+                        g.globalAlpha = 0.85;
+                        blit(back, x, bottom - back.h);
+                        g.globalAlpha = 1;
+                    },
+                });
+            }
+        }
+        if (!editing) {
+            const { agents: as, sessionOf: so, toolPuffs: puffs } = stateRef.current;
+            const byId = new Map(as.map((a) => [a.id, a]));
+            for (const w of walkers.current) {
+                const a = byId.get(w.id);
+                const s = a?.sessionId ? so.get(a.sessionId) : undefined;
+                const seated = w.arrived && w.goal.kind === "seat";
+                const doing = w.goal.kind === "seat" && w.goal.seat.id.startsWith("act:") ? activities.current.get(w.id) : undefined;
+                const moving = !w.arrived && !(w.wait ?? 0) && !w.closing;
+                const pose: Pose = moving ? "walk" : doing ? (doing.act === "run" ? "walk" : doing.act === "lift" || doing.act === "ping" ? "work" : doing.act === "nap" && w.arrived ? "sleep" : "idle") : seated && s?.working ? "work" : seated && !s?.needsYou ? "sleep" : "idle";
+                const sp = chibiSprite(w.harness, pose, tick, stateRef.current.dark);
+                const head = { x: w.x * TILE, y: w.y * TILE - sp.h };
+                const sid = a?.sessionId;
+                // eating or drinking right there, working or dozing
+                const having = seated && !doing && a?.sessionId ? atDesk(layout, w.id, Date.now()) : null;
+                if (having) overhead.push(() => drawServed(g, having, head.x, w.y * TILE, tick));
+                if (doing?.act === "toaster" && w.arrived) {
+                    const line = toasterLine(Date.now());
+                    const it = layout.items.find((i) => i.id === doing.itemId);
+                    const at = line.who === "agent" || !it ? head : { x: (it.col + 0.5) * TILE, y: itemBottom(it) * TILE - 24 };
+                    const size = Math.max(10, Math.min(15, scale * 3.5));
+                    overhead.push(() => overText(g, t(line.text), at.x, at.y - 6, size, 1, true));
+                }
+                if (pose === "work" && sid && puffs[sid]?.length) overhead.push(() => drawPuffs(g, puffs[sid]!, head.x, head.y));
+                else if (pose === "sleep" && !reducedMotion.current) overhead.push(() => drawZzz(g, head.x, head.y, Date.now() + (w.id.length * 397 + w.id.charCodeAt(w.id.length - 1) * 131)));
+                // sitting or standing on top of furniture is drawn over it; standing beside it sorts by feet
+                const onTop = !doing || doing.act === "tv" || doing.act === "run" || doing.act === "nap";
+                const aim = onTop && w.goal.kind === "seat" && w.goal.seat.layer === "front" ? w.goal.seat : undefined;
+                const target = aim && layout.items.find((i) => i.id === aim.itemId);
+                // climbing on counts too, or somebody coming from behind stays hidden behind it until they get there
+                const item = target && (seated || standsOn(target, w)) ? target : undefined;
+                const hat = hatFor(season, w.id, new Date());
+                things.push({
+                    y: item ? itemBottom(item) + 0.01 : w.y,
+                    draw: () => {
+                        if (!seated) {
+                            g.fillStyle = "rgba(40, 20, 60, 0.18)";
+                            g.fillRect(Math.round(w.x * TILE - 5), Math.round(w.y * TILE - 1), 10, 2);
+                        }
+                        const left = w.x * TILE - sp.w / 2;
+                        const top = w.y * TILE - sp.h + (doing && w.arrived ? antic(doing.act, tick) : 0);
+                        blit(sp, left, top);
+                        targets.current.push({ id: w.id, left: Math.round(left), top: Math.round(top), width: sp.w, height: sp.h });
+                        if (hat) {
+                            const bounds = drawHat(g, hat, chibiFor(w.harness).frame(pose, tick % 8), Math.round(left), Math.round(top), stateRef.current.dark);
+                            targets.current.push({ id: w.id, ...bounds });
+                        }
+                        if (doing) drawHeld(g, doing, w.x * TILE, w.y * TILE, tick, w.arrived);
+                    },
+                });
+            }
+        }
+        things.sort((a, b) => a.y - b.y).forEach((th) => th.draw());
+        if (!editing && stateRef.current.dark) drawLights(g, layout, lightsOf(layout, deskActivity, season));
+        // overhead text is drawn crisp for the settled scale; a pinch in between would balloon it, so it waits
+        if (!roomEl.current?.hasAttribute("data-zooming")) overhead.forEach((d) => d());
+        if (editing) {
+            drawEditOverlay(g, layout, selected, problems, gh, cg);
+        }
+    }
+
+    /** Overhead text in device pixels (crisp at any zoom), centered on art point (x, y). */
+    function overText(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, alpha: number, pill: boolean) {
+        const { tokens: tk } = stateRef.current;
+        const shown = tk.textCase === "uppercase" ? text.toUpperCase() : text;
+        g.save();
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.globalAlpha = alpha;
+        g.font = `700 ${Math.round(size)}px ${tk.font}`;
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        const dx = Math.round(x * scale);
+        const dy = Math.round(y * scale);
+        if (pill) {
+            const w = Math.ceil(g.measureText(shown).width) + Math.round(size * 0.9);
+            const h = Math.round(size * 1.5);
+            const b = Math.max(1, Math.round(scale / 2));
+            g.fillStyle = tk.bubbleEdge;
+            g.fillRect(dx - w / 2 - b, dy - h / 2, w + 2 * b, h);
+            g.fillRect(dx - w / 2, dy - h / 2 - b, w, h + 2 * b);
+            g.fillStyle = tk.bubble;
+            g.fillRect(dx - w / 2, dy - h / 2, w, h);
+        } else {
+            g.lineWidth = Math.max(2, size / 4);
+            g.strokeStyle = tk.bubble;
+            g.strokeText(shown, dx, dy + 1);
+        }
+        g.fillStyle = tk.ink;
+        g.fillText(shown, dx, dy + 1);
+        g.restore();
+    }
+
+    /** A working agent's recent tool calls, rising from its head and fading. */
+    function drawPuffs(g: CanvasRenderingContext2D, list: readonly ToolPuff[], x: number, top: number) {
+        const at = Date.now();
+        const size = Math.max(10 * dpr, scale * 2.6);
+        // each newer puff pushes the older ones up a step, so a burst reads as a rising stream
+        const step = (size * 1.5 + 4 * dpr) / scale;
+        list.forEach((p, i) => {
+            const m = puffAt(at - p.at);
+            const newer = list.slice(i + 1).filter((n) => at - n.at >= 0).length;
+            if (m) overText(g, p.label, x, top - 6 + m.dy - newer * step, size, m.alpha * (newer ? 0.85 : 1), true);
+        });
+    }
+
+    /** z's drifting up from a sleeping agent. */
+    function drawZzz(g: CanvasRenderingContext2D, x: number, top: number, ms: number) {
+        const base = Math.max(13 * dpr, scale * 4.2);
+        for (const z of zzzAt(ms)) overText(g, "z", x + z.dx, top + 2 + z.dy, base * z.size, z.alpha, false);
+    }
+
+    function drawItemBox(g: CanvasRenderingContext2D, kind: ItemKind, col: number, row: number, fill: string | null, stroke: string, rot = 0) {
+        const px = 1 / scale; // one device pixel
+        const f = sizeOf({ kind, rot });
+        // around the appliance itself, above the front of its counter
+        const [x, y, w, h] = [col * TILE, (row - (f.onCounter ? RISE : 0)) * TILE, f.w * TILE, f.h * TILE];
+        if (fill) {
+            g.fillStyle = fill;
+            g.fillRect(x, y, w, h);
+        }
+        const b = 2 * px;
+        g.fillStyle = stroke;
+        g.fillRect(x, y, w, b);
+        g.fillRect(x, y + h - b, w, b);
+        g.fillRect(x, y, b, h);
+        g.fillRect(x + w - b, y, b, h);
+    }
+
+    /** Edit mode: a tile grid, empty tiles you can paint into, the selection, the preview and what can't be reached. */
+    function drawEditOverlay(g: CanvasRenderingContext2D, l: Layout, selected: string | null, problems: ReturnType<typeof problemsOf>, gh: Ghost | null, cg: ChairGhost | null) {
+        const px = 1 / scale; // one device pixel
+        g.fillStyle = "rgba(127, 127, 140, 0.16)";
+        for (let r = 0; r < l.rows; r++) for (let c = 0; c < l.cols; c++) if (tileAt(l, c, r) === VOID) g.fillRect(c * TILE, r * TILE, TILE, TILE);
+        g.fillStyle = "rgba(0, 0, 0, 0.14)";
+        for (let c = 1; c < l.cols; c++) g.fillRect(c * TILE, 0, px, l.rows * TILE);
+        for (let r = 1; r < l.rows; r++) g.fillRect(0, r * TILE, l.cols * TILE, px);
+        const bad = new Set(problems.flatMap((p) => (p.kind === "unreachable" ? p.itemIds : [])));
+        for (const it of l.items) if (bad.has(it.id)) drawItemBox(g, it.kind, it.col, it.row, "rgba(230, 40, 70, 0.28)", "#e6284a", it.rot);
+        const sel = selected ? l.items.find((i) => i.id === selected) : undefined;
+        if (sel && !gh?.movingId) drawItemBox(g, sel.kind, sel.col, sel.row, null, "#3b82f6", sel.rot);
+        if (gh) drawItemBox(g, gh.kind, gh.col, gh.row, gh.ok ? "rgba(40, 200, 120, 0.22)" : "rgba(230, 40, 70, 0.3)", gh.ok ? "#22a86a" : "#e6284a", gh.rot);
+        if (cg) {
+            if (cg.desk) {
+                const ok = cg.chair !== null;
+                drawItemBox(g, cg.desk.kind, cg.desk.col, cg.desk.row, ok ? "rgba(40, 200, 120, 0.22)" : "rgba(230, 40, 70, 0.24)", ok ? "#22a86a" : "#e6284a");
+            } else {
+                drawItemBox(g, "plant", cg.col, cg.row, "rgba(230, 40, 70, 0.24)", "#e6284a");
+            }
+        }
+    }
+
+    /** The art tile under a pointer (may be outside the room). */
+    const tileOf = (e: { clientX: number; clientY: number }) => {
+        const rect = cv.current!.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * layout.cols;
+        const y = ((e.clientY - rect.top) / rect.height) * layout.rows;
+        return { col: Math.floor(x), row: Math.floor(y), x, y };
+    };
+
+    // edit gestures: painting, placing and dragging furniture claim the pointer before the camera sees it; a press on
+    // empty floor with the move tool still pans
+    const editRef = useRef({ draft, tool, edit, settle, setSelected, tileOf });
+    editRef.current = { draft, tool, edit, settle, setSelected, tileOf };
+    useEffect(() => {
+        const el = wrap.current;
+        if (!el || !editing) return;
+        let gesture: { id: number; last: { col: number; row: number }; moved: boolean; grab?: { item: Item; dc: number; dr: number } } | null = null;
+        const tileFor = (tl: Tool): number | null => (tl.kind === "paint" ? tl.tile : null);
+        const previewAt = (e: PointerEvent) => {
+            const { draft: d, tool: tl, tileOf: to } = editRef.current;
+            if (!d) {
+                ghost.current = null;
+                chairGhost.current = null;
+                return;
+            }
+            const { col, row } = to(e);
+            if (tl.kind === "place") {
+                chairGhost.current = null;
+                ghost.current = { kind: tl.item, col, row, ok: fits(d, tl.item, col, row), finish: tl.finish };
+            } else if (tl.kind === "chair") {
+                ghost.current = null;
+                chairGhost.current = { chair: tl.chair, desk: deskAtTile(d, col, row), col, row };
+            } else {
+                ghost.current = null;
+                chairGhost.current = null;
+            }
+        };
+        const onDown = (e: PointerEvent) => {
+            if (!(e.target instanceof HTMLCanvasElement) || (e.pointerType === "mouse" && e.button !== 0) || gesture) return;
+            const { draft: d, tool: tl, edit: ed, setSelected: sel, tileOf: to } = editRef.current;
+            if (!d) return;
+            const at = to(e);
+            if (tl.kind === "move") {
+                const it = itemAtPoint(d, at.x, at.y);
+                sel(it?.id ?? null);
+                if (!it) return; // let the camera pan
+                gesture = { id: e.pointerId, last: at, moved: false, grab: { item: it, dc: at.col - it.col, dr: at.row - it.row } };
+            } else if (tl.kind === "place" || tl.kind === "chair") {
+                gesture = { id: e.pointerId, last: at, moved: false };
+                previewAt(e);
+            } else {
+                const tile = tileFor(tl)!;
+                ed(paintTile(d, at.col, at.row, tile), false, false);
+                gesture = { id: e.pointerId, last: at, moved: false };
+            }
+            e.stopPropagation();
+        };
+        const onMove = (e: PointerEvent) => {
+            const { draft: d, tool: tl, edit: ed, tileOf: to } = editRef.current;
+            if (!gesture) {
+                if (e.pointerType === "mouse" && el.contains(e.target as Node)) previewAt(e);
+                return;
+            }
+            if (e.pointerId !== gesture.id || !d) return;
+            const at = to(e);
+            if (at.col === gesture.last.col && at.row === gesture.last.row) return;
+            gesture.moved = true;
+            if (gesture.grab) {
+                const { item, dc, dr } = gesture.grab;
+                const col = at.col - dc;
+                const row = at.row - dr;
+                ghost.current = { kind: item.kind, col, row, ok: fits(d, item.kind, col, row, item.id, item.rot), movingId: item.id, rot: item.rot, finish: item.finish };
+            } else if (tl.kind === "place" || tl.kind === "chair") {
+                previewAt(e);
+            } else {
+                let next = d;
+                for (const p of lineTiles(gesture.last, at)) next = paintTile(next, p.col, p.row, tileFor(tl)!);
+                ed(next, true, false);
+            }
+            gesture.last = at;
+        };
+        const onUp = (e: PointerEvent) => {
+            if (!gesture || e.pointerId !== gesture.id) return;
+            const { draft: d, tool: tl, edit: ed, settle: st, setSelected: sel } = editRef.current;
+            const g0 = gesture;
+            gesture = null;
+            if (!d) return;
+            if (tl.kind === "paint" && !g0.grab) return st();
+            if (g0.grab && ghost.current?.movingId) {
+                const gh = ghost.current;
+                ed(moveItem(d, g0.grab.item.id, gh.col, gh.row));
+            } else if (tl.kind === "place" && ghost.current) {
+                const gh = ghost.current;
+                const next = placeItem(d, gh.kind, gh.col, gh.row, gh.finish);
+                ed(next);
+                const added = next.items.find((i) => !d.items.some((o) => o.id === i.id));
+                if (added) sel(added.id);
+            } else if (tl.kind === "chair" && chairGhost.current?.desk) {
+                const target = chairGhost.current.desk;
+                ed(setDeskChair(d, target.id, tl.chair));
+                sel(target.id);
+            }
+            ghost.current = e.pointerType === "mouse" ? ghost.current : null;
+            chairGhost.current = e.pointerType === "mouse" ? chairGhost.current : null;
+            if (g0.grab) ghost.current = null;
+        };
+        const onLeave = () => {
+            if (!gesture) {
+                ghost.current = null;
+                chairGhost.current = null;
+            }
+        };
+        el.addEventListener("pointerdown", onDown, { capture: true });
+        el.addEventListener("pointerleave", onLeave);
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+        window.addEventListener("pointercancel", onUp);
+        return () => {
+            ghost.current = null;
+            chairGhost.current = null;
+            el.removeEventListener("pointerdown", onDown, { capture: true });
+            el.removeEventListener("pointerleave", onLeave);
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            window.removeEventListener("pointercancel", onUp);
+        };
+    }, [editing]);
+    useEffect(() => {
+        if (tool.kind !== "place") ghost.current = null;
+        if (tool.kind !== "chair") chairGhost.current = null;
+    }, [tool]);
+
+    // the agent whose conversation or ID card is open
+    const [shownAgent, setShownAgent] = useState<string | null>(null);
+    const shown = editing ? undefined : agents.find((a) => a.id === shownAgent);
+    const shownSession = shown ? sessionOf.get(shown.sessionId ?? shown.lastSessionId ?? "") : undefined;
+    const pressed = useRef<string | null | undefined>(undefined);
+    const agentAt = (e: React.MouseEvent<HTMLCanvasElement>) =>
+        editing || publicView ? null : agentAtPoint(targets.current, { x: e.clientX, y: e.clientY }, e.currentTarget.getBoundingClientRect(), artW, artH);
+    // Keep the person under the initial press even if they walk away before the click.
+    const onClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+        const id = pressed.current === undefined ? agentAt(e) : pressed.current;
+        pressed.current = undefined;
+        if (id && !editing && !publicView) setShownAgent(id);
+    };
+    const deskTags = editing ? layout.items.filter((i) => isDeskKind(i.kind) && i.project) : [];
+    const currentEntry = useMemo(() => entryDoor(layout), [layout]);
+    const showEntryTag = editing && layout.items.filter((i) => isDoorKind(i.kind)).length > 1 ? currentEntry : undefined;
+
+    // the item open in the right-hand panel: desks and doors get their settings, anything else its details
+    const activeItem = editable ? draft?.items.find((i) => i.id === selected) : undefined;
+    // once out, the panel stays out (empty when nothing is selected) so the room doesn't jump; only its X puts it away
+    const [panelOpen, setPanelOpen] = useState(false);
+    useEffect(() => {
+        if (activeItem) setPanelOpen(true);
+    }, [activeItem]);
+    const closePanel = () => {
+        setPanelOpen(false);
+        setSelected(null);
+    };
+    const activeDesk = activeItem && isDeskKind(activeItem.kind) ? activeItem : null;
+    const activeDoor = activeItem && isDoorKind(activeItem.kind) ? activeItem : null;
+    const activeOther = activeItem && !activeDesk && !activeDoor ? activeItem : null;
+    const vars = {
+        "--office-backdrop": tokens.backdrop,
+        "--office-font": tokens.font,
+        "--office-ink": tokens.ink,
+        "--office-bubble": tokens.bubble,
+        "--office-bubble-edge": tokens.bubbleEdge,
+        "--office-alert": tokens.alert,
+        "--office-alert-ink": tokens.alertInk,
+        "--office-case": tokens.textCase,
+    } as CSSProperties;
+
+    return (
+        <div className={`office-shell ${fill ? "office-fill" : ""}`}>
+            <div
+                className="office"
+                style={vars}
+                ref={wrap}
+                data-style={style.id}
+                data-editing={editing ? "" : undefined}
+                data-tool={editing ? tool.kind : undefined}
+                data-testid="office"
+                onDoubleClick={() => {
+                    if (editing) return;
+                    live.current.cam = null;
+                    setCam(null);
+                }}
+                onClickCapture={(e) => {
+                    // the end of a drag is not a click on whatever is under the pointer
+                    if (!dragged.current) return;
+                    dragged.current = false;
+                    e.stopPropagation();
+                }}
+            >
+                <canvas ref={outsideCv} className="office-outside" width={Math.max(1, Math.round(page.w * dpr))} height={Math.max(1, Math.round(page.h * dpr))} aria-hidden />
+                <div className="office-room" ref={roomEl} style={{ width: (artW * scale) / dpr, height: (artH * scale) / dpr }}>
+                    <canvas
+                        ref={cv}
+                        width={artW * scale}
+                        height={artH * scale}
+                        style={{ width: "100%", height: "100%" }}
+                        onPointerDown={(e) => {
+                            pressed.current = agentAt(e);
+                        }}
+                        onPointerCancel={() => { pressed.current = undefined; }}
+                        onClick={onClick}
+                        onMouseMove={(e) => setHovered(agentAt(e))}
+                        onMouseLeave={() => setHovered(null)}
+                        data-hover={hovered && !editing && !publicView ? "" : undefined}
+                        aria-label={t("officeTitle")}
+                        role="img"
+                    />
+                    {bubbles.map((b) => (
+                        <button
+                            key={b.agentId}
+                            type="button"
+                            className="office-bubble"
+                            data-kind={b.kind}
+                            ref={(el) => {
+                                if (el) bubbleEls.current.set(b.agentId, el);
+                                else bubbleEls.current.delete(b.agentId);
+                            }}
+                            onClick={() => !publicView && setShownAgent(b.agentId)}
+                        >
+                            {BUBBLE_ICON[b.kind] && <span className="office-bubble-icon">{BUBBLE_ICON[b.kind]}</span>}
+                            <span className="office-bubble-text">{b.text}</span>
+                        </button>
+                    ))}
+                    {deskTags.map((d) => {
+                        const text = deskTagText(d.project, machines);
+                        if (!text) return null;
+                        return (
+                            <span key={d.id} className="office-tag" style={{ left: ((d.col + FOOTPRINT[d.kind].w / 2) * TILE * scale) / dpr, top: ((d.row + FOOTPRINT[d.kind].h) * TILE * scale) / dpr }}>
+                                {text}
+                            </span>
+                        );
+                    })}
+                    {showEntryTag && (
+                        <span
+                            className="office-tag"
+                            style={{
+                                left: ((showEntryTag.col + FOOTPRINT[showEntryTag.kind].w / 2) * TILE * scale) / dpr,
+                                top: ((showEntryTag.row + FOOTPRINT[showEntryTag.kind].h) * TILE * scale) / dpr,
+                            }}
+                        >
+                            {t("officeEntryDoor")}
+                        </span>
+                    )}
+                </div>
+                {editable && !editing && settings && (
+                    <div className="office-corner" data-no-camera="">
+                        <button type="button" className="icon-btn office-edit-btn" aria-label={t("officeEdit")} title={t("officeEdit")} onClick={startEdit} data-testid="office-edit">
+                            <IconPencil size={18} />
+                        </button>
+                    </div>
+                )}
+                {editing && draft && (
+                    <div className="office-dock" ref={dock} data-no-camera="">
+                        <OfficeEditBar
+                            layout={draft}
+                            kit={kit}
+                            scheme={scheme}
+                            styleId={style.id}
+                            onStyle={setDraftStyle}
+                            tool={tool}
+                            onTool={setTool}
+                            selected={draft.items.find((i) => i.id === selected) ?? null}
+                            onEdit={(next) => {
+                                edit(next);
+                                setSelected((id) => (id && next.items.some((i) => i.id === id) ? id : null));
+                            }}
+                            canUndo={history.length > 0}
+                            onUndo={undo}
+                            problems={problems}
+                            saving={saving}
+                            onCancel={requestExit}
+                            onSave={() => void saveDraft()}
+                        />
+                    </div>
+                )}
+            </div>
+            {editing && confirmExit && (
+                <Dialog title={t("officeExitTitle")} onClose={() => setConfirmExit(false)} testId="office-exit-confirm">
+                    <p className="dialog-text">{t("officeExitText")}</p>
+                    {problems.length > 0 && <p className="dialog-hint">{t("officeExitFix")}</p>}
+                    <div className="dialog-actions dialog-actions-stack">
+                        <button type="button" className="btn" onClick={() => setConfirmExit(false)} data-testid="office-exit-keep">
+                            {t("officeKeepEditing")}
+                        </button>
+                        <button
+                            type="button"
+                            className="btn"
+                            onClick={() => {
+                                setConfirmExit(false);
+                                stopEdit();
+                            }}
+                            data-testid="office-exit-discard"
+                        >
+                            {t("officeExitDiscard")}
+                        </button>
+                        <button type="button" className="btn btn-primary" disabled={saving || problems.length > 0} onClick={() => void saveDraft()} data-testid="office-exit-save">
+                            {t("officeSaveExit")}
+                        </button>
+                    </div>
+                </Dialog>
+            )}
+            {shown && !publicView && (
+                <AgentPanel
+                    agentId={shown.id}
+                    sessionId={shownSession?.id ?? null}
+                    harness={shown.harness}
+                    mood={shownSession ? agentMood(shown, shownSession) : "resting"}
+                    phone={window.matchMedia?.("(max-width: 760px)").matches ?? false}
+                    onClose={() => setShownAgent(null)}
+                />
+            )}
+            {activeDesk && (
+                <OfficeDeskPanel
+                    desk={activeDesk}
+                    mode="edit"
+                    saving={saving}
+                    onApply={(project) => {
+                        if (editing && draft) {
+                            const merge = lastDeskEdit.current === activeDesk.id;
+                            edit(setDeskProject(draft, activeDesk.id, project), merge);
+                            lastDeskEdit.current = activeDesk.id;
+                        }
+                    }}
+                    onChair={(chair) => {
+                        if (editing && draft) edit(setDeskChair(draft, activeDesk.id, chair));
+                    }}
+                    onRemove={
+                        editing && draft
+                            ? () => {
+                                  edit(removeItem(draft, activeDesk.id));
+                                  setSelected(null);
+                              }
+                            : undefined
+                    }
+                    onClose={closePanel}
+                />
+            )}
+            {editing && editable && panelOpen && !activeItem && <OfficeEmptyPanel onClose={closePanel} />}
+            {activeOther && (
+                <OfficeItemPanel
+                    item={activeOther}
+                    mode="edit"
+                    onRemove={
+                        editing && draft
+                            ? () => {
+                                  edit(removeItem(draft, activeOther.id));
+                                  setSelected(null);
+                              }
+                            : undefined
+                    }
+                    onRotate={editing && draft && canRotate(activeOther.kind) ? () => edit(rotateItem(draft, activeOther.id)) : undefined}
+                    onFinish={editing && draft ? (finish) => edit(setCounterFinish(draft, activeOther.id, finish)) : undefined}
+                    onClose={closePanel}
+                />
+            )}
+            {activeDoor && (
+                <OfficeDoorPanel
+                    door={activeDoor}
+                    isEntry={currentEntry?.id === activeDoor.id}
+                    mode="edit"
+                    saving={saving}
+                    canRemove={editing && draft ? canRemoveItem(draft, activeDoor.id) : false}
+                    onSetEntry={() => {
+                        if (editing && draft) edit(setEntryDoor(draft, activeDoor.id));
+                    }}
+                    onRemove={
+                        editing && draft && canRemoveItem(draft, activeDoor.id)
+                            ? () => {
+                                  edit(removeItem(draft, activeDoor.id));
+                                  setSelected(null);
+                              }
+                            : undefined
+                    }
+                    onClose={closePanel}
+                />
+            )}
+        </div>
+    );
+}

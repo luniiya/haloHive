@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>haloHive icon options</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #f7f7f7; color: #3c3c3c; font: 600 14px/1.5 Nunito, system-ui, sans-serif; padding: 40px 16px 80px; }
+main { max-width: 1180px; margin: 0 auto; }
+h1 { font-size: 24px; font-weight: 900; margin-bottom: 4px; }
+.sub { color: #777; margin-bottom: 20px; }
+.refs { display: flex; gap: 14px; margin-bottom: 20px; flex-wrap: wrap; }
+.ref { display: flex; align-items: center; gap: 10px; background: #fff; border: 2px solid #e5e5e5; border-radius: 14px; padding: 10px 16px 10px 10px; font-weight: 900; }
+.ref span { color: #1899d6; font-size: 17px; }
+.ref small { display: block; color: #afafaf; font-size: 11px; font-weight: 800; }
+.colors { display: flex; gap: 8px; margin-bottom: 24px; flex-wrap: wrap; }
+.colors button { font: 800 13px Nunito, sans-serif; border: 2px solid #e5e5e5; border-radius: 12px; padding: 8px 14px; background: #fff; cursor: pointer; box-shadow: 0 2px 0 #e5e5e5; display: flex; gap: 8px; align-items: center; }
+.colors button.on { border-color: #1cb0f6; color: #1899d6; background: #ddf4ff; }
+.colors i { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 20px; }
+.opt { background: #fff; border: 2px solid #e5e5e5; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.opt h2 { font-size: 16px; font-weight: 900; }
+.opt p { font-size: 13px; color: #777; margin-top: -10px; }
+.big { display: flex; justify-content: center; padding: 8px 0; }
+.brandrow { display: flex; align-items: center; gap: 10px; justify-content: center; padding: 12px; border-radius: 12px; font-weight: 900; font-size: 19px; }
+.brandrow.light { background: #fff; border: 2px solid #e5e5e5; color: var(--ink-accent); }
+.brandrow.dark { background: #131f24; color: var(--ink-accent-dark); }
+.sizes { display: flex; align-items: flex-end; justify-content: center; gap: 14px; padding: 12px; border-radius: 12px; }
+.sizes.light { background: #f7f7f7; }
+.sizes.dark { background: #131f24; }
+.tab { display: flex; align-items: center; gap: 8px; background: #eceef1; border-radius: 10px 10px 0 0; padding: 8px 12px; font-size: 12px; width: fit-content; margin: 0 auto; }
+a { color: #1899d6; }
+.final { background: #fff; border: 2px solid #e5e5e5; border-radius: 16px; padding: 18px; margin-bottom: 24px; display: grid; grid-template-columns: auto 1fr; gap: 24px; align-items: center; }
+.final h2 { font-size: 18px; font-weight: 900; }
+.final p { color: #777; font-size: 13px; }
+.final .rows { display: flex; flex-direction: column; gap: 12px; }
+.final .brandrow { justify-content: flex-start; cursor: pointer; }
+/* animated haloHive logo: halo floats above; on hover it drops round the top cells */
+.hh-logo .r { transition: cy .45s cubic-bezier(.3,1.5,.5,1), rx .45s cubic-bezier(.3,1.5,.5,1), ry .45s cubic-bezier(.3,1.5,.5,1), stroke-width .45s; cy: 9px; rx: 17px; ry: 5.5px; stroke-width: 5px; }
+.hh-logo .r.sh { cy: 10.5px; }
+.hh-logo .clip { transition: y .45s cubic-bezier(.3,1.5,.5,1); y: 9px; }
+.hh-logo .clip.s { y: 10.5px; }
+.hh-logo .shine { transition: transform .45s cubic-bezier(.3,1.5,.5,1); }
+:is(.hh-logo, .brandrow):hover .r { cy: 25px; rx: 18px; ry: 3.4px; stroke-width: 4.4px; }
+:is(.hh-logo, .brandrow):hover .r.sh { cy: 26.3px; }
+:is(.hh-logo, .brandrow):hover .clip { y: 25px; }
+:is(.hh-logo, .brandrow):hover .clip.s { y: 26.3px; }
+:is(.hh-logo, .brandrow):hover .shine { transform: translate(-1px, 16.2px); }
+@media (prefers-reduced-motion: reduce) { .hh-logo * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>haloHive icon options</h1>
+  <p class="sub">Same family as bwl and hb: the object itself, no tile, gold halo floating on top. <a href="/test/">back to hub</a></p>
+  <div class="final" id="final"></div>
+  <div class="refs" id="refs"></div>
+  <div class="colors" id="colors"></div>
+  <div class="grid" id="grid"></div>
+</main>
+<script>
+let uid = 0;
+const id = (p) => `${p}${++uid}`;
+
+// pointy-top hexagon points in a 64-unit viewBox
+const hex = (cx, cy, r) => Array.from({ length: 6 }, (_, i) => {
+  const a = (Math.PI / 180) * (60 * i - 90);
+  return `${(cx + r * Math.cos(a)).toFixed(2)},${(cy + r * Math.sin(a)).toFixed(2)}`;
+}).join(" ");
+
+// [main, deep ledge, text on light, text on dark, label, wax wall, cell shine]
+const COLORS = [
+  ["#ff9600", "#d67a00", "#e08600", "#ffb020", "Honey", "#ffd56b", "#ffc23d"],
+  ["#7c5cff", "#5b3fd9", "#6a4cf0", "#a08cff", "Violet", "#d4caff", "#a48fff"],
+  ["#ec4f9a", "#c2337a", "#d63d86", "#ff7ab8", "Pink", "#ffc6e0", "#ff86bf"],
+  ["#1cb0f6", "#1899d6", "#1899d6", "#49c0f8", "Blue (bwl)", "#b3e6ff", "#6fd0ff"],
+];
+let ci = Number(new URLSearchParams(location.search).get("c")) || 0;
+if (!COLORS[ci]) ci = 0;
+
+// bwl's halo exactly: shadow ring, gold ring, highlight streak
+const halo = (cy = 11) => `
+  <ellipse cx="32" cy="${cy}" rx="17" ry="5.5" fill="none" stroke="#e0a800" stroke-width="5" transform="translate(0 1.5)"/>
+  <ellipse cx="32" cy="${cy}" rx="17" ry="5.5" fill="none" stroke="#ffc800" stroke-width="5"/>
+  <path d="M21 ${cy - 2.5}c3 -1.4 6.5 -2 9 -2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".85"/>`;
+
+const W = 'fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"';
+
+// a rounded hexagon body with a ledge underneath, like bwl's globe
+const hexBody = (c, d, cy = 40.5, r = 17.5) =>
+  `<polygon points="${hex(32, cy + 3, r)}" fill="${d}" stroke="${d}" stroke-width="6" stroke-linejoin="round"/>` +
+  `<polygon points="${hex(32, cy, r)}" fill="${c}" stroke="${c}" stroke-width="6" stroke-linejoin="round"/>`;
+
+// 7-cell comb: one center cell + 6 around it (pointy-top hexes)
+const R = 7.9, CX = 32, CY = 40;
+const CELLS = [[CX, CY], ...[0, 60, 120, 180, 240, 300].map((a) => {
+  const t = (Math.PI / 180) * a;
+  return [CX + Math.cos(t) * Math.sqrt(3) * R, CY + Math.sin(t) * Math.sqrt(3) * R];
+})];
+const rhex = (x, y, r, fill, w = 2) => `<polygon points="${hex(x, y, r)}" fill="${fill}" stroke="${fill}" stroke-width="${w}" stroke-linejoin="round"/>`;
+const glint = (x, y, s = 1) => `<ellipse cx="${(x - 2.6 * s).toFixed(2)}" cy="${(y - 3.2 * s).toFixed(2)}" rx="${1.9 * s}" ry="${1.3 * s}" fill="#fff" opacity=".85" transform="rotate(-30 ${(x - 2.6 * s).toFixed(2)} ${(y - 3.2 * s).toFixed(2)})"/>`;
+const waxComb = (col, center = "") => {
+  const g = id("cell");
+  return `<defs><radialGradient id="${g}" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="${col[6]}"/><stop offset=".55" stop-color="${col[0]}"/><stop offset="1" stop-color="${col[1]}"/></radialGradient></defs>` +
+    CELLS.map(([x, y]) => rhex(x, y + 2.5, R + 0.4, col[1], 2)).join("") +
+    CELLS.map(([x, y]) => rhex(x, y, R + 0.4, col[5], 2)).join("") +
+    CELLS.map(([x, y], i) => rhex(x, y, R - 2.4, `url(#${g})`, 2) + (i === 0 && center ? center : glint(x, y, .8))).join("");
+};
+
+// A (one big cell + Y) mixed with F (wax walls, glossy honey)
+const BC = 40.5, BR = 16; // big cell center y, inner radius (after round stroke)
+const V = (i, r = BR) => { const a = (Math.PI / 180) * (60 * i - 90); return [32 + r * Math.cos(a), BC + r * Math.sin(a)]; };
+const pts = (...ps) => ps.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
+const waxShell = (col) =>
+  rhex(32, BC + 3, 17.5, col[1], 6) + rhex(32, BC, 17.5, col[5], 6);
+const honeyGrad = (col, g) => `<radialGradient id="${g}" cx=".4" cy=".32" r=".75"><stop offset="0" stop-color="${col[6]}"/><stop offset=".55" stop-color="${col[0]}"/><stop offset="1" stop-color="${col[1]}"/></radialGradient>`;
+const MIX = [
+  {
+    name: "H. Wax cell",
+    desc: "A's cell and Y, with F's wax rim and glossy honey.",
+    draw: (col) => {
+      const g = id("hg");
+      return `<defs>${honeyGrad(col, g)}</defs>` + waxShell(col) + rhex(32, BC, 13.5, `url(#${g})`, 4) +
+        `<path d="M32 ${BC}V${(BC + 14.5).toFixed(2)}M32 ${BC}L${V(5, 14.5).map((n) => n.toFixed(2)).join(" ")}M32 ${BC}L${V(1, 14.5).map((n) => n.toFixed(2)).join(" ")}" fill="none" stroke="${col[5]}" stroke-width="3" stroke-linecap="round"/>` +
+        glint(28, 35.5, 1.1) + halo(9);
+    },
+  },
+  {
+    name: "I. Honey cube",
+    desc: "A's Y splits the cell into three lit faces, wax walls between, like a 3D cell.",
+    draw: (col) => {
+      const c = [32, BC], r = 14.6;
+      const [t, ur, lr, b, ll, ul] = [0, 1, 2, 3, 4, 5].map((i) => V(i, r));
+      const face = (ps, f) => `<polygon points="${pts(...ps)}" fill="${f}" stroke="${f}" stroke-width="1" stroke-linejoin="round"/>`;
+      return waxShell(col) +
+        face([t, ur, c, ul], col[6]) + face([ul, c, b, ll], col[0]) + face([ur, lr, b, c], col[1]) +
+        `<path d="M32 ${BC}V${(BC + r).toFixed(2)}M32 ${BC}L${ul.map((n) => n.toFixed(2)).join(" ")}M32 ${BC}L${ur.map((n) => n.toFixed(2)).join(" ")}" fill="none" stroke="${col[5]}" stroke-width="2.6" stroke-linecap="round"/>` +
+        `<path d="M25.5 32.2c2.6 -1.6 5 -2.6 7.5 -3.2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".85"/>` + halo(9);
+    },
+  },
+  {
+    name: "J. Comb in a cell",
+    desc: "A's big cell shape, filled with F's comb.",
+    draw: (col) => {
+      const g = id("jg"), cl = id("jc"), rc = 5.4;
+      const cells = [];
+      for (let k = -3; k <= 3; k++) for (let j = -3; j <= 3; j++)
+        cells.push([32 + (j + (k & 1 ? .5 : 0)) * Math.sqrt(3) * rc, BC + k * 1.5 * rc]);
+      return `<defs>${honeyGrad(col, g)}<clipPath id="${cl}"><polygon points="${hex(32, BC, 16.3)}"/></clipPath></defs>` + waxShell(col) +
+        `<g clip-path="url(#${cl})">` + cells.map(([x, y]) => rhex(x, y, rc - 1.6, `url(#${g})`, 1.6) + glint(x, y, .45)).join("") + `</g>` + halo(9);
+    },
+  },
+];
+
+// F's seven cells + wax walls, with A's inside (flat honey, white Y)
+const yIn = (x, y, a, w) => `<path d="M${x} ${y}v${a}M${x} ${y}l${(-a * .866).toFixed(2)} ${(-a / 2).toFixed(2)}M${x} ${y}l${(a * .866).toFixed(2)} ${(-a / 2).toFixed(2)}" ${W} stroke-width="${w}"/>`;
+const waxFlat = (col, inside) =>
+  CELLS.map(([x, y]) => rhex(x, y + 2.5, R + 0.4, col[1], 2)).join("") +
+  CELLS.map(([x, y]) => rhex(x, y, R + 0.4, col[5], 2)).join("") +
+  CELLS.map(([x, y], i) => rhex(x, y, R - 2.4, col[0], 2) + inside(x, y, i)).join("");
+const FA = [
+  { name: "K. F cells, A inside: every cell",
+    desc: "Seven cells, wax walls, each cell flat honey with A's white Y.",
+    draw: (col) => waxFlat(col, (x, y) => yIn(x, y, 4.6, 1.7)) + halo(9) },
+  { name: "L. F cells, A inside: middle cell",
+    desc: "Seven cells, wax walls, flat honey; only the middle cell has A's Y.",
+    draw: (col) => waxFlat(col, (x, y, i) => i === 0 ? yIn(x, y, 4.6, 1.9) : "") + halo(9) },
+  { name: "M. F cells, flat inside",
+    desc: "Seven cells, wax walls, plain flat honey like A (no shine balls).",
+    draw: (col) => waxFlat(col, () => "") + halo(9) },
+];
+
+// FINAL (2026-11-26): N comb, halo floating above; hover drops it round the top cells
+function hiveLogo(size, col = COLORS[0]) {
+  const r = 7.9, cy = 40, cl = id("hhclip"), cls = id("hhclips");
+  const cells = [[32, cy], ...[0, 60, 120, 180, 240, 300].map((a) => {
+    const t = (Math.PI / 180) * a;
+    return [32 + Math.cos(t) * Math.sqrt(3) * r, cy + Math.sin(t) * Math.sqrt(3) * r];
+  })];
+  const ring = (cls, c) => `<ellipse class="r ${cls}" cx="32" cy="9" rx="17" ry="5.5" fill="none" stroke="${c}" stroke-width="5"/>`;
+  const comb = cells.map(([x, y]) => rhex(x, y + 2.5, r + 0.4, col[1], 2)).join("") +
+    cells.map(([x, y]) => rhex(x, y, r + 0.4, col[5], 2)).join("") +
+    cells.map(([x, y]) => rhex(x, y, r - 2.4, col[1], 2) + rhex(x, y + 1.3, r - 3.5, col[0], 2) +
+      `<path d="M${(x - 3.6).toFixed(2)} ${(y + 1.4).toFixed(2)}l1.6 -2.6" ${W} stroke-width="1.4" opacity=".8"/>`).join("");
+  return `<svg class="hh-logo" viewBox="0 0 64 64" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg">
+    <defs><clipPath id="${cl}"><rect class="clip" x="0" y="9" width="64" height="64"/></clipPath><clipPath id="${cls}"><rect class="clip s" x="0" y="10.5" width="64" height="64"/></clipPath></defs>
+    ${ring("sh", "#e0a800")}${ring("", "#ffc800")}
+    <path class="shine" d="M21 6.5c3 -1.4 6.5 -2 9 -2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".85"/>
+    ${comb}
+    <g clip-path="url(#${cls})">${ring("sh", "#e0a800")}</g><g clip-path="url(#${cl})">${ring("", "#ffc800")}</g>
+  </svg>`;
+}
+document.getElementById("final").innerHTML = `${hiveLogo(200)}
+  <div class="rows">
+    <div><h2>Final: N, hover it</h2><p>Halo floats above the comb. Hover the big one or a brand row: it drops round the top cells (back half behind, front half in front).</p></div>
+    <div class="brandrow light" style="--ink-accent:#e08600">${hiveLogo(40)}<span>haloHive</span></div>
+    <div class="brandrow dark" style="--ink-accent-dark:#ffb020">${hiveLogo(40)}<span>haloHive</span></div>
+  </div>`;
+
+// honey comb (hollow cells) with a halo whose back half goes behind and front half in front
+function combWithRing(col, headCell, { hx, hy, rx, ry, sw, tilt }) {
+  const r = headCell ? 9 : 9.6, cy = headCell ? 37.5 : 33.6;
+  const poly = (x, y, rr) => Array.from({ length: 6 }, (_, i) => {
+    const a = (Math.PI / 180) * (60 * i + (headCell ? 0 : -90));
+    return `${(x + rr * Math.cos(a)).toFixed(2)},${(y + rr * Math.sin(a)).toFixed(2)}`;
+  }).join(" ");
+  const fr = (x, y, rr, f) => `<polygon points="${poly(x, y, rr)}" fill="${f}" stroke="${f}" stroke-width="2" stroke-linejoin="round"/>`;
+  const angs = headCell ? [270, 330, 30, 90, 150, 210] : [0, 60, 120, 180, 240, 300];
+  const cells = [[32, cy], ...angs.map((a) => {
+    const t = (Math.PI / 180) * a;
+    return [32 + Math.cos(t) * Math.sqrt(3) * r, cy + Math.sin(t) * Math.sqrt(3) * r];
+  })];
+  const arc = (dy, c, front) => `<path d="M${front ? hx + rx : hx - rx} ${hy + dy}A${rx} ${ry} 0 0 1 ${front ? hx - rx : hx + rx} ${hy + dy}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round"/>`;
+  const pt = (deg) => { const t = (Math.PI / 180) * deg; return `${(hx + rx * Math.cos(t)).toFixed(2)} ${(hy + ry * Math.sin(t)).toFixed(2)}`; };
+  const g = (inner) => `<g transform="rotate(${tilt} ${hx} ${hy})">${inner}</g>`;
+  return g(arc(1.3, "#e0a800", 0) + arc(0, "#ffc800", 0)) +
+    cells.map(([x, y]) => fr(x, y + 2.5, r + 0.4, col[1])).join("") +
+    cells.map(([x, y]) => fr(x, y, r + 0.4, col[5])).join("") +
+    cells.map(([x, y]) => fr(x, y, r - 2.7, col[1]) + fr(x, y + 1.5, r - 3.9, col[0]) +
+      `<path d="M${(x - 4).toFixed(2)} ${(y + 1.8).toFixed(2)}l1.9 -3" ${W} stroke-width="1.6" opacity=".8"/>`).join("") +
+    g(arc(1.3, "#e0a800", 1) + arc(0, "#ffc800", 1) +
+      `<path d="M${pt(162)}Q${pt(145)} ${pt(125)}" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" opacity=".85"/>`);
+}
+
+// ideas for what goes inside the cells
+const IDEAS = [
+  { name: "N. Depth (hollow cells)",
+    desc: "Hollow honey cells. Flat halo wraps the top: back half behind the comb, front half in front.",
+    draw: (col) => {
+      const r = 9.6, cy = 33.6;
+      const cells = [[32, cy], ...[0, 60, 120, 180, 240, 300].map((a) => {
+        const t = (Math.PI / 180) * a;
+        return [32 + Math.cos(t) * Math.sqrt(3) * r, cy + Math.sin(t) * Math.sqrt(3) * r];
+      })];
+      // flat ring around the top row
+      const hx = 32, hy = 16.5, rx = 21.5, ry = 3.8, sw = 4.6;
+      const back = (dy, c) => `<path d="M${hx - rx} ${hy + dy}A${rx} ${ry} 0 0 1 ${hx + rx} ${hy + dy}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round"/>`;
+      const front = (dy, c) => `<path d="M${hx + rx} ${hy + dy}A${rx} ${ry} 0 0 1 ${hx - rx} ${hy + dy}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round"/>`;
+      const pt = (deg) => { const t = (Math.PI / 180) * deg; return `${(hx + rx * Math.cos(t)).toFixed(2)} ${(hy + ry * Math.sin(t)).toFixed(2)}`; };
+      const shine = `<path d="M${pt(158)}Q${pt(140)} ${pt(118)}" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".85"/>`;
+      return back(1.5, "#e0a800") + back(0, "#ffc800") +
+        cells.map(([x, y]) => rhex(x, y + 2.5, r + 0.4, col[1], 2)).join("") +
+        cells.map(([x, y]) => rhex(x, y, r + 0.4, col[5], 2)).join("") +
+        cells.map(([x, y]) => rhex(x, y, r - 2.7, col[1], 2) + rhex(x, y + 1.5, r - 3.9, col[0], 2) +
+          `<path d="M${(x - 4.2).toFixed(2)} ${(y + 1.6).toFixed(2)}l1.9 -3" ${W} stroke-width="1.6" opacity=".8"/>`).join("") +
+        front(1.5, "#e0a800") + front(0, "#ffc800") + shine;
+    } },
+  { name: "N2. Halo on the head cell",
+    desc: "Comb turned so one cell is on top; the flat halo wraps only that cell, like hb's ring round the stem.",
+    draw: (col) => {
+      const r = 9, cy = 36.5;
+      const fhex = (x, y, rr) => Array.from({ length: 6 }, (_, i) => {
+        const a = (Math.PI / 180) * (60 * i);
+        return `${(x + rr * Math.cos(a)).toFixed(2)},${(y + rr * Math.sin(a)).toFixed(2)}`;
+      }).join(" ");
+      const fr = (x, y, rr, f, w = 2) => `<polygon points="${fhex(x, y, rr)}" fill="${f}" stroke="${f}" stroke-width="${w}" stroke-linejoin="round"/>`;
+      const cells = [[32, cy], ...[270, 330, 30, 90, 150, 210].map((a) => {
+        const t = (Math.PI / 180) * a;
+        return [32 + Math.cos(t) * Math.sqrt(3) * r, cy + Math.sin(t) * Math.sqrt(3) * r];
+      })];
+      const hx = 32, hy = 17.5, rx = 15.5, ry = 3.6, sw = 4.4;
+      const arc = (dy, c, front) => `<path d="M${front ? hx + rx : hx - rx} ${hy + dy}A${rx} ${ry} 0 0 1 ${front ? hx - rx : hx + rx} ${hy + dy}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round"/>`;
+      const pt = (deg) => { const t = (Math.PI / 180) * deg; return `${(hx + rx * Math.cos(t)).toFixed(2)} ${(hy + ry * Math.sin(t)).toFixed(2)}`; };
+      return arc(1.5, "#e0a800", 0) + arc(0, "#ffc800", 0) +
+        cells.map(([x, y]) => fr(x, y + 2.5, r + 0.4, col[1])).join("") +
+        cells.map(([x, y]) => fr(x, y, r + 0.4, col[5])).join("") +
+        cells.map(([x, y]) => fr(x, y, r - 2.7, col[1]) + fr(x, y + 1.5, r - 3.9, col[0]) +
+          `<path d="M${(x - 4).toFixed(2)} ${(y + 1.8).toFixed(2)}l1.9 -3" ${W} stroke-width="1.6" opacity=".8"/>`).join("") +
+        arc(1.5, "#e0a800", 1) + arc(0, "#ffc800", 1) +
+        `<path d="M${pt(160)}Q${pt(142)} ${pt(120)}" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity=".85"/>`;
+    } },
+  { name: "N3. Tilted halo, head cell",
+    desc: "One cell on top poking through a thin tilted halo, like hb.",
+    draw: (col) => combWithRing(col, true, { hx: 32, hy: 21, rx: 16.5, ry: 4.4, sw: 3.6, tilt: -12 }) },
+  { name: "N4. Tilted halo, N comb",
+    desc: "The N comb (two cells on top) with a thin tilted halo around them.",
+    draw: (col) => combWithRing(col, false, { hx: 32, hy: 18, rx: 22, ry: 5, sw: 3.8, tilt: -10 }) },
+  { name: "O. Agents",
+    desc: "One agent per cell (white dot), the middle one is gold: your hive of agents.",
+    draw: (col) => waxFlat(col, (x, y, i) => `<circle cx="${x}" cy="${y}" r="${i ? 2.2 : 2.8}" fill="${i ? "#fff" : "#ffc800"}"/>`) + halo(9) },
+  { name: "P. Bee",
+    desc: "A small bee in the middle cell.",
+    draw: (col) => waxFlat(col, (x, y, i) => i ? "" :
+      `<ellipse cx="${x - 1.8}" cy="${y - 3}" rx="2.1" ry="1.5" fill="#fff" transform="rotate(-25 ${x - 1.8} ${y - 3})"/>` +
+      `<ellipse cx="${x + 1.8}" cy="${y - 3}" rx="2.1" ry="1.5" fill="#fff" transform="rotate(25 ${x + 1.8} ${y - 3})"/>` +
+      `<ellipse cx="${x}" cy="${y + .6}" rx="4" ry="2.9" fill="#3a2400"/>` +
+      `<path d="M${x - 1.2} ${y - 1.8}v4.8M${x + 1.2} ${y - 1.8}v4.8" stroke="#ffc800" stroke-width="1.1"/>`) + halo(9) },
+  { name: "Q. Prompt",
+    desc: "A terminal >_ in the middle cell: agents and the hh CLI.",
+    draw: (col) => waxFlat(col, (x, y, i) => i ? "" :
+      `<path d="M${x - 3.6} ${y - 2.6}l2.8 2.4-2.8 2.4M${x + .4} ${y + 2.6}h3.4" ${W} stroke-width="1.7"/>`) + halo(9) },
+  { name: "R. Gold heart",
+    desc: "The middle cell is filled with the halo's gold: the hive's heart.",
+    draw: (col) => waxFlat(col, (x, y, i) => i ? "" : rhex(x, y, R - 2.4, "#ffc800", 2) +
+      `<path d="M${(x - 3.2).toFixed(2)} ${(y - .4).toFixed(2)}l1.8 -2.8" ${W} stroke-width="1.4" opacity=".9"/>`) + halo(9) },
+];
+
+const ICONS = [
+  ...IDEAS,
+  ...FA,
+  ...MIX,
+  {
+    name: "E. Comb",
+    desc: "Seven honey cells, each with its own ledge and a shine dot.",
+    draw: (col) => CELLS.map(([x, y]) => rhex(x, y + 2.2, R - 1.4, col[1])).join("") +
+      CELLS.map(([x, y]) => rhex(x, y, R - 1.4, col[0]) + glint(x, y, .8)).join("") + halo(9),
+  },
+  {
+    name: "F. Wax comb",
+    desc: "Like the photo: light wax walls, glossy honey inside each cell.",
+    draw: (col) => waxComb(col) + halo(9),
+  },
+  {
+    name: "G. Wax comb + h",
+    desc: "Same comb, the center cell carries the h (hh).",
+    draw: (col) => waxComb(col, `<path d="M29.7 37.4v7.4M29.7 41.6c1.3 -2 3.3 -2 4.6 0v3.2" ${W} stroke-width="2.1"/>`) + halo(9),
+  },
+  {
+    name: "earlier A. Comb cell",
+    desc: "A honeycomb cell with a white Y like bwl's globe lines. Reads as a 3D cell.",
+    draw: ([c, d]) => hexBody(c, d) +
+      `<path d="M32 40.5v12M32 40.5 21.6 34.5M32 40.5l10.4 -6" ${W} stroke-width="3.5"/>` + halo(9),
+  },
+  {
+    name: "earlier B. Cell h",
+    desc: "Honeycomb cell with a white h inside: hh, haloHive.",
+    draw: ([c, d]) => hexBody(c, d) +
+      `<path d="M26 31v19M26 41c3 -4.5 9 -4.5 12 0v9" ${W} stroke-width="5"/>` + halo(9),
+  },
+  {
+    name: "earlier C. Hive",
+    desc: "A beehive (skep) with bands and a door, gold halo above.",
+    draw: ([c, d]) => {
+      const clip = id("skep");
+      const dome = "M14 58C9 42 15 22 32 22C49 22 55 42 50 58Z";
+      return `<defs><clipPath id="${clip}"><path d="${dome}"/></clipPath></defs>
+        <path d="${dome}" fill="${d}" transform="translate(0 3)" stroke="${d}" stroke-width="4" stroke-linejoin="round"/>
+        <path d="${dome}" fill="${c}" stroke="${c}" stroke-width="4" stroke-linejoin="round"/>
+        <g clip-path="url(#${clip})" stroke="#fff" stroke-width="2.6" stroke-linecap="round" fill="none" opacity=".9">
+          <path d="M6 32Q32 37 58 32M6 41Q32 46 58 41M6 50Q32 55 58 50"/>
+        </g>
+        <path d="M27 58.5a5 5 0 0 1 10 0z" fill="${d}"/>` + halo(9);
+    },
+  },
+  {
+    name: "earlier D. Halo h (hb style)",
+    desc: "haloBrowser's h with the ring wrapped round the stem, in the hive color.",
+    draw: ([c, d]) => {
+      const s = id("st"), a = id("ar"), r = id("rg");
+      return `<defs>
+          <linearGradient id="${s}" gradientUnits="userSpaceOnUse" x1="0" y1="12" x2="0" y2="55"><stop offset="0" stop-color="${c}"/><stop offset="1" stop-color="${d}"/></linearGradient>
+          <linearGradient id="${a}" gradientUnits="userSpaceOnUse" x1="25" y1="26" x2="45" y2="55"><stop offset="0" stop-color="#ff2e93"/><stop offset="1" stop-color="#ff7a2e"/></linearGradient>
+          <linearGradient id="${r}" gradientUnits="userSpaceOnUse" x1="12.5" y1="0" x2="51.5" y2="0"><stop offset="0" stop-color="#ffc21a"/><stop offset=".55" stop-color="#ff9f1c"/><stop offset="1" stop-color="#ffd84d"/></linearGradient>
+        </defs>
+        <g transform="rotate(-10 32 16)"><path d="M13 16A19 5.5 0 0 1 51 16" fill="none" stroke="url(#${r})" stroke-width="3.5" stroke-linecap="round"/></g>
+        <path d="M43 51.25V36.5C43 31.25 40.25 27.5 35 27.5C29.75 27.5 25.5 30.5 25.5 37.5" fill="none" stroke="url(#${a})" stroke-width="10" stroke-linecap="round"/>
+        <path d="M25.5 17.5V51.25" fill="none" stroke="url(#${s})" stroke-width="10" stroke-linecap="round"/>
+        <g transform="rotate(-10 32 16)"><path d="M51 16A19 5.5 0 0 1 13 16" fill="none" stroke="url(#${r})" stroke-width="3.5" stroke-linecap="round"/></g>`;
+    },
+  },
+];
+
+const svg = (inner, size) => `<svg viewBox="0 0 64 64" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
+
+// the two real references, copied from their repos
+const BWL = `<circle cx="32" cy="39" r="22" fill="#1899d6"/><circle cx="32" cy="36" r="22" fill="#1cb0f6"/>
+  <path d="M10 36h44M32 14c-8 7 -8 37 0 44M32 14c8 7 8 37 0 44" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>${halo()}`;
+const HB = `<svg viewBox="0 0 512 512" width="56" height="56" xmlns="http://www.w3.org/2000/svg"><defs>
+  <linearGradient id="hbs" gradientUnits="userSpaceOnUse" x1="200" y1="100" x2="200" y2="440"><stop offset="0" stop-color="#6D28FF"/><stop offset="1" stop-color="#2E1A8C"/></linearGradient>
+  <linearGradient id="hba" gradientUnits="userSpaceOnUse" x1="200" y1="210" x2="360" y2="440"><stop offset="0" stop-color="#FF2E93"/><stop offset="1" stop-color="#FF7A2E"/></linearGradient>
+  <linearGradient id="hbr" gradientUnits="userSpaceOnUse" x1="100" y1="128" x2="412" y2="128"><stop offset="0" stop-color="#FFC21A"/><stop offset=".55" stop-color="#FF9F1C"/><stop offset="1" stop-color="#FFD84D"/></linearGradient></defs>
+  <g transform="rotate(-10 256 128)"><path d="M104 128 A152 44 0 0 1 408 128" fill="none" stroke="url(#hbr)" stroke-width="28" stroke-linecap="round"/></g>
+  <path d="M344 410 V292 C344 250 322 220 280 220 C238 220 204 244 204 300" fill="none" stroke="url(#hba)" stroke-width="80" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M204 140 V410" fill="none" stroke="url(#hbs)" stroke-width="80" stroke-linecap="round"/>
+  <g transform="rotate(-10 256 128)"><path d="M408 128 A152 44 0 0 1 104 128" fill="none" stroke="url(#hbr)" stroke-width="28" stroke-linecap="round"/></g></svg>`;
+document.getElementById("refs").innerHTML =
+  `<div class="ref">${svg(BWL, 56)}<div><span>Halo Web Link</span><small>reference: bwl</small></div></div>` +
+  `<div class="ref">${HB}<div><span style="color:#1b1a2e">Halo</span><small>reference: hb</small></div></div>`;
+
+function render() {
+  const col = COLORS[ci];
+  document.body.style.setProperty("--ink-accent", col[2]);
+  document.body.style.setProperty("--ink-accent-dark", col[3]);
+  document.getElementById("colors").innerHTML = COLORS.map((c, i) =>
+    `<button class="${i === ci ? "on" : ""}" data-c="${i}"><i style="background:${c[0]}"></i>${c[4]}</button>`).join("");
+  document.getElementById("grid").innerHTML = ICONS.map((o) => `
+    <section class="opt">
+      <h2>${o.name}</h2><p>${o.desc}</p>
+      <div class="big">${svg(o.draw(col), 160)}</div>
+      <div class="brandrow light">${svg(o.draw(col), 40)}<span>haloHive</span></div>
+      <div class="brandrow dark">${svg(o.draw(col), 40)}<span>haloHive</span></div>
+      <div class="sizes light">${[64, 32, 16].map((s) => svg(o.draw(col), s)).join("")}</div>
+      <div class="sizes dark">${[64, 32, 16].map((s) => svg(o.draw(col), s)).join("")}</div>
+      <div class="tab">${svg(o.draw(col), 16)}<span>haloHive</span></div>
+    </section>`).join("");
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-c]"); if (b) { ci = Number(b.dataset.c); render(); } });
+render();
+// ?export=<name prefix> dumps one icon's raw SVG (honey) for the app assets
+const ex = new URLSearchParams(location.search).get("export");
+if (ex) {
+  const o = ICONS.find((i) => i.name.startsWith(ex));
+  document.body.innerHTML = `<textarea id="out">${svg(o.draw(COLORS[0]), 512).replace(/\s*\n\s*/g, "")}</textarea>`;
+}
+</script>
+</body>
+</html>

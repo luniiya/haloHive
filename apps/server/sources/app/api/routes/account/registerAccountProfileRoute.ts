@@ -1,0 +1,54 @@
+import { db } from "@/storage/db";
+import { getPublicUrl } from "@/storage/blob/files";
+import { z } from "zod";
+import {
+    CONNECTED_SERVICE_READER_SUPPORT_QUERY_KEY,
+    projectConnectedServiceProfileForReader,
+    readConnectedServiceReaderSupport,
+} from "@halohive/protocol";
+import { type Fastify } from "../../types";
+import { resolveApiHotEndpointRateLimit } from "@/app/api/utils/apiRateLimitCatalog";
+import {
+    buildAccountConnectedServicesProjection,
+    type ConnectedServicesProjectionClient,
+} from "./connectedServicesProfileProjection";
+
+export function registerAccountProfileRoute(app: Fastify): void {
+    app.get('/v1/account/profile', {
+        preHandler: app.authenticate,
+        schema: {
+            querystring: z.object({ [CONNECTED_SERVICE_READER_SUPPORT_QUERY_KEY]: z.unknown().optional() }).optional(),
+        },
+        config: {
+            rateLimit: resolveApiHotEndpointRateLimit(process.env, "account.profile"),
+        },
+    }, async (request, reply) => {
+        const userId = request.userId;
+        const user = await db.account.findUniqueOrThrow({
+            where: { id: userId },
+            select: {
+                firstName: true,
+                lastName: true,
+                username: true,
+                avatar: true,
+            }
+        });
+
+        const connectedServicesProjection = projectConnectedServiceProfileForReader(await buildAccountConnectedServicesProjection({
+            tx: db as unknown as ConnectedServicesProjectionClient,
+            accountId: userId,
+        }), readConnectedServiceReaderSupport(request.query?.[CONNECTED_SERVICE_READER_SUPPORT_QUERY_KEY]));
+        return reply.send({
+            id: userId,
+            timestamp: Date.now(),
+            firstName: user.firstName,
+            lastName: user.lastName,
+            username: user.username,
+            avatar: user.avatar ? { ...user.avatar, url: getPublicUrl(user.avatar.path) } : null,
+            linkedProviders: [],
+            connectedServices: connectedServicesProjection.connectedServices,
+            connectedServicesV2: connectedServicesProjection.connectedServicesV2,
+            connectedServiceCredentialRevisionsV1: connectedServicesProjection.connectedServiceCredentialRevisionsV1,
+        });
+    });
+}

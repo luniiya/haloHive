@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+
+import { assignAgents, bubbleOf, EXTRA_RESTERS, parseAgents, toOfficeSessions, type OfficeSession } from "./agentsModel";
+import type { Seat } from "./officeModel";
+
+const seat = (id: string, kind: Seat["kind"], project: string | null = null): Seat => ({ id, kind, itemId: id, x: 0, y: 0, layer: "behind", project });
+const desks = [seat("d1", "desk"), seat("d2", "desk"), seat("p1", "desk", "proj")];
+const sofas = [seat("s1", "rest"), seat("s2", "rest")];
+const seats = [...desks, ...sofas];
+const sess = (id: string, harness: string, busy = true, project: string | null = null): OfficeSession => ({ id, harness, project, busy, working: busy, needsYou: false, title: id });
+
+describe("assignAgents", () => {
+    it("brings in one agent per busy session, at a desk", () => {
+        const a = assignAgents([], [sess("a", "claude"), sess("b", "codex")], seats, 0);
+        expect(a.map((x) => [x.id, x.sessionId])).toEqual([
+            ["claude-1", "a"],
+            ["codex-1", "b"],
+        ]);
+        expect(a.map((x) => x.seatId).sort()).toEqual(["d1", "d2"]);
+    });
+
+    it("sends an agent to a sofa when its task is done, and to its session's desk again when it resumes", () => {
+        const one = assignAgents([], [sess("a", "claude")], seats, 0);
+        const rest = assignAgents(one, [sess("a", "claude", false)], seats, 10);
+        expect(rest.map((x) => [x.id, x.sessionId, x.lastSessionId, x.lastWorkedAt])).toEqual([["claude-1", null, "a", 10]]);
+        expect(["s1", "s2"]).toContain(rest[0]!.seatId);
+        expect(assignAgents(rest, [], seats, 20).map((x) => [x.id, x.seatId])).toEqual([["claude-1", rest[0]!.seatId]]);
+        const back = assignAgents(rest, [sess("a", "claude")], seats, 30);
+        expect(back.map((x) => [x.id, x.sessionId])).toEqual([["claude-1", "a"]]);
+        expect(["d1", "d2"]).toContain(back[0]!.seatId);
+    });
+
+    it("hands a new task to the agent that last worked on that session", () => {
+        const two = assignAgents([], [sess("a", "claude"), sess("b", "claude")], seats, 0);
+        const resting = assignAgents(two, [], seats, 10);
+        const b = assignAgents(resting, [sess("b", "claude")], seats, 20);
+        expect(b.find((x) => x.sessionId === "b")!.id).toBe(two.find((x) => x.sessionId === "b")!.id);
+    });
+
+    it("lets resters keep their sofa spot and stand when sofas are full", () => {
+        const three = assignAgents([], [sess("a", "claude"), sess("b", "claude"), sess("c", "claude")], seats, 0);
+        const rest = assignAgents(three, [], seats, 10);
+        expect(rest.map((x) => x.seatId ?? "none").sort()).toEqual(["none", "s1", "s2"]);
+        expect(assignAgents(rest, [], seats, 20).map((x) => x.seatId)).toEqual(rest.map((x) => x.seatId));
+    });
+
+    it("sends the longest-idle resters home once the rest area is full", () => {
+        const max = sofas.length + EXTRA_RESTERS;
+        const many = Array.from({ length: max + 2 }, (_, i) => sess(`m${i}`, "codex"));
+        const crowd = assignAgents(assignAgents([], many, seats, 0), many.slice(2), seats, 10);
+        // max + 2 agents, all idle: the two that went idle first (at 10) go home
+        const idle = assignAgents(crowd, [], seats, 20);
+        expect(idle).toHaveLength(max);
+        expect(idle.map((x) => x.lastSessionId)).not.toContain("m0");
+    });
+
+    it("seats project sessions at their project's desks", () => {
+        const a = assignAgents([], [sess("a", "claude", true, "proj")], seats, 0);
+        expect(a[0]!.seatId).toBe("p1");
+    });
+
+    it("leaves agents without a desk standing (no seat) when desks run out", () => {
+        const a = assignAgents([], [sess("a", "claude"), sess("b", "claude"), sess("c", "claude")], seats, 0);
+        expect(a.map((x) => x.seatId ?? "none").sort()).toEqual(["d1", "d2", "none"]);
+    });
+
+    it("never moves a seated agent when a new session comes in", () => {
+        const many = [seat("d1", "desk"), seat("d2", "desk"), seat("d3", "desk"), seat("d4", "desk")];
+        let office = assignAgents([], [sess("a", "claude")], many, 0);
+        const ids = ["a", "b", "c", "d"];
+        for (let i = 2; i <= ids.length; i++) {
+            const next = assignAgents(office, ids.slice(0, i).map((id) => sess(id, "claude")), many, i);
+            for (const before of office) expect(next.find((x) => x.id === before.id)!.seatId).toBe(before.seatId);
+            office = next;
+        }
+        expect(office.map((x) => x.seatId).sort()).toEqual(["d1", "d2", "d3", "d4"]);
+    });
+
+    it("spreads sessions over the free desks at random, the same way every time", () => {
+        const ten = Array.from({ length: 10 }, (_, i) => seat(`d${i}`, "desk"));
+        const picks = Array.from({ length: 20 }, (_, i) => assignAgents([], [sess(`s${i}`, "claude")], ten, 0)[0]!.seatId);
+        expect(new Set(picks).size).toBeGreaterThan(3);
+        expect(assignAgents([], [sess("s3", "claude")], ten, 0)[0]!.seatId).toBe(picks[3]);
+    });
+
+    it("parses stored agents and drops junk", () => {
+        expect(parseAgents("nope")).toEqual([]);
+        expect(parseAgents(JSON.stringify([{ id: "claude-1", harness: "claude", sessionId: null, seatId: null, lastWorkedAt: 5 }, { id: 3 }]))).toHaveLength(1);
+    });
+});
+
+describe("toOfficeSessions", () => {
+    it("drops archived sessions; every open session keeps a desk, only working ones type", () => {
+        const rows = [
+            { id: "a", status: "working" as const, harness: "claude", project: null, title: "A", archived: false },
+            { id: "b", status: "needs-you" as const, harness: null, project: null, title: "B", archived: false },
+            { id: "c", status: "online" as const, harness: "codex", project: null, title: "C", archived: false },
+            { id: "d", status: "working" as const, harness: "codex", project: null, title: "D", archived: true },
+        ];
+        const off = { id: "e", status: "offline" as const, harness: "claude", project: null, title: "E", archived: false };
+        expect(toOfficeSessions([...rows, off]).map((s) => [s.id, s.harness, s.busy, s.working, s.needsYou])).toEqual([
+            ["a", "claude", true, true, false],
+            ["b", "other", true, false, true],
+            ["c", "codex", true, false, false],
+            ["e", "claude", false, false, false],
+        ]);
+    });
+});
+
+describe("bubbleOf", () => {
+    const a = { id: "claude-1", harness: "claude", sessionId: "a", lastSessionId: "a", seatId: "d1", lastWorkedAt: 0 };
+    const s = sess("a", "claude");
+    it("speaks up only when needed, and shows the title on hover", () => {
+        expect(bubbleOf(a, s, false)).toBeNull();
+        expect(bubbleOf(a, s, true)).toBe("title");
+        expect(bubbleOf(a, { ...s, needsYou: true }, false)).toBe("alert");
+        expect(bubbleOf({ ...a, seatId: null }, s, false)).toBe("nodesk");
+        expect(bubbleOf({ ...a, sessionId: null }, undefined, true)).toBeNull();
+        // resting (even standing, no seat): only the hover title, never "no desk"
+        expect(bubbleOf({ ...a, sessionId: null, seatId: null }, s, false)).toBeNull();
+        expect(bubbleOf({ ...a, sessionId: null, seatId: null }, s, true)).toBe("title");
+    });
+});

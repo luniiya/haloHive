@@ -1,0 +1,33 @@
+{
+  "name": "@halohive/relay-server",
+  "version": "0.2.22",
+  "description": "haloHive server runner (downloads and verifies the correct server binary for your platform).",
+  "author": "Leeroy Brun",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "relay-server": "bin/halohive-server.mjs",
+    "halohive-server": "bin/halohive-server.mjs"
+  },
+  "files": [
+    "assets",
+    "bin",
+    "src"
+  ],
+  "bundledDependencies": [
+    "@halohive/release-runtime"
+  ],
+  "dependencies": {
+    "@halohive/release-runtime": "0.0.0"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "prepack": "node ./scripts/bundleWorkspaceDeps.mjs",
+    "test": "vitest run --passWithNoTests"
+  }
+}
