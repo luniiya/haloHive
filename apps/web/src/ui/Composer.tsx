@@ -179,12 +179,20 @@ export function Composer({ sessionId, note, onSend, onSendNow, controls, aside, 
 
     useLayoutEffect(() => {
         let timer: number | undefined;
+        let releaseTimer: number | undefined;
+        let deferredStart: (() => void) | undefined;
         let held: typeof recorder.current = null;
         // Blur may finish the note before the browser delivers the last repeats.
         let ownsSpace = false;
-        const release = () => {
+        const clearTimers = () => {
             window.clearTimeout(timer);
+            window.clearTimeout(releaseTimer);
+            releaseTimer = undefined;
+            deferredStart = undefined;
             timer = undefined;
+        };
+        const release = () => {
+            clearTimers();
             // Another gesture may have cancelled or sent this note already.
             if (held && recorder.current === held) {
                 const file = held.finish();
@@ -197,6 +205,15 @@ export function Composer({ sessionId, note, onSend, onSendNow, controls, aside, 
         const down = (e: globalThis.KeyboardEvent) => {
             if (e.code !== "Space") {
                 if (timer !== undefined) release();
+                return;
+            }
+            // X11 auto-repeat can deliver a keyup/keydown pair, even without repeat.
+            if (releaseTimer !== undefined) {
+                e.preventDefault();
+                window.clearTimeout(releaseTimer);
+                releaseTimer = undefined;
+                deferredStart?.();
+                deferredStart = undefined;
                 return;
             }
             if (ownsSpace && (e.repeat || timer !== undefined || held)) {
@@ -215,7 +232,7 @@ export function Composer({ sessionId, note, onSend, onSendNow, controls, aside, 
                 e.preventDefault();
             }
             ownsSpace = true;
-            timer = window.setTimeout(() => {
+            const begin = () => {
                 timer = undefined;
                 if (recorder.current || document.hidden) return;
                 if (e.target === field) {
@@ -224,13 +241,25 @@ export function Composer({ sessionId, note, onSend, onSendNow, controls, aside, 
                 }
                 startRecording();
                 held = recorder.current;
+            };
+            timer = window.setTimeout(() => {
+                // A real tap ending just before 300 ms must never open the mic.
+                if (releaseTimer !== undefined) deferredStart = begin;
+                else begin();
             }, 300);
         };
         const up = (e: globalThis.KeyboardEvent) => {
             if (e.code !== "Space" || !ownsSpace) return;
             e.preventDefault();
-            ownsSpace = false;
-            release();
+            if (!held && timer === undefined) {
+                ownsSpace = false;
+                return;
+            }
+            if (releaseTimer !== undefined) return;
+            releaseTimer = window.setTimeout(() => {
+                ownsSpace = false;
+                release();
+            }, 80);
         };
         // Changing controls can cancel a pending shortcut, but isn't a key release.
         const focusIn = () => {
@@ -244,7 +273,7 @@ export function Composer({ sessionId, note, onSend, onSendNow, controls, aside, 
         document.addEventListener("visibilitychange", visibility);
         document.addEventListener("focusin", focusIn);
         return () => {
-            window.clearTimeout(timer);
+            clearTimers();
             window.removeEventListener("keydown", down, true);
             window.removeEventListener("keyup", up, true);
             window.removeEventListener("blur", release);
