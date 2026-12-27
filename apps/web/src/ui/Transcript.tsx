@@ -1,5 +1,5 @@
-import { isValidElement, memo, useRef, useState, type ComponentProps } from "react";
-import Markdown, { type Options as MarkdownOptions } from "react-markdown";
+import { createContext, useContext, isValidElement, memo, useRef, useState, type ComponentProps } from "react";
+import Markdown, { defaultUrlTransform, type Options as MarkdownOptions } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
@@ -7,6 +7,7 @@ import remarkMath from "remark-math";
 import "katex/dist/katex.min.css";
 
 import { t, tMaybe } from "@/i18n";
+import { fileLink, isFileLink } from "@/sessions/fileLinkModel";
 import { prepareMath } from "@/transcript/mathModel";
 import type { TranscriptItem } from "@/transcript/transcriptModel";
 import { splitReplyOptions } from "@/transcript/replyOptions";
@@ -40,15 +41,44 @@ function CodeBlock({ node: _n, ...props }: ComponentProps<"pre"> & { node?: unkn
     );
 }
 
+export const FileLinkContext = createContext<{ root: string; open: (relative: string) => void } | null>(null);
+
+function MarkdownLink({ node: _n, ...props }: ComponentProps<"a"> & { node?: unknown }) {
+    const workspace = useContext(FileLinkContext);
+    const [feedback, setFeedback] = useState("");
+    const target = fileLink(props.href ?? "", workspace?.root ?? "");
+    if (!target) return <a {...props} target="_blank" rel="noreferrer noopener" />;
+
+    const copy = async () => {
+        try {
+            await navigator.clipboard.writeText(target.path);
+            setFeedback(t("copied"));
+        } catch {
+            setFeedback(target.path);
+        }
+        setTimeout(() => setFeedback(""), 2500);
+    };
+    return (
+        <>
+            <a {...props} href="#" title={target.path} onClick={(event) => {
+                event.preventDefault();
+                if (workspace && target.relative) workspace.open(target.relative);
+                else void copy();
+            }} />
+            {feedback && <small role="status"> {feedback}</small>}
+        </>
+    );
+}
+
 const markdownComponents = {
-    a: ({ node: _n, ...props }: ComponentProps<"a"> & { node?: unknown }) => <a {...props} target="_blank" rel="noreferrer noopener" />,
+    a: MarkdownLink,
     pre: CodeBlock,
 };
 
 export const MarkdownText = memo(function MarkdownText({ text }: { text: string }) {
     return (
         <div className="md">
-            <Markdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={markdownComponents}>
+            <Markdown urlTransform={(url, key) => key === "href" && isFileLink(url) ? url : defaultUrlTransform(url)} remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={markdownComponents}>
                 {prepareMath(text)}
             </Markdown>
         </div>

@@ -16,7 +16,7 @@ import { SessionMenu } from "./SessionMenu";
 import { UsageRings } from "./UsageRings";
 import { IconArrowDown, IconBack, IconChat, IconClose, IconRetry, IconTerminal } from "./icons";
 import { statusLabel } from "./Shell";
-import { TranscriptRow } from "./Transcript";
+import { FileLinkContext, TranscriptRow } from "./Transcript";
 import { TranscriptList } from "./TranscriptList";
 import { sessionMediaLoader, SessionMediaLoader } from "./mediaLoader";
 import { ImageGalleryProvider } from "./ImageViewer";
@@ -268,6 +268,7 @@ function SessionView({ id }: { id: string }) {
     const composerNote = !inactive ? null : resuming ? t("resuming") : resumeFailed !== null ? [t("resumeFailed"), resumeFailed].filter(Boolean).join(" ") : t("resumeOnSend");
 
     const [params, setParams] = useSearchParams();
+    const [fileRequest, setFileRequest] = useState<{ relative: string; sequence: number } | null>(null);
     const panelParam = params.get("panel");
     const panel = PANELS.some((p) => p.id === panelParam) ? (panelParam as PanelId) : null;
     const machines = useStore((s) => s.machines);
@@ -278,7 +279,8 @@ function SessionView({ id }: { id: string }) {
     // No Terminal button, tab or dock unless the machine turned web terminal access on (ssh is for shells).
     const terminalAllowed = machineTerminalEnabled(machines, meta.machineId);
     const terminalOpen = terminalAllowed && params.get("bottom") === "terminal";
-    const setView = (v: { panel?: PanelId | null; terminal?: boolean }) =>
+    const setView = (v: { panel?: PanelId | null; terminal?: boolean }) => {
+        if (v.panel !== undefined && v.panel !== "files") setFileRequest(null);
         setParams(
             (prev) => {
                 const next = new URLSearchParams(prev);
@@ -294,6 +296,14 @@ function SessionView({ id }: { id: string }) {
             },
             { replace: true },
         );
+    };
+    const fileLinks = useMemo(() => ({
+        root: meta.path ?? "",
+        open(relative: string) {
+            setFileRequest((prev) => ({ relative, sequence: (prev?.sequence ?? 0) + 1 }));
+            setView({ panel: "files" });
+        },
+    }), [meta.path, setParams]);
     const setPanel = (p: PanelId | null) => setView({ panel: p });
     const setTerminal = (open: boolean) => setView({ terminal: open });
 
@@ -332,7 +342,9 @@ function SessionView({ id }: { id: string }) {
                         {older.loaded && !(link && direct.error) && built.items.length === 0 && pendingItems.length === 0 && <div className="msg-notice">{t("emptyTranscript")}</div>}
                         <SessionMediaLoader.Provider value={loadMedia}>
                             <ImageGalleryProvider images={galleryImages}>
-                                <TranscriptList items={built.items} home={meta.homeDir} replyKey={replyKey ?? undefined} onReply={send} />
+                                <FileLinkContext.Provider value={fileLinks}>
+                                    <TranscriptList items={built.items} home={meta.homeDir} replyKey={replyKey ?? undefined} onReply={send} />
+                                </FileLinkContext.Provider>
                             </ImageGalleryProvider>
                         </SessionMediaLoader.Provider>
                         {pendingItems.map((item) => (
@@ -433,7 +445,7 @@ function SessionView({ id }: { id: string }) {
         </nav>
         <TranscriptRail items={built.items} scroller={scroller} />
         </div>
-        {panel && <WorkspacePanel sid={id} root={meta.path ?? ""} machineId={meta.machineId ?? null} agent={meta.flavor ?? null} logPath={meta.sessionLogPath?.trim() || null} panel={panel} />}
+        {panel && <WorkspacePanel key={fileRequest?.sequence} initialFile={fileRequest?.relative} sid={id} root={meta.path ?? ""} machineId={meta.machineId ?? null} agent={meta.flavor ?? null} logPath={meta.sessionLogPath?.trim() || null} panel={panel} />}
         </div>
     );
 }
