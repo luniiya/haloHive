@@ -12,7 +12,7 @@ import { lampArt } from "../lamps";
 import { partitionArt } from "../partition";
 import { canvas, loadImage, Painter, type Sprite } from "../paint";
 import { bevel, contact, desktop, lightChair, lightDesk, lightLift, monitor } from "./night";
-import type { ItemSprite, OfficeStyle, Scheme, StyleKit } from "./types";
+import type { ItemSprite, Scheme, StyleKit, StyleTokens } from "./types";
 
 const BASE = "/office/pixel-agents/";
 /** First row of a wall face below its cap, where a glass wall's pane starts. */
@@ -739,7 +739,8 @@ function elevator(dark: boolean): ItemSprite {
     };
 }
 
-async function load(scheme: Scheme): Promise<StyleKit> {
+/** The whole office's art, for light or dark mode. */
+export async function loadPixelAgentsKit(scheme: Scheme): Promise<StyleKit> {
     const names = ["floor_6", "wall_0", "DESK_FRONT", "PC_BACK", "COFFEE_TABLE", "PLANT", "LARGE_PLANT", "DOUBLE_BOOKSHELF", "LARGE_PAINTING", "CLOCK", "WHITEBOARD", "BIN"] as const;
     const imgs = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await loadImage(`${BASE}${n}.png`)] as const))) as Record<(typeof names)[number], HTMLImageElement>;
     const col = COLORS[scheme];
@@ -798,6 +799,7 @@ async function load(scheme: Scheme): Promise<StyleKit> {
     const desks = new Map<string, ItemSprite>();
     const chairs = new Map<ChairKind, Sprite>();
     return {
+        wallCap: GLASS_TOP,
         floor: (kind, col, row) => (kind === FLOOR_KITCHEN ? kitchenFloor[(col + row) % 2 === 0 ? 0 : 1] : (floors[kind] ?? floors[2]!)),
         wall: (mask, floorBelow) => (floorBelow || mask & 4 ? walls[mask]! : tops[mask]!),
         glassWall: (mask, floorBelow) => (floorBelow ? glass[mask]! : glassTops[mask]!),
@@ -823,11 +825,7 @@ async function load(scheme: Scheme): Promise<StyleKit> {
 
 const FONT = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 
-export const pixelAgentsStyle: OfficeStyle = {
-    id: "pixel-agents",
-    tokens: {
-        light: { backdrop: "#c9ced8", font: FONT, ink: "#1e2230", bubble: "#ffffff", bubbleEdge: "#2c3242", alert: "#ffe066", alertInk: "#1e2230", textCase: "uppercase", label: "#2c3242", labelInk: "#ffffff" },
-        dark: { backdrop: "#14161c", font: FONT, ink: "#1e2230", bubble: "#ffdce8", bubbleEdge: "#0c0d12", alert: "#ffe580", alertInk: "#1e2230", textCase: "uppercase", label: "#3a4152", labelInk: "#e6e8ef" },
-    },
-    load,
+export const PIXEL_AGENTS_TOKENS: Record<Scheme, StyleTokens> = {
+    light: { backdrop: "#c9ced8", font: FONT, ink: "#1e2230", bubble: "#ffffff", bubbleEdge: "#2c3242", alert: "#ffe066", alertInk: "#1e2230", bubbleShape: "square", textCase: "uppercase", label: "#2c3242", labelInk: "#ffffff" },
+    dark: { backdrop: "#14161c", font: FONT, ink: "#1e2230", bubble: "#ffdce8", bubbleEdge: "#0c0d12", alert: "#ffe580", alertInk: "#1e2230", bubbleShape: "square", textCase: "uppercase", label: "#3a4152", labelInk: "#e6e8ef" },
 };

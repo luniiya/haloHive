@@ -1,9 +1,10 @@
-// What an office style provides. A style is a token set (colors, font, bubble look) plus the art drawn from it,
-// once for light mode and once for dark. Layout, agents and chibis never depend on a style.
+// The art an office is drawn from: a token set (colors, font, bubble look) and a kit of sprites, once for light mode
+// and once for dark. Office packs (../packs) put these together; layouts never depend on them.
 
 import type { ChairKind, Item } from "../officeModel";
 import type { CounterEdges } from "../counterModel";
 import type { Hole } from "../glass";
+import type { Pose } from "../chibis";
 import type { Sprite } from "../paint";
 
 export type Scheme = "light" | "dark";
@@ -19,6 +20,8 @@ export type StyleTokens = {
     /** Bubble fill and text when an agent needs you. */
     alert: string;
     alertInk: string;
+    /** Speech bubble outline: "stepped" pixel corners, or "square" with a shadow below. */
+    bubbleShape: "stepped" | "square";
     /** "uppercase" or "none" for bubble text. */
     textCase: string;
     /** Zone name labels. */
@@ -76,6 +79,8 @@ export type StyleKit = {
     item(item: Item): ItemSprite | null;
     /** Standalone chair art for the Chairs tab in the build panel. */
     chair(kind: ChairKind): Sprite;
+    /** An agent in this office's own look, or null for the usual one. */
+    character?(harness: string, pose: Pose, tick: number): Sprite | null;
+    /** Rows of a wall face taken by its cap (default 5). */
+    wallCap?: number;
 };
-
-export type OfficeStyle = { id: string; tokens: Record<Scheme, StyleTokens>; load(scheme: Scheme): Promise<StyleKit> };

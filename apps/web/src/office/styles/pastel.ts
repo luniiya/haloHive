@@ -12,7 +12,7 @@ import { lampArt } from "../lamps";
 import { partitionArt } from "../partition";
 import { Painter, type Sprite } from "../paint";
 import { bevel, contact, desktop, lightChair, lightDesk, lightLift, monitor, nightKit } from "./night";
-import type { ItemSprite, OfficeStyle, Scheme, StyleKit } from "./types";
+import type { ItemSprite, Scheme, StyleKit, StyleTokens } from "./types";
 
 const LIGHT = {
     line: "#b98ac4",
@@ -831,7 +831,8 @@ function bin(): Sprite {
     return p.done();
 }
 
-async function load(scheme: Scheme): Promise<StyleKit> {
+/** The whole office's art, for light or dark mode. */
+export async function loadPastelKit(scheme: Scheme): Promise<StyleKit> {
     const pal = C;
     const couchInk: CouchInk = { line: C.fabricDark, back: C.fabric, backLit: C.fabricLight, seat: C.fabricLight, seatLit: C.cloud, arm: C.fabric, shadow: "rgba(20, 16, 30, 0.14)" };
     const dark = false;
@@ -920,11 +921,7 @@ async function load(scheme: Scheme): Promise<StyleKit> {
 
 const PIXELIFY = '"Pixelify Sans", sans-serif';
 
-export const pastelStyle: OfficeStyle = {
-    id: "pastel",
-    tokens: {
-        light: { backdrop: "#ffe9f4", font: PIXELIFY, ink: LIGHT.ink, bubble: "#fff7fb", bubbleEdge: "#e9a9cb", alert: "#fff0a6", alertInk: LIGHT.ink, textCase: "none", label: LIGHT.fabricLight, labelInk: LIGHT.ink },
-        dark: { backdrop: "#1a1222", font: PIXELIFY, ink: "#f6ecff", bubble: "#2d2240", bubbleEdge: "#a8487a", alert: "#ffe08a", alertInk: "#3a2a1c", textCase: "none", label: "#5a43a3", labelInk: "#f6ecff" },
-    },
-    load,
+export const PASTEL_TOKENS: Record<Scheme, StyleTokens> = {
+    light: { backdrop: "#ffe9f4", font: PIXELIFY, ink: LIGHT.ink, bubble: "#fff7fb", bubbleEdge: "#e9a9cb", alert: "#fff0a6", alertInk: LIGHT.ink, bubbleShape: "stepped", textCase: "none", label: LIGHT.fabricLight, labelInk: LIGHT.ink },
+    dark: { backdrop: "#1a1222", font: PIXELIFY, ink: "#f6ecff", bubble: "#2d2240", bubbleEdge: "#a8487a", alert: "#ffe08a", alertInk: "#3a2a1c", bubbleShape: "stepped", textCase: "none", label: "#5a43a3", labelInk: "#f6ecff" },
 };

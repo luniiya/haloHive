@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { defaultLayout, FLOOR_WORK, VOID, WALL, type Layout } from "./officeModel";
-import { facadeSegments, hasLedgePlant, maxOuterFacadeRow, outsideTheme, windowState } from "./outsideModel";
+import { facadeSegments, hasLedgePlant, maxOuterFacadeRow, PASTEL_OUTSIDE, PIXEL_OUTSIDE, windowState } from "./outsideModel";
 
 function layoutFromAscii(rows: string[]): Layout {
     const h = rows.length;
@@ -113,14 +113,11 @@ describe("windowState & themes", () => {
     });
 
     it("provides distinct light and dark themes for both pixel-agents and pastel", () => {
-        const paLight = outsideTheme("pixel-agents", "light");
-        const paDark = outsideTheme("pixel-agents", "dark");
-        const pastelLight = outsideTheme("pastel", "light");
-        const pastelDark = outsideTheme("pastel", "dark");
+        const { light: paLight, dark: paDark } = PIXEL_OUTSIDE;
+        const { light: pastelLight, dark: pastelDark } = PASTEL_OUTSIDE;
         expect(paLight.dark).toBe(false);
         expect(paDark.dark).toBe(true);
         expect(pastelLight.glass).not.toBe(paLight.glass);
         expect(pastelDark.slab).not.toBe(paDark.slab);
-        expect(outsideTheme("unknown-style", "light")).toEqual(paLight);
     });
 });

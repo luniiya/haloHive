@@ -2,7 +2,7 @@
 // move and remove furniture, give desks a project, and check that everyone can still walk from the door to every seat. Pure, so it can
 // be tested; every edit returns a new layout, or the same one when the edit isn't allowed.
 
-import { FLOOR_KITCHEN, isFloorTile, isWallTile, TILE_MAX, approachTile, blockedGrid, DEFAULT_CHAIR, doorTile, entryDoor, findPath, FLOOR_WORK, FOOTPRINT, sizeOf, isChairKind, isCounterFinish, isDeskKind, isDoorKind, layerOf, seatsOf, tileAt, TURNS, rotOf, VOID, WALL, type ChairKind, type CounterFinish, type Item, type ItemKind, type ItemLayer, type Layout, type Tile } from "./officeModel";
+import { FLOOR_KITCHEN, isFloorTile, isWallTile, TILE_MAX, approachTile, blockedGrid, DEFAULT_CHAIR, doorTile, entryDoor, findPath, FLOOR_WORK, FOOTPRINT, sizeOf, isChairKind, isCounterFinish, isDeskKind, isSkin, isDoorKind, layerOf, seatsOf, tileAt, TURNS, rotOf, VOID, WALL, type ChairKind, type CounterFinish, type Item, type ItemKind, type ItemLayer, type Layout, type Tile } from "./officeModel";
 
 export const MIN_SIZE = 6;
 
@@ -71,8 +71,8 @@ function newId(l: Layout, kind: ItemKind): string {
     for (let n = l.items.length; ; n++) if (!ids.has(`${kind}-${n}`)) return `${kind}-${n}`;
 }
 
-/** Adds a piece of furniture (`finish`: a counter's cabinets). Desks start without a chair (snap one from Chairs); the first door becomes the entry door. */
-export function placeItem(l: Layout, kind: ItemKind, col: number, row: number, finish?: CounterFinish): Layout {
+/** Adds a piece of furniture (`finish`: a counter's cabinets, `skin`: an office pack's own piece). Desks start without a chair (snap one from Chairs); the first door becomes the entry door. */
+export function placeItem(l: Layout, kind: ItemKind, col: number, row: number, finish?: CounterFinish, skin?: string): Layout {
     if (!fits(l, kind, col, row)) return l;
     const firstDoor = isDoorKind(kind) && !l.items.some((i) => isDoorKind(i.kind));
     return withCounters({
@@ -87,6 +87,7 @@ export function placeItem(l: Layout, kind: ItemKind, col: number, row: number, f
                 ...(isDeskKind(kind) ? { chair: null } : {}),
                 ...(firstDoor ? { entry: true } : {}),
                 ...(kind === "counter" && finish ? { finish } : {}),
+                ...(skin ? { skin } : {}),
             },
         ],
     });
@@ -288,6 +289,7 @@ export function parseLayout(raw: unknown): Layout | null {
             ...(isDoorKind(it.kind) && it.entry ? { entry: true } : {}),
             ...(rotOf(it) ? { rot: rotOf(it) } : {}),
             ...(it.kind === "counter" && it.finish ? { finish: it.finish } : {}),
+            ...(isSkin(it.skin) ? { skin: it.skin } : {}),
         })),
     });
 }

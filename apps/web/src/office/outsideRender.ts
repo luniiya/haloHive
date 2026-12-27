@@ -5,7 +5,6 @@
 import type { PixelMap } from "./chibis";
 import { drawSeasonSky } from "./seasonArt";
 import type { Season } from "./seasonModel";
-import { CLOUD_PAD, drawGardenSky, gardenBackdrop, renderCloud } from "./gardenRender";
 import { TILE, type Layout } from "./officeModel";
 import {
     facadeSegments,
@@ -15,7 +14,6 @@ import {
     hasLedgePlant,
     hash2,
     maxOuterFacadeRow,
-    outsideTheme,
     SLAB_H,
     STORY_H,
     windowState,
@@ -23,6 +21,8 @@ import {
     type OutsideTheme,
 } from "./outsideModel";
 import { canvas, Painter, type Sprite } from "./paint";
+import type { OfficeOutside } from "./packs/types";
+import type { Scheme } from "./styles/types";
 import { skyAt, type Sky } from "./skyModel";
 
 // Hand-crafted puffy pixel clouds (H = top highlight, c = bright body, s = shaded belly).
@@ -120,7 +120,7 @@ function buildCloudSprites(tint: Sky["cloud"]): { clouds: Sprite[]; wisp: Sprite
 }
 
 /** Paints the pixel-art sky for the current hour: banded gradient, sun or moon on its arc, stars at night. */
-function renderBackdrop(w: number, h: number, sky: Sky, theme: OutsideTheme): Sprite {
+export function renderBackdrop(w: number, h: number, sky: Sky, theme: OutsideTheme): Sprite {
     const p = new Painter(Math.max(1, w), Math.max(1, h));
     const bands = sky.sky;
     const n = bands.length;
@@ -390,7 +390,10 @@ export function renderSkyscraperFacade(layout: Layout, maxArtY: number, theme: O
 
 export type OutsideDrawParams = {
     layout: Layout;
-    styleId: string;
+    /** The office pack's surroundings. */
+    outside: OfficeOutside;
+    /** Whether the room is in dark mode (a pack's own backdrop follows it instead of the clock). */
+    dark: boolean;
     /** Local hour (0..24) the sky shows. */
     hours: number;
     season?: Season;
@@ -414,7 +417,7 @@ export type OutsideDrawParams = {
  */
 export class OutsideRenderer {
     private minute = -1;
-    private styleId = "";
+    private outside: OfficeOutside | null = null;
     private sky: Sky | null = null;
     private themeKey = "";
     private theme: OutsideTheme | null = null;
@@ -430,7 +433,7 @@ export class OutsideRenderer {
     private deepestOuterRow = 0;
 
     draw(g: CanvasRenderingContext2D, params: OutsideDrawParams) {
-        const { layout, styleId, hours, season, scale, roomDx, roomDy, now, reducedMotion } = params;
+        const { layout, outside, dark, hours, season, scale, roomDx, roomDy, now, reducedMotion } = params;
         const rs = params.roomScale ?? scale;
         const cw = g.canvas.width;
         const ch = g.canvas.height;
@@ -438,19 +441,22 @@ export class OutsideRenderer {
 
         // the sky only changes once a minute, so everything below is cached per minute
         const minute = Math.floor(hours * 60);
-        if (minute !== this.minute || styleId !== this.styleId || !this.sky) {
+        if (minute !== this.minute || outside !== this.outside || !this.sky) {
+            if (outside !== this.outside) this.themeKey = "";
             this.minute = minute;
-            this.styleId = styleId;
-            this.sky = skyAt(minute / 60, styleId === "pastel" ? "pastel" : "pixel");
+            this.outside = outside;
+            this.sky = skyAt(minute / 60, outside.scene.sky);
             this.cloudSprites = buildCloudSprites(this.sky.cloud);
             this.bgKey = "";
         }
         const sky = this.sky;
-        // the tower lights its windows once night falls
-        const themeKey = `${styleId}:${sky.night >= 0.5 ? "dark" : "light"}`;
+        const { scene, ground, backdrop } = outside;
+        // the tower lights its windows once night falls; under a pack's own backdrop, when the room goes dark
+        const night = backdrop ? dark : sky.night >= 0.5;
+        const themeKey: Scheme = night ? "dark" : "light";
         if (themeKey !== this.themeKey || !this.theme) {
             this.themeKey = themeKey;
-            this.theme = outsideTheme(styleId, sky.night >= 0.5 ? "dark" : "light");
+            this.theme = scene.themes[themeKey];
             this.facadeKey = "";
         }
         if (!this.cloudSprites) return;
@@ -461,19 +467,19 @@ export class OutsideRenderer {
         const viewArtH = Math.ceil(ch / scale);
 
         const bgKey = `${themeKey}:${minute}:${viewArtW}x${viewArtH}`;
-        if (bgKey !== this.bgKey || !this.bgSprite) {
+        if (!backdrop && (bgKey !== this.bgKey || !this.bgSprite)) {
             this.bgKey = bgKey;
-            this.bgSprite = styleId === "pastel" ? gardenBackdrop(viewArtW, viewArtH, sky) : renderBackdrop(viewArtW, viewArtH, sky, theme);
+            this.bgSprite = scene.paintSky(viewArtW, viewArtH, sky, theme);
         }
 
         // how far below layout y=0 the viewport reaches (in art pixels), quantized to story steps to avoid thrashing on tiny pans
         const neededArtY = Math.ceil((ch - roomDy) / rs) + STORY_H;
         const quantizedMaxY = Math.max(layout.rows * TILE, Math.ceil(neededArtY / (STORY_H * 2)) * (STORY_H * 2));
-        if (this.facadeLayout !== layout || this.facadeKey !== themeKey || quantizedMaxY > this.facadeMaxY || !this.facadeSprite) {
+        if (ground && (this.facadeLayout !== layout || this.facadeKey !== themeKey || quantizedMaxY > this.facadeMaxY || !this.facadeSprite)) {
             this.facadeLayout = layout;
             this.facadeKey = themeKey;
             this.facadeMaxY = quantizedMaxY;
-            this.facadeSprite = styleId === "pastel" ? renderCloud(layout, sky.night >= 0.5) : renderSkyscraperFacade(layout, quantizedMaxY, theme);
+            this.facadeSprite = ground.render(layout, quantizedMaxY, theme);
             this.deepestOuterRow = maxOuterFacadeRow(facadeSegments(layout), layout.rows);
         }
 
@@ -482,36 +488,41 @@ export class OutsideRenderer {
 
         // 1. Sky for the hour, sun or moon, stars
         g.setTransform(scale, 0, 0, scale, 0, 0);
-        g.drawImage(this.bgSprite.img, 0, 0);
-
-        const garden = styleId === "pastel";
-        // the sun, planets, rocket and seal, behind the clouds
-        if (garden) drawGardenSky(g, viewArtW, viewArtH, sky, reducedMotion ? 0 : now / 1000);
-        if (season) drawSeasonSky(g, season, viewArtW, viewArtH, reducedMotion ? 0 : now / 1000, sky.night >= 0.5);
+        const sec = reducedMotion ? 0 : now / 1000;
+        if (backdrop) {
+            g.save();
+            backdrop(g, { w: viewArtW, h: viewArtH, hours, dark, sec });
+            g.restore();
+        } else {
+            g.drawImage(this.bgSprite!.img, 0, 0);
+            // what floats in this sky (sun, planets, seal), behind the clouds
+            scene.ambience?.(g, viewArtW, viewArtH, sky, sec);
+        }
+        if (season) drawSeasonSky(g, season, viewArtW, viewArtH, sec, night);
 
         // 2. Drifting back pixel clouds (subtle parallax with camera pan, snapped to whole art pixels)
-        const sec = reducedMotion ? 0 : now / 1000;
         const parallaxX = Math.round((roomDx / scale) * 0.12);
         const wrapPad = 48;
         const wrapSpan = viewArtW + wrapPad * 2;
-        for (const cl of BACK_CLOUDS) {
+        for (const cl of backdrop ? [] : BACK_CLOUDS) {
             const sp = clouds[cl.shape]!;
             const rawX = (cl.xFrac * wrapSpan + sec * cl.speed + parallaxX) % wrapSpan;
             const cx = Math.round((rawX < 0 ? rawX + wrapSpan : rawX) - wrapPad);
             const cy = Math.round(cl.yFrac * viewArtH);
-            g.globalAlpha = garden ? cl.alpha * (1 - Math.min(0.75, sky.night)) : cl.alpha;
+            g.globalAlpha = cl.alpha * (scene.cloudFade?.(sky.night) ?? 1);
             g.drawImage(sp.img, cx, cy);
         }
         g.globalAlpha = 1;
 
-        // 3. Dynamic skyscraper facade locked pixel-for-pixel to the office room's exact device-pixel origin
+        if (!ground || !this.facadeSprite) return;
+        // 3. What the room stands on (skyscraper, cloud) locked pixel-for-pixel to the office room's exact device-pixel origin
         g.setTransform(rs, 0, 0, rs, roomDx, roomDy);
-        g.drawImage(this.facadeSprite.img, garden ? -CLOUD_PAD : 0, garden ? -CLOUD_PAD : 0);
+        g.drawImage(this.facadeSprite.img, -ground.pad, -ground.pad);
 
         // 4. Subtle foreground passing cloud wisps strictly below the upper skyscraper stories (never over the office)
         const wispFloorY = this.deepestOuterRow * TILE + FIRST_STORY_H + STORY_H * 2;
         const wispScreenMinY = roomDy + wispFloorY * rs;
-        if (!garden && wispScreenMinY < ch) {
+        if (ground.wisps && wispScreenMinY < ch) {
             g.setTransform(scale, 0, 0, scale, 0, 0);
             const wispBaseArtY = Math.round(wispScreenMinY / scale);
             for (const wp of FOREGROUND_WISPS) {

@@ -16,8 +16,8 @@ export const withOfficeStyle = (s: AccountSettings, id: string): AccountSettings
 
 export const OFFICE_LAYOUT_KEY = "officeLayout";
 
-/** The user's own office, or the default one until they edit it. */
-export const officeLayout = (s: AccountSettings): Layout => parseLayout(s[OFFICE_LAYOUT_KEY]) ?? defaultLayout();
+/** The user's own office. Until they edit it, their office pack's room or the default one. */
+export const officeLayout = (s: AccountSettings, packLayout?: Layout | null): Layout => parseLayout(s[OFFICE_LAYOUT_KEY]) ?? packLayout ?? defaultLayout();
 /** Saves a layout; null goes back to the default office. */
 export const withOfficeLayout = (s: AccountSettings, l: Layout | null): AccountSettings => {
     const { [OFFICE_LAYOUT_KEY]: _, ...rest } = s;

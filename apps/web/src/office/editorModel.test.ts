@@ -292,3 +292,17 @@ describe("kitchen counters and what stands on them", () => {
         expect(parseLayout(slate)!.items.at(-1)!.finish).toBe("slate");
     });
 });
+
+describe("furniture from office packs", () => {
+    it("remembers its pack through placing, saving and loading, and drops malformed ones", () => {
+        const base = { ...defaultLayout(), items: [] };
+        const placed = placeItem(base, "plant", 3, 5, undefined, "nebula/crystal");
+        expect(placed.items[0]).toMatchObject({ kind: "plant", skin: "nebula/crystal" });
+        expect(parseLayout(JSON.parse(JSON.stringify(placed)))?.items[0]?.skin).toBe("nebula/crystal");
+        for (const skin of ["nebula", "../x", "a/b/c", "", 7]) {
+            const read = parseLayout({ ...placed, items: [{ ...placed.items[0], skin }] });
+            expect(read?.items[0]?.kind, String(skin)).toBe("plant");
+            expect(read?.items[0]?.skin, String(skin)).toBeUndefined();
+        }
+    });
+});
