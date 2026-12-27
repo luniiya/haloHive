@@ -12,6 +12,8 @@ Each open session gets a desk. Agents type while they work, doze when they’re 
 
 You can rearrange the office, reserve desks for a project and decide how much of the floor to give up for a kitchen.
 
+The office itself comes in packs. Import one from a file, or [make your own](docs/office-packs.md).
+
 ## Sessions
 
 Pin the sessions you keep coming back to. Right-click a session to rename it, copy its ID or archive it. On your phone you can read the transcript, answer permission requests and send the next instruction.

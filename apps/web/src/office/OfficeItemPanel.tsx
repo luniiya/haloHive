@@ -6,16 +6,17 @@ import { IconClose, IconRotate, IconTrash } from "@/ui/icons";
 import { FINISH_LABEL, ITEM_LABEL } from "./deskConfigModel";
 import { COUNTER_FINISHES, finishOf, sizeOf, type CounterFinish, type Item } from "./officeModel";
 
-type Props = { item: Item; mode: "view" | "edit"; onRemove?: () => void; onRotate?: () => void; onFinish?: (finish: CounterFinish) => void; onClose: () => void };
+/** `name`: what an office pack calls its own piece. */
+type Props = { item: Item; name?: string; mode: "view" | "edit"; onRemove?: () => void; onRotate?: () => void; onFinish?: (finish: CounterFinish) => void; onClose: () => void };
 
 /** Right-hand card for a selected piece of furniture or decor in The Hive. */
-export function OfficeItemPanel({ item, mode, onRemove, onRotate, onFinish, onClose }: Props) {
+export function OfficeItemPanel({ item, name, mode, onRemove, onRotate, onFinish, onClose }: Props) {
     const size = sizeOf(item);
     return (
         <aside className="side-panel office-desk-panel" data-testid="office-item-panel" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
             <div className="panel-head">
                 <h2 className="panel-title">
-                    <span>{t(ITEM_LABEL[item.kind])}</span>
+                    <span>{name ?? t(ITEM_LABEL[item.kind])}</span>
                 </h2>
                 <button type="button" className="icon-btn" aria-label={t("close")} title={t("close")} onClick={onClose} data-testid="office-item-close">
                     <IconClose size={16} />

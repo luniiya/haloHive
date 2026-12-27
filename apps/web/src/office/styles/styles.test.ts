@@ -1,17 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { nightRgb } from "./night";
-import { colorizePixel } from "./pixelAgents";
-import { OFFICE_STYLES, officeStyle } from "./index";
+import { colorizePixel, PIXEL_AGENTS_TOKENS } from "./pixelAgents";
+import { PASTEL_TOKENS } from "./pastel";
 
 describe("office styles", () => {
     it("every style has light and dark tokens with the same keys", () => {
-        for (const s of OFFICE_STYLES) expect(Object.keys(s.tokens.dark).sort()).toEqual(Object.keys(s.tokens.light).sort());
-    });
-
-    it("falls back to the first style for unknown ids", () => {
-        expect(officeStyle("nope").id).toBe("pastel");
-        expect(officeStyle("pixel-agents").id).toBe("pixel-agents");
+        for (const s of [PASTEL_TOKENS, PIXEL_AGENTS_TOKENS]) expect(Object.keys(s.dark).sort()).toEqual(Object.keys(s.light).sort());
     });
 
     it("colorizes like pixel-agents: gray in, hue and lightness out", () => {

@@ -46,7 +46,7 @@ import { punchHoles, type Hole } from "./glass";
 import { paintTiles, standsUp, type Hold } from "./roomPaint";
 import { localHours } from "./skyModel";
 import { mapSprite, type Sprite } from "./paint";
-import { loadKit, officeStyle } from "./styles";
+import { officeFor, useOfficePacks } from "./packs";
 import type { DeskActivity, Scheme, StyleKit } from "./styles/types";
 import { dueFrame } from "./framePace";
 import { agentAtPoint, type AgentBounds } from "./officeHitModel";
@@ -91,8 +91,8 @@ function chibiDay(harness: string, pose: Pose, tick: number): Sprite {
 
 const nightChibis = new WeakMap<Sprite, Sprite>();
 /** After dark they dim with the room (lamps and screens light them up again, on top). Painted once per frame. */
-function chibiSprite(harness: string, pose: Pose, tick: number, dark = false): Sprite {
-    const day = chibiDay(harness, pose, tick);
+function chibiSprite(harness: string, pose: Pose, tick: number, dark = false, own: Sprite | null = null): Sprite {
+    const day = own ?? chibiDay(harness, pose, tick);
     if (!dark) return day;
     let night = nightChibis.get(day);
     if (!night) {
@@ -117,7 +117,7 @@ const BUBBLE_ICON: Record<BubbleKind, string | null> = { alert: "?", nodesk: "+"
 /** How long the printer runs after a file is written (ms). */
 const PRINT_MS = 4000;
 
-type Ghost = { kind: ItemKind; rot?: number; finish?: CounterFinish; col: number; row: number; ok: boolean; movingId?: string };
+type Ghost = { kind: ItemKind; rot?: number; finish?: CounterFinish; skin?: string; col: number; row: number; ok: boolean; movingId?: string };
 
 /** Chair-snap preview when hovering with a chair tool in edit mode. */
 type ChairGhost = { chair: ChairKind | null; desk: Item | null; col: number; row: number };
@@ -132,7 +132,7 @@ type Step = { layout: Layout; ox: number; oy: number };
 /** `editable` shows the pencil that opens the layout editor (not on the bare full-screen view). */
 export function OfficeView({ styleId, fill = false, editable = false, layout: publicLayout, sessions: publicSessions, agents: publicAgents, publicView = false }: { styleId: string | null; fill?: boolean; editable?: boolean; layout?: Layout; sessions?: readonly OfficeSession[]; agents?: unknown; publicView?: boolean }) {
     const navigate = useNavigate();
-    const scheme = useScheme();
+    const pageScheme = useScheme();
     const sessions = useOfficeSessions(publicSessions);
     const sessionsLoaded = useStore((s) => s.sessionsLoaded);
     const toolPuffs = useStore((s) => s.toolPuffs);
@@ -144,7 +144,9 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     }, [editable, machineRows]);
 
     // the saved office, and the draft while editing (with its undo history)
-    const saved = useMemo(() => publicLayout ?? officeLayout(settings ?? {}), [publicLayout, settings]);
+    useOfficePacks(); // draws again when packs come or go
+    const chosen = officeFor(styleId);
+    const saved = useMemo(() => publicLayout ?? officeLayout(settings ?? {}, chosen.defaultLayout), [publicLayout, settings, chosen.defaultLayout]);
     const [draft, setDraft] = useState<Layout | null>(null);
     const [draftStyle, setDraftStyle] = useState<string | null>(null);
     const [history, setHistory] = useState<Step[]>([]);
@@ -155,8 +157,9 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     const [saving, setSaving] = useState(false);
     const [confirmExit, setConfirmExit] = useState(false);
     const editing = draft !== null;
-    const style = officeStyle(editing && draftStyle ? draftStyle : styleId);
-    const tokens = style.tokens[scheme];
+    const office = editing && draftStyle ? officeFor(draftStyle) : chosen;
+    const scheme: Scheme = office.dayNight ? pageScheme : "light";
+    const tokens = office.tokens[scheme];
     const layout = draft ?? saved;
     const problems = useMemo(() => (draft ? problemsOf(draft) : []), [draft]);
     useEffect(() => {
@@ -176,7 +179,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     };
     const startEdit = () => {
         setDraft(reframe(saved, MARGIN).layout);
-        setDraftStyle(officeStyle(styleId).id);
+        setDraftStyle(null);
         setOrigin({ x: 0, y: 0 });
         live.current.cam = null;
         setCam(null);
@@ -251,7 +254,17 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         }
     };
     /** Unsaved work: any undoable step or a changed style. */
-    const dirty = history.length > 0 || (draftStyle !== null && draftStyle !== officeStyle(styleId).id);
+    const dirty = history.length > 0 || (draftStyle !== null && draftStyle !== chosen.id);
+    /** Until the room is edited it follows the office: someone without a room of their own gets the pack's. */
+    const pickStyle = (id: string) => {
+        setDraftStyle(id);
+        const room = reframe(officeLayout(settings ?? {}, officeFor(id).defaultLayout), MARGIN).layout;
+        if (history.length || JSON.stringify(room) === JSON.stringify(draft)) return;
+        setDraft(room);
+        setSelected(null);
+        live.current.cam = null;
+        setCam(null);
+    };
     /** Leaves the editor, asking first when there is something to lose. */
     const requestExit = () => (dirty ? setConfirmExit(true) : stopEdit());
     const escRef = useRef(() => {});
@@ -280,6 +293,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
             const del = e.key === "Delete" || e.key === "Backspace";
             const rot = (e.key === "r" || e.key === "R") && !e.ctrlKey && !e.metaKey && !e.altKey;
             if ((e.key !== "Escape" && !del && !rot) || e.defaultPrevented) return;
+            // a dialog on top keeps its own keys
+            if (document.querySelector("dialog[open]")) return;
             // typing in a field (a desk's project search, ...) keeps its own keys
             const el = document.activeElement;
             if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el instanceof HTMLElement && el.isContentEditable)) return;
@@ -298,9 +313,9 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     const [kit, setKit] = useState<StyleKit | null>(null);
     useEffect(() => {
         let live = true;
-        void loadKit(style, scheme).then((k) => live && setKit(k));
+        void office.load(scheme).then((k) => live && setKit(k));
         return () => void (live = false);
-    }, [style, scheme]);
+    }, [office, scheme]);
 
     // agents: assigned from the sessions, kept across reloads so the same Claude keeps its desk
     const targets = useRef<AgentBounds[]>([]);
@@ -462,8 +477,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     const ghost = useRef<Ghost | null>(null);
     const chairGhost = useRef<ChairGhost | null>(null);
     const elevatorOpen = useRef(0);
-    const stateRef = useRef({ agents, sessionOf, layout, editing, selected, problems, styleId: style.id, toolPuffs, tokens, dark: scheme === "dark" });
-    stateRef.current = { agents, sessionOf, layout, editing, selected, problems, styleId: style.id, toolPuffs, tokens, dark: scheme === "dark" };
+    const stateRef = useRef({ agents, sessionOf, layout, editing, selected, problems, office, kit, toolPuffs, tokens, dark: scheme === "dark" });
+    stateRef.current = { agents, sessionOf, layout, editing, selected, problems, office, kit, toolPuffs, tokens, dark: scheme === "dark" };
 
     // the outside: sky, clouds and the tower under the room, on a canvas behind the whole page (nav included)
     const outsideCv = useRef<HTMLCanvasElement>(null);
@@ -543,7 +558,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const rect = wrap.current?.getBoundingClientRect();
                 const roomDx = Math.round((rect?.left ?? 0) * dpr) + at.x;
                 const roomDy = Math.round((rect?.top ?? 0) * dpr) + at.y;
-                outside.current.draw(og, { layout: st.layout, styleId: st.styleId, hours: localHours(new Date()), season: seasonNow(), scale, roomScale: c.scale, roomDx, roomDy, now: Date.now(), reducedMotion: reducedMotion.current });
+                outside.current.draw(og, { layout: st.layout, outside: st.office.outside, dark: st.dark, hours: localHours(new Date()), season: seasonNow(), scale, roomScale: c.scale, roomDx, roomDy, now: Date.now(), reducedMotion: reducedMotion.current });
             }
             if (!due) return;
             draw(g, kit, now);
@@ -551,7 +566,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const el = bubbleEls.current.get(w.id);
                 if (!el) continue;
                 el.style.visibility = (w.wait ?? 0) > 0.12 || w.closing ? "hidden" : "";
-                const top = w.y * TILE - chibiFor(w.harness).frame("idle", 0).length - 2;
+                const top = w.y * TILE - (kit.character?.(w.harness, "idle", 0)?.h ?? chibiFor(w.harness).frame("idle", 0).length) - 2;
                 el.style.transform = `translate(${(w.x * TILE * scale) / dpr}px, ${(top * scale) / dpr}px) translate(-50%, -100%)`;
             }
         };
@@ -692,7 +707,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         // dressed up for whatever is being celebrated (not while furnishing)
         const season = editing ? "none" : seasonNow();
         drawGarlands(g, layout, season, tick, hold);
-        if (gh) drawItem({ id: "ghost", kind: gh.kind, col: gh.col, row: gh.row, chair: null, finish: gh.finish }, 0.75);
+        if (gh) drawItem({ id: "ghost", kind: gh.kind, col: gh.col, row: gh.row, chair: null, finish: gh.finish, skin: gh.skin }, 0.75);
         // a counter on the move carries what stands on it
         if (gh) for (const it of riding) drawItem({ ...it, id: `${it.id}:ghost`, col: gh.col, row: gh.row }, 0.75, false);
         const cg = editing ? chairGhost.current : null;
@@ -722,7 +737,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const doing = w.goal.kind === "seat" && w.goal.seat.id.startsWith("act:") ? activities.current.get(w.id) : undefined;
                 const moving = !w.arrived && !(w.wait ?? 0) && !w.closing;
                 const pose: Pose = moving ? "walk" : doing ? (doing.act === "run" ? "walk" : doing.act === "lift" || doing.act === "ping" ? "work" : doing.act === "nap" && w.arrived ? "sleep" : "idle") : seated && s?.working ? "work" : seated && !s?.needsYou ? "sleep" : "idle";
-                const sp = chibiSprite(w.harness, pose, tick, stateRef.current.dark);
+                const own = k.character?.(w.harness, pose, tick) ?? null;
+                const sp = chibiSprite(w.harness, pose, tick, stateRef.current.dark, own);
                 const head = { x: w.x * TILE, y: w.y * TILE - sp.h };
                 const sid = a?.sessionId;
                 // eating or drinking right there, working or dozing
@@ -743,7 +759,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const target = aim && layout.items.find((i) => i.id === aim.itemId);
                 // climbing on counts too, or somebody coming from behind stays hidden behind it until they get there
                 const item = target && (seated || standsOn(target, w)) ? target : undefined;
-                const hat = hatFor(season, w.id, new Date());
+                // hats are cut to the usual agents' heads
+                const hat = own ? null : hatFor(season, w.id, new Date());
                 things.push({
                     y: item ? itemBottom(item) + 0.01 : w.y,
                     draw: () => {
@@ -765,6 +782,14 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
             }
         }
         things.sort((a, b) => a.y - b.y).forEach((th) => th.draw());
+        const lighting = stateRef.current.office.lighting[stateRef.current.dark ? "dark" : "light"];
+        if (lighting) {
+            // only over what is drawn, so windows keep showing the sky
+            g.globalCompositeOperation = "source-atop";
+            g.fillStyle = lighting;
+            g.fillRect(0, 0, artW, artH);
+            g.globalCompositeOperation = "source-over";
+        }
         if (!editing && stateRef.current.dark) drawLights(g, layout, lightsOf(layout, deskActivity, season));
         // overhead text is drawn crisp for the settled scale; a pinch in between would balloon it, so it waits
         if (!roomEl.current?.hasAttribute("data-zooming")) overhead.forEach((d) => d());
@@ -890,7 +915,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
             const { col, row } = to(e);
             if (tl.kind === "place") {
                 chairGhost.current = null;
-                ghost.current = { kind: tl.item, col, row, ok: fits(d, tl.item, col, row), finish: tl.finish };
+                ghost.current = { kind: tl.item, col, row, ok: fits(d, tl.item, col, row), finish: tl.finish, skin: tl.skin };
             } else if (tl.kind === "chair") {
                 ghost.current = null;
                 chairGhost.current = { chair: tl.chair, desk: deskAtTile(d, col, row), col, row };
@@ -933,7 +958,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const { item, dc, dr } = gesture.grab;
                 const col = at.col - dc;
                 const row = at.row - dr;
-                ghost.current = { kind: item.kind, col, row, ok: fits(d, item.kind, col, row, item.id, item.rot), movingId: item.id, rot: item.rot, finish: item.finish };
+                ghost.current = { kind: item.kind, col, row, ok: fits(d, item.kind, col, row, item.id, item.rot), movingId: item.id, rot: item.rot, finish: item.finish, skin: item.skin };
             } else if (tl.kind === "place" || tl.kind === "chair") {
                 previewAt(e);
             } else {
@@ -955,7 +980,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 ed(moveItem(d, g0.grab.item.id, gh.col, gh.row));
             } else if (tl.kind === "place" && ghost.current) {
                 const gh = ghost.current;
-                const next = placeItem(d, gh.kind, gh.col, gh.row, gh.finish);
+                const next = placeItem(d, gh.kind, gh.col, gh.row, gh.finish, gh.skin);
                 ed(next);
                 const added = next.items.find((i) => !d.items.some((o) => o.id === i.id));
                 if (added) sel(added.id);
@@ -1042,7 +1067,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 className="office"
                 style={vars}
                 ref={wrap}
-                data-style={style.id}
+                data-style={office.id}
+                data-bubble={tokens.bubbleShape}
                 data-editing={editing ? "" : undefined}
                 data-tool={editing ? tool.kind : undefined}
                 data-testid="office"
@@ -1126,8 +1152,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                             layout={draft}
                             kit={kit}
                             scheme={scheme}
-                            styleId={style.id}
-                            onStyle={setDraftStyle}
+                            styleId={office.id}
+                            onStyle={pickStyle}
                             tool={tool}
                             onTool={setTool}
                             selected={draft.items.find((i) => i.id === selected) ?? null}
@@ -1210,6 +1236,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
             {activeOther && (
                 <OfficeItemPanel
                     item={activeOther}
+                    name={office.catalog.find((e) => e.skin === activeOther.skin)?.name}
                     mode="edit"
                     onRemove={
                         editing && draft

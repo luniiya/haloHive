@@ -281,11 +281,9 @@ const PASTEL_DARK: OutsideTheme = {
     mist: "#382557",
 };
 
-/** Returns the outside sky & skyscraper palette for a style ID and color scheme. */
-export function outsideTheme(styleId: string, scheme: Scheme): OutsideTheme {
-    if (styleId === "pastel") return scheme === "dark" ? PASTEL_DARK : PASTEL_LIGHT;
-    return scheme === "dark" ? PIXEL_DARK : PIXEL_LIGHT;
-}
+/** The skyscraper and sky ink of the two built-in looks, by day and by night. */
+export const PIXEL_OUTSIDE: Record<Scheme, OutsideTheme> = { light: PIXEL_LIGHT, dark: PIXEL_DARK };
+export const PASTEL_OUTSIDE: Record<Scheme, OutsideTheme> = { light: PASTEL_LIGHT, dark: PASTEL_DARK };
 
 /** Breathing room (art px) reserved around the room in view mode so the sky & skyscraper below are visible on load. */
 export const OUTSIDE_VIEW_PAD = { top: 20, right: 8, bottom: 64, left: 8 } as const;

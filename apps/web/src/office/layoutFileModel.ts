@@ -1,4 +1,4 @@
-// A Hive layout as a file: export the room (and its style) to JSON, import it back. Pure, so it can be tested.
+// A Hive layout as a file: export the room (and its style) to JSON, import it back.
 
 import { parseLayout } from "./editorModel";
 import type { Layout } from "./officeModel";
@@ -31,4 +31,14 @@ export function readLayoutFile(text: string): LayoutFile | null {
     }
     const layout = parseLayout(o);
     return layout ? { layout, style: null } : null;
+}
+
+/** Hands the user a JSON file. */
+export function downloadJson(name: string, text: string) {
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

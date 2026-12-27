@@ -1,8 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { OfficeEditBar } from "./OfficeEditBar";
+import { categoriesFor, OfficeEditBar } from "./OfficeEditBar";
 import { defaultLayout } from "./officeModel";
+import { listOfficePacks, officeFor, registerOfficePack } from "./packs";
 import type { StyleKit } from "./styles/types";
 
 const fakeCanvas = (tag: string) => ({ toDataURL: () => `data:image/png;base64,${tag}` }) as unknown as HTMLCanvasElement;
@@ -50,5 +51,17 @@ describe("OfficeEditBar", () => {
         expect(html).toContain("data:image/png;base64,chair-swivel");
         expect(html).toContain("data:image/png;base64,sofa");
         expect(html).toContain("data:image/png;base64,plant");
+    });
+
+    it("offers every registered office, and the extra furniture of the one in use", () => {
+        const pack = (i: number) => ({ id: `test-${i}`, name: `Test ${i}`, catalogExtensions: [{ id: "crystal", name: "Crystal", like: "plant" as const, sprite: () => null }] });
+        const remove = [0, 1, 2, 3, 4].map((i) => registerOfficePack(pack(i)));
+        const cards = (styleId: string) => Object.fromEntries(categoriesFor(officeFor(styleId), listOfficePacks()).map((c) => [c.id, c.cards]));
+        expect(cards("test-3").style).toEqual(["pastel", "pixel-agents", "test-0", "test-1", "test-2", "test-3", "test-4"].map((style) => ({ style })));
+        expect(cards("test-3").extras).toEqual([{ item: "plant", skin: "test-3/crystal", name: "Crystal" }]);
+        expect(cards("pastel").extras).toBeUndefined();
+        remove.forEach((r) => r());
+        expect(cards("test-3").style).toHaveLength(2);
+        expect(cards("test-3").extras).toBeUndefined();
     });
 });

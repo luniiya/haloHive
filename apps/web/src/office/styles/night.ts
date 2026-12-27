@@ -53,6 +53,8 @@ export function nightKit(day: StyleKit): StyleKit {
             return s && item(s);
         },
         chair: (kind) => dim(day.chair(kind)),
+        character: day.character,
+        wallCap: day.wallCap,
     };
 }
 

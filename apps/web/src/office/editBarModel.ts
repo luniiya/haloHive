@@ -2,21 +2,15 @@
 // cycling to a random different preview item from a category, computing crisp pixel zoom,
 // and rendering mini-room thumbnails for UI style previews.
 
-import type { MessageKey } from "@/i18n";
 import { FLOOR_REST, FLOOR_WORK, TILE, VOID, type ChairKind, type CounterFinish, type ItemKind, type Tile } from "./officeModel";
 import { Painter } from "./paint";
 import type { StyleKit } from "./styles/types";
 
-export type BuildCard = { tile: Tile } | { item: ItemKind; finish?: CounterFinish } | { chair: ChairKind | null } | { style: string };
-
-export const OFFICE_STYLE_LABEL: Record<string, MessageKey> = {
-    pastel: "officeStylePastel",
-    "pixel-agents": "officeStylePixelAgents",
-};
+export type BuildCard = { tile: Tile } | { item: ItemKind; finish?: CounterFinish; skin?: string; name?: string } | { chair: ChairKind | null } | { style: string };
 
 /** Stable thumbnail key matching OfficeEditBar's sprite cache. */
 export const cardThumbKey = (card: BuildCard): string =>
-    "tile" in card ? `t${card.tile}` : "style" in card ? `s:${card.style}` : "chair" in card ? (card.chair ? `c:${card.chair}` : "c:none") : card.finish ? `${card.item}:${card.finish}` : card.item;
+    "tile" in card ? `t${card.tile}` : "style" in card ? `s:${card.style}` : "chair" in card ? (card.chair ? `c:${card.chair}` : "c:none") : card.skin ? `skin:${card.skin}` : card.finish ? `${card.item}:${card.finish}` : card.item;
 
 /** Cards in a category that have a real sprite preview (skips the VOID erase and remove-chair tools). */
 export function previewableCards(cards: readonly BuildCard[]): BuildCard[] {

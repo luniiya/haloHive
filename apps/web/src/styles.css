@@ -5843,8 +5843,8 @@ button.chip-select[aria-expanded="true"] {
     opacity: 0.92;
 }
 
-/* pastel: stepped pixel corners */
-.office[data-style="pastel"] .office-bubble {
+/* an office pack picks its bubble shape: stepped pixel corners, or square */
+.office[data-bubble="stepped"] .office-bubble {
     box-shadow:
         0 -2px 0 var(--office-bubble-edge),
         0 2px 0 var(--office-bubble-edge),
@@ -5852,11 +5852,11 @@ button.chip-select[aria-expanded="true"] {
         2px 0 0 var(--office-bubble-edge);
 }
 
-.office[data-style="pastel"] .office-bubble::after {
+.office[data-bubble="stepped"] .office-bubble::after {
     bottom: -6px;
 }
 
-.office[data-style="pixel-agents"] .office-bubble {
+.office[data-bubble="square"] .office-bubble {
     font-size: 12px;
     font-weight: 700;
 }
@@ -6147,6 +6147,42 @@ button.chip-select[aria-expanded="true"] {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.office-packs {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 6px;
+}
+
+.office-packs li {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+}
+
+.office-packs i {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+}
+
+.office-packs small {
+    display: block;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+.office-pack-errors {
+    margin: 4px 0 0;
+    padding-left: 18px;
+    max-height: 30vh;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
 }
 
 .office-hint {

@@ -140,8 +140,10 @@ export const DESK_SEAT: Record<DeskKind, { x: number; y: number }> = {
     executiveDesk: { x: 32, y: 18 },
 };
 
-/** A placed piece of furniture. `finish` = a counter's cabinets. A desk can belong to a project and override its chair; a door/elevator can be marked `entry`; `rot` = which way a turnable item faces. */
-export type Item = { id: string; kind: ItemKind; col: number; row: number; project?: string | null; chair?: ChairKind | null; entry?: boolean; rot?: number; finish?: CounterFinish };
+/** A placed piece of furniture. `finish` = a counter's cabinets. A desk can belong to a project and override its chair; a door/elevator can be marked `entry`; `rot` = which way a turnable item faces; `skin` = an office pack's own piece (`pack/item`), drawn as its kind elsewhere. */
+export type Item = { id: string; kind: ItemKind; col: number; row: number; project?: string | null; chair?: ChairKind | null; entry?: boolean; rot?: number; finish?: CounterFinish; skin?: string };
+
+export const isSkin = (v: unknown): v is string => typeof v === "string" && /^[a-z0-9-]{1,48}\/[a-z0-9-]{1,48}$/.test(v);
 
 /** Floor kinds decide the areas: work floor is where seatless workers stand, rest and kitchen floor where resters do. */
 export type Area = "work" | "rest";
