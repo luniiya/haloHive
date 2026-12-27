@@ -132,3 +132,43 @@ it("cancels a short press and releases a pending mic request on focus loss", () 
     expect(el.querySelector(".file-chip")).toBeNull();
     expect(mocks.send).not.toHaveBeenCalled();
 });
+
+it.each([2, 5, 30])("keeps recording through %i seconds of Space repeats and focus changes", seconds => {
+    const input = shortcut();
+    const finish = vi.fn(() => file);
+    mocks.start.mockReturnValue({ finish, close: mocks.close });
+    act(() => input.focus());
+    space(input);
+    for (let frame = 1; frame <= seconds * 30; frame++) {
+        act(() => vi.advanceTimersByTime(Math.round(frame * 1000 / 30) - Math.round((frame - 1) * 1000 / 30)));
+        if (frame === 12) {
+            act(() => mocks.start.mock.calls[0]![0](0));
+            act(() => el.querySelector<HTMLButtonElement>(".note-bar .send")!.focus());
+        }
+        expect(finish).not.toHaveBeenCalled();
+        expect(space(document.activeElement!, "keydown", { repeat: true })).toBe(true);
+    }
+    expect(mocks.start).toHaveBeenCalledOnce();
+    expect(mocks.close).not.toHaveBeenCalled();
+    expect(space(document.activeElement!, "keyup")).toBe(true);
+    space(window, "keyup");
+    expect(finish).toHaveBeenCalledOnce();
+    expect(mocks.send).not.toHaveBeenCalled();
+    click("button[type=submit]");
+    expect(mocks.send).toHaveBeenCalledExactlyOnceWith("Voice message", [file]);
+});
+
+it("stages once on window blur and suppresses trailing repeats until release", () => {
+    shortcut();
+    const finish = vi.fn(() => file);
+    mocks.start.mockReturnValue({ finish, close: mocks.close });
+    space(document.body);
+    act(() => vi.advanceTimersByTime(2500));
+    act(() => { window.dispatchEvent(new Event("blur")); });
+    expect(finish).toHaveBeenCalledOnce();
+    expect(space(el.querySelector(".note-mic")!, "keydown", { repeat: true })).toBe(true);
+    expect(space(window, "keyup")).toBe(true);
+    expect(finish).toHaveBeenCalledOnce();
+    expect(el.querySelectorAll(".file-chip-name")).toHaveLength(1);
+    expect(mocks.send).not.toHaveBeenCalled();
+});

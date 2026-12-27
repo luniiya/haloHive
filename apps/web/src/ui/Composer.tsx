@@ -180,6 +180,8 @@ export function Composer({ sessionId, note, onSend, onSendNow, controls, aside, 
     useLayoutEffect(() => {
         let timer: number | undefined;
         let held: typeof recorder.current = null;
+        // Blur may finish the note before the browser delivers the last repeats.
+        let ownsSpace = false;
         const release = () => {
             window.clearTimeout(timer);
             timer = undefined;
@@ -197,10 +199,11 @@ export function Composer({ sessionId, note, onSend, onSendNow, controls, aside, 
                 if (timer !== undefined) release();
                 return;
             }
-            if (timer !== undefined || held) {
+            if (ownsSpace && (e.repeat || timer !== undefined || held)) {
                 e.preventDefault();
                 return;
             }
+            ownsSpace = false; // A fresh press after a missed keyup.
             if (e.defaultPrevented || e.repeat || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || recorder.current) return;
             const field = ref.current;
             if (!field || (e.target !== field && e.target !== document.body && e.target !== document)) return;
@@ -211,6 +214,7 @@ export function Composer({ sessionId, note, onSend, onSendNow, controls, aside, 
             } else {
                 e.preventDefault();
             }
+            ownsSpace = true;
             timer = window.setTimeout(() => {
                 timer = undefined;
                 if (recorder.current || document.hidden) return;
@@ -223,23 +227,30 @@ export function Composer({ sessionId, note, onSend, onSendNow, controls, aside, 
             }, 300);
         };
         const up = (e: globalThis.KeyboardEvent) => {
-            if (e.code === "Space") release();
+            if (e.code !== "Space" || !ownsSpace) return;
+            e.preventDefault();
+            ownsSpace = false;
+            release();
+        };
+        // Changing controls can cancel a pending shortcut, but isn't a key release.
+        const focusIn = () => {
+            if (timer !== undefined) release();
         };
         const visibility = () => { if (document.hidden) release(); };
-        window.addEventListener("keydown", down);
+        window.addEventListener("keydown", down, true);
         window.addEventListener("keyup", up, true);
         window.addEventListener("blur", release);
         window.addEventListener("pagehide", release);
         document.addEventListener("visibilitychange", visibility);
-        document.addEventListener("focusin", release);
+        document.addEventListener("focusin", focusIn);
         return () => {
             window.clearTimeout(timer);
-            window.removeEventListener("keydown", down);
+            window.removeEventListener("keydown", down, true);
             window.removeEventListener("keyup", up, true);
             window.removeEventListener("blur", release);
             window.removeEventListener("pagehide", release);
             document.removeEventListener("visibilitychange", visibility);
-            document.removeEventListener("focusin", release);
+            document.removeEventListener("focusin", focusIn);
         };
     }, [sessionId]);
 
