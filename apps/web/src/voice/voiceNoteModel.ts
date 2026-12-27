@@ -26,8 +26,7 @@ export function createPcmEncoder(inputRate: number, outputRate = 16000, chunkSam
     };
 }
 
-// Keep the whole WAV within the machine readFile default (2,500,000 bytes).
-export const NOTE_SECONDS = 75;
+export const NOTE_SECONDS = 300;
 export const PCM_BYTES_PER_SECOND = 16000 * 2;
 
 export function voiceNoteFile(chunks: ArrayBuffer[]): File {

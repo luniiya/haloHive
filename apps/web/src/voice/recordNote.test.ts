@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { recordNote } from "./recordNote";
-import { NOTE_SECONDS, PCM_BYTES_PER_SECOND } from "./voiceNoteModel";
+import { MAX_ATTACHMENT_BYTES } from "@/sessions/attachmentsModel";
 
 const stop = vi.fn();
 const close = vi.fn();
@@ -39,15 +39,17 @@ it("releases the mic even if permission arrives after cancellation", async () =>
     expect(failed).not.toHaveBeenCalled();
 });
 
-it("stops capture at the playback limit and retains the WAV for explicit send", async () => {
+it("stops capture at five minutes and retains the WAV for explicit send", async () => {
     const progress = vi.fn();
     const recorder = recordNote(progress, vi.fn());
     await Promise.resolve();
     await Promise.resolve();
     const inputBuffer = { getChannelData: () => new Float32Array(48000) };
-    for (let i = 0; i <= NOTE_SECONDS; i++) node.onaudioprocess({ inputBuffer });
-    expect(progress).toHaveBeenLastCalledWith(NOTE_SECONDS);
+    for (let i = 0; i <= 300; i++) node.onaudioprocess({ inputBuffer });
+    expect(progress).toHaveBeenLastCalledWith(300);
     expect(stop).toHaveBeenCalledOnce();
-    expect(recorder.finish()?.size).toBe(44 + NOTE_SECONDS * PCM_BYTES_PER_SECOND);
+    const size = recorder.finish()?.size;
+    expect(size).toBe(9_600_044);
+    expect(size).toBeLessThan(MAX_ATTACHMENT_BYTES);
     expect(close).toHaveBeenCalledOnce();
 });

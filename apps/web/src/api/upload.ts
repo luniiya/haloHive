@@ -5,12 +5,12 @@ import { chunkAad, concatBytes, UPLOAD_INIT_REQUEST, type UploadedFile } from "@
 
 type Rpc = (method: string, params: unknown) => Promise<unknown>;
 
-const toB64 = (bytes: Uint8Array) => {
+export const toB64 = (bytes: Uint8Array) => {
     let s = "";
     for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     return btoa(s);
 };
-const fromB64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+export const fromB64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 
 /** Fails with the daemon's message when a step answers `{success:false}`. */
