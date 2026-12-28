@@ -43,6 +43,7 @@ import type { ItemSprite } from "./styles/types";
 import { agentMood } from "./agentCardModel";
 import { AgentPanel } from "./AgentPanel";
 import { assignAgents, bubbleOf, departureAt, lookOf, parseAgents, toOfficeSessions, type Agent, type BubbleKind, type OfficeSession } from "./agentsModel";
+import { bubbleLabel, loadBubbleFont, measureBubbleText } from "./bubbleFontModel";
 import { BODY, coverOf, focusOn, focusTarget, stepFocus, unfocus, type Focus } from "./cameraFocusModel";
 import { clampCam, fitCam, type Cam, type Cover, type View } from "./cameraModel";
 import { chibiFor, resolveChibiFlavor, type Facing, type Pose } from "./chibis";
@@ -239,6 +240,9 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     const office = editing && draftStyle ? officeFor(draftStyle) : chosen;
     const scheme: Scheme = office.dayNight ? pageScheme : "light";
     const tokens = office.tokens[scheme];
+    useEffect(() => {
+        void loadBubbleFont(16, tokens.font);
+    }, [tokens.font]);
     const layout = draft ?? saved;
     const problems = useMemo(() => (draft ? problemsOf(draft) : []), [draft]);
     useEffect(() => {
@@ -1239,11 +1243,12 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
      *  or a collectible, drawn larger, after it. */
     function overText(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, alpha: number, pill: boolean, speakerId?: string, icon?: Sprite, collectible = false) {
         const { tokens: tk } = stateRef.current;
-        const shown = tk.textCase === "uppercase" ? text.toUpperCase() : text;
+        const shown = bubbleLabel(text, tk.textCase);
         g.save();
         g.setTransform(1, 0, 0, 1, 0, 0);
         g.globalAlpha = alpha;
-        g.font = `700 ${Math.round(size)}px ${tk.font}`;
+        g.imageSmoothingEnabled = false;
+        const measured = measureBubbleText(g, shown, size, tk.font);
         g.textAlign = "center";
         g.textBaseline = "middle";
         const dx = Math.round(x * scale);
@@ -1251,7 +1256,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         // whole device pixels per art pixel
         const iconPx = icon ? Math.max(1, Math.round((size * (collectible ? 1.5 : 0.8)) / icon.h)) : 0;
         const iconW = icon ? icon.w * iconPx + (shown ? Math.round(size * (collectible ? 0.3 : 0.4)) : 0) : 0;
-        const w = pill ? Math.ceil(g.measureText(shown).width) + iconW + Math.round(size * 0.9) : size;
+        const w = pill ? Math.ceil(measured) + iconW + Math.round(size * 0.9) : size;
         const h = Math.max(Math.round(size * 1.5), collectible && icon ? icon.h * iconPx + Math.round(size * 0.4) : 0);
         if (speakerId) {
             // Reserve the CSS maximum for session bubbles without reading DOM layout every frame.
