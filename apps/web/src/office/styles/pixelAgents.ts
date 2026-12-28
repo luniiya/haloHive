@@ -6,6 +6,7 @@ import { chairOf, DESK_SEAT, finishOf, FLOOR_KITCHEN, isDeskKind, rotOf, type Ch
 import { glassTop, glassWall, glaze, PIXEL_GLASS } from "../glass";
 import { COUCH_BLUE, couchArt } from "../couch";
 import { aquariumArt, cushionArt, GEAR_PIXEL, printerArt, rackArt } from "../gear";
+import { CEO_PIXEL, ceoDeskArt } from "../ceoDesk";
 import { counterArt, KITCHEN_PIXEL, kitchenArt, kitchenTile, PIXEL_TILES } from "../kitchen";
 import { LEISURE_PIXEL, leisureArt } from "../leisure";
 import { lampArt } from "../lamps";
@@ -771,6 +772,7 @@ export async function loadPixelAgentsKit(scheme: Scheme): Promise<StyleKit> {
         tradingDesk: tradingDesk(dark),
         videoDesk: videoDesk(dark),
         executiveDesk: executiveDesk(dark),
+        ceo_desk: ceoDeskArt(CEO_PIXEL, scheme === "dark"),
         sofa: couchArt(0, COUCH_BLUE),
         table: table(imgs.COFFEE_TABLE),
         plant: asSprite(imgs.PLANT, 2, 32, 14),

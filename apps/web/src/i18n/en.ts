@@ -967,6 +967,7 @@ export const en = {
     officeItemTradingDesk: "Trading desk",
     officeItemVideoDesk: "Video editing desk",
     officeItemExecutiveDesk: "Executive desk",
+    officeItemCeoDesk: "CEO command desk",
     officeCatChairs: "Chairs",
     officeDeskChair: "Chair",
     officeChairNone: "None",

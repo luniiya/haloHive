@@ -29,6 +29,7 @@ export const ITEM_LABEL: Record<ItemKind, MessageKey> = {
     tradingDesk: "officeItemTradingDesk",
     videoDesk: "officeItemVideoDesk",
     executiveDesk: "officeItemExecutiveDesk",
+    ceo_desk: "officeItemCeoDesk",
     sofa: "officeItemSofa",
     table: "officeItemTable",
     plant: "officeItemPlant",

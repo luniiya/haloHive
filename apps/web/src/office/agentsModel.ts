@@ -4,8 +4,9 @@
 
 import type { Seat } from "./officeModel";
 
-/** A session as the office sees it. `busy` = it holds a desk (the session is open); `working` = typing away right now. */
-export type OfficeSession = { id: string; harness: string; project: string | null; busy: boolean; working: boolean; needsYou: boolean; title: string };
+/** A session as the office sees it. `busy` = it holds a desk (the session is open); `working` = typing away right now;
+ *  `pinned` = it gets the VIP desks first. */
+export type OfficeSession = { id: string; harness: string; project: string | null; busy: boolean; working: boolean; needsYou: boolean; title: string; pinned?: boolean };
 
 export type Agent = {
     id: string;
@@ -49,6 +50,9 @@ function deskPool(seats: readonly Seat[], project: string | null): Seat[] {
     return own.length ? own : desks.filter((s) => s.project === null);
 }
 
+/** VIP desks a pinned session may claim, even when its project has desks of its own: any but another project's. */
+const vipPool = (seats: readonly Seat[], project: string | null): Seat[] => seats.filter((s) => s.kind === "desk" && s.vip && (s.project === null || s.project === project));
+
 /**
  * Next office state from the previous agents and the live sessions. Pure: same input, same output.
  * A new task goes to the agent that last worked on that session, else the most recently busy rester of the harness,
@@ -80,19 +84,30 @@ export function assignAgents(prev: readonly Agent[], sessions: readonly OfficeSe
     const order = [...agents].sort((a, b) => a.id.localeCompare(b.id));
     const workers = order.filter((x) => x.sessionId);
     const pools = new Map(workers.map((a) => [a.id, deskPool(seats, project.get(a.sessionId!) ?? null)]));
-    // first everyone already at a desk that still fits stays put, so a newcomer never takes a seated agent's desk
     const settled = new Set<string>();
-    for (const a of workers) {
-        if (a.seatId && !taken.has(a.seatId) && pools.get(a.id)!.some((s) => s.id === a.seatId)) {
-            taken.add(a.seatId);
-            settled.add(a.id);
-        }
+    // pinned sessions claim the VIP desks before anyone else, also from a desk they sit at or an unpinned one sitting there
+    const pinnedIds = new Set(busy.filter((s) => s.pinned).map((s) => s.id));
+    const vips = workers.filter((a) => pinnedIds.has(a.sessionId!)).map((a) => ({ a, pool: vipPool(seats, project.get(a.sessionId!) ?? null) }));
+    const claim = (a: Agent, seatId: string) => {
+        a.seatId = seatId;
+        taken.add(seatId);
+        settled.add(a.id);
+    };
+    for (const { a, pool } of vips) if (a.seatId && !taken.has(a.seatId) && pool.some((s) => s.id === a.seatId)) claim(a, a.seatId);
+    for (const { a, pool } of vips) {
+        const free = settled.has(a.id) ? null : pickFree(pool, taken, a.sessionId!);
+        if (free) claim(a, free);
     }
-    // then the others take a random free desk among the ones they may use
+    // then everyone already at a desk that still fits stays put, so a newcomer never takes a seated agent's desk
+    for (const a of workers) {
+        if (!settled.has(a.id) && a.seatId && !taken.has(a.seatId) && pools.get(a.id)!.some((s) => s.id === a.seatId)) claim(a, a.seatId);
+    }
+    // the others take a random free desk among the ones they may use, a VIP desk only when nothing else is left
     for (const a of workers) {
         a.lastWorkedAt = now;
         if (settled.has(a.id)) continue;
-        a.seatId = pickFree(pools.get(a.id)!, taken, a.sessionId!);
+        const pool = pools.get(a.id)!;
+        a.seatId = pickFree(pool.filter((s) => !s.vip), taken, a.sessionId!) ?? pickFree(pool, taken, a.sessionId!);
         if (a.seatId) taken.add(a.seatId);
     }
 
@@ -131,11 +146,11 @@ export function parseAgents(raw: string | null): Agent[] {
 /** The office view of the live sessions: archived ones are left out, the harness comes from the flavor. Every open session
  *  keeps its desk, idle ones too; only ended sessions give it up. */
 export function toOfficeSessions(
-    rows: readonly { id: string; status: "needs-you" | "working" | "online" | "offline"; harness: string | null; project: string | null; title: string; archived: boolean }[],
+    rows: readonly { id: string; status: "needs-you" | "working" | "online" | "offline"; harness: string | null; project: string | null; title: string; archived: boolean; pinned?: boolean }[],
 ): OfficeSession[] {
     return rows
         .filter((r) => !r.archived)
-        .map((r) => ({ id: r.id, harness: r.harness ?? "other", project: r.project, busy: r.status !== "offline", working: r.status === "working", needsYou: r.status === "needs-you", title: r.title }));
+        .map((r) => ({ id: r.id, harness: r.harness ?? "other", project: r.project, busy: r.status !== "offline", working: r.status === "working", needsYou: r.status === "needs-you", title: r.title, ...(r.pinned ? { pinned: true } : {}) }));
 }
 
 /** What floats over an agent: only when something needs a look (or on hover: what it works on). */

@@ -969,6 +969,7 @@ export const pl: Messages = {
     officeItemTradingDesk: "Stanowisko tradingowe",
     officeItemVideoDesk: "Stanowisko montażu wideo",
     officeItemExecutiveDesk: "Biurko dyrektorskie",
+    officeItemCeoDesk: "Biurko dowodzenia CEO",
     officeCatChairs: "Krzesła",
     officeDeskChair: "Krzesło",
     officeChairNone: "Brak",

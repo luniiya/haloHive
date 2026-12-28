@@ -6,6 +6,7 @@ import { useNavigate, useSearchParams } from "react-router";
 
 import { t } from "@/i18n";
 import { machineList } from "@/sessions/newSessionModel";
+import { orgIndex } from "@/sessions/organizationModel";
 import { sessionProjectKey } from "@/sessions/projectsModel";
 import { parseMetadata, sessionStatus, sessionTitle } from "@/sessions/sessionModel";
 import { useAccountSettings } from "@/store/accountSettings";
@@ -38,7 +39,7 @@ import { OfficeDeskPanel, OfficeEmptyPanel } from "./OfficeDeskPanel";
 import { OfficeDoorPanel } from "./OfficeDoorPanel";
 import { OfficeItemPanel } from "./OfficeItemPanel";
 import { OfficeEditBar, type Tool } from "./OfficeEditBar";
-import { blockedGrid, entryDoor, FLOOR_WORK, FOOTPRINT, isDeskKind, isDoorKind, isFloorTile, itemBottom, layerOf, seatsOf, sizeOf, TILE, tileAt, VOID, WALL, type ChairKind, type CounterFinish, type Item, type ItemKind, type Layout, standsOn } from "./officeModel";
+import { blockedGrid, entryDoor, FLOOR_WORK, FOOTPRINT, isDeskKind, isDoorKind, isFloorTile, itemBottom, layerOf, placedChair, seatsOf, sizeOf, TILE, tileAt, VOID, WALL, type ChairKind, type CounterFinish, type Item, type ItemKind, type Layout, standsOn } from "./officeModel";
 import { officeLayout, withOfficeLayout, withOfficeStyle } from "./officeSettingsModel";
 import { OUTSIDE_VIEW_PAD } from "./outsideModel";
 import { OutsideRenderer } from "./outsideRender";
@@ -66,15 +67,17 @@ function useScheme(): Scheme {
 /** The live sessions as the office sees them. */
 function useOfficeSessions(publicSessions?: readonly OfficeSession[]): OfficeSession[] {
     const sessions = useStore((s) => s.sessions);
+    const org = useStore((s) => s.org);
+    const pinned = useMemo(() => orgIndex(org).pinned, [org]);
     return useMemo(
         () =>
             publicSessions ? [...publicSessions] : toOfficeSessions(
                 Object.values(sessions).map((row) => {
                     const meta = parseMetadata(row.metadata);
-                    return { id: row.id, status: sessionStatus(row), harness: agentMarkId(meta.flavor), project: sessionProjectKey(row), title: sessionTitle(meta), archived: row.archivedAt != null };
+                    return { id: row.id, status: sessionStatus(row), harness: agentMarkId(meta.flavor), project: sessionProjectKey(row), title: sessionTitle(meta), archived: row.archivedAt != null, pinned: pinned.has(row.id) };
                 }),
             ),
-        [sessions, publicSessions],
+        [sessions, publicSessions, pinned],
     );
 }
 
@@ -707,7 +710,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         // dressed up for whatever is being celebrated (not while furnishing)
         const season = editing ? "none" : seasonNow();
         drawGarlands(g, layout, season, tick, hold);
-        if (gh) drawItem({ id: "ghost", kind: gh.kind, col: gh.col, row: gh.row, chair: null, finish: gh.finish, skin: gh.skin }, 0.75);
+        if (gh) drawItem({ id: "ghost", kind: gh.kind, col: gh.col, row: gh.row, chair: placedChair(gh.kind), finish: gh.finish, skin: gh.skin }, 0.75);
         // a counter on the move carries what stands on it
         if (gh) for (const it of riding) drawItem({ ...it, id: `${it.id}:ghost`, col: gh.col, row: gh.row }, 0.75, false);
         const cg = editing ? chairGhost.current : null;

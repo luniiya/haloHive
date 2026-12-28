@@ -969,6 +969,7 @@ export const ca: Messages = {
     officeItemTradingDesk: "Escriptori de trading",
     officeItemVideoDesk: "Escriptori d'edició de vídeo",
     officeItemExecutiveDesk: "Escriptori executiu",
+    officeItemCeoDesk: "Escriptori de comandament del CEO",
     officeCatChairs: "Cadires",
     officeDeskChair: "Cadira",
     officeChairNone: "Cap",

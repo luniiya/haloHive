@@ -969,6 +969,7 @@ export const zhHant: Messages = {
     officeItemTradingDesk: "交易台",
     officeItemVideoDesk: "影片剪輯台",
     officeItemExecutiveDesk: "總裁辦公桌",
+    officeItemCeoDesk: "執行長指揮台",
     officeCatChairs: "椅子",
     officeDeskChair: "椅子",
     officeChairNone: "無",

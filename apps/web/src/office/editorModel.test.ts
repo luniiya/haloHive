@@ -102,6 +102,14 @@ describe("moving and removing", () => {
         expect(chairOf(stripped.items.find((i) => i.id === exec.id)!)).toBeNull();
         expect(seatsOf(stripped).find((s) => s.itemId === exec.id)).toBeUndefined();
 
+        // the CEO desk comes with its throne: a seat from the start, a VIP one, and it survives a save
+        const withCeo = placeItem(l, "ceo_desk", 4, 11);
+        const ceo = withCeo.items.find((i) => i.kind === "ceo_desk")!;
+        expect(chairOf(ceo)).toBe("throne");
+        expect(seatsOf(parseLayout(JSON.parse(JSON.stringify(withCeo)))!).find((s) => s.itemId === ceo.id)).toMatchObject({ kind: "desk", vip: true });
+        expect(seatsOf(withCeo).filter((s) => s.vip)).toHaveLength(1);
+        expect(chairOf(setDeskChair(withCeo, ceo.id, null).items.find((i) => i.id === ceo.id)!)).toBeNull();
+
         // legacy saved layouts without a `chair` field keep their default chair on load
         const legacy = { ...l, items: [{ id: "old-desk", kind: "desk", col: 2, row: 3 }] };
         expect(parseLayout(legacy)?.items[0]?.chair).toBe("swivel");
