@@ -26,7 +26,6 @@ describe("accessories", () => {
                             expect(px, label).toEqual([]);
                             continue;
                         }
-                        // a spout runs through a halo: only the head counts
                         const solid = (x: number, y: number) => y >= seen.top && (frame[y]?.[x] ?? ".") !== ".";
                         expect(px.some((p) => solid(p.x, p.y) || solid(p.x, p.y + 1)), label).toBe(id !== "mini_halo");
                         expect(Math.min(...xs(px)), label).toBeGreaterThanOrEqual(-3);
@@ -51,13 +50,13 @@ describe("accessories", () => {
         expect(bow("up").length).toBe(bow("down").length - 4);
     });
 
-    it("sit on the whale's head, not on its spout", () => {
+    it("place the sprout on DeepSeek-chan’s cowlick", () => {
         const { seen } = see("deepseek", "work");
-        expect(seen.top).toBe(4);
+        expect(seen.top).toBe(0);
         const sprout = accessoryPixels("sprout", seen, 0);
         const foot = sprout.reduce((a, b) => (b.y > a.y ? b : a));
-        expect(foot.x).toBeLessThan(7); // beside the blowhole
-        expect(foot.y).toBe(4);
+        expect(foot.x).toBe(7);
+        expect(foot.y).toBe(-1);
     });
 
     it("lean with a head on its pillow, mirrored on the other end of the couch", () => {

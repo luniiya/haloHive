@@ -65,7 +65,7 @@ import { OutsideRenderer } from "./outsideRender";
 import { punchHoles, type Hole } from "./glass";
 import { paintTiles, standsUp, type Hold } from "./roomPaint";
 import { localHours } from "./skyModel";
-import { mapSprite, type Sprite } from "./paint";
+import { chibiSpriteMap, mapSprite, type Sprite } from "./paint";
 import { officeFor, useOfficePacks } from "./packs";
 import type { DeskActivity, Scheme, StyleKit } from "./styles/types";
 import { dueFrame } from "./framePace";
@@ -118,7 +118,7 @@ function chibiDay(look: string, pose: Pose, tick: number, facing: Facing): Sprit
     const c = chibiFor(look);
     const key = `${look}:${pose}:${facing}:${tick % 8}`;
     let s = chibiCache.get(key);
-    if (!s) chibiCache.set(key, (s = mapSprite(c.frame(pose, tick % 8, facing), c.palette)));
+    if (!s) chibiCache.set(key, (s = chibiSpriteMap(c, pose, tick % 8, facing)));
     return s;
 }
 
@@ -140,13 +140,13 @@ function shaded(day: Sprite): Sprite {
     let night = nightChibis.get(day);
     if (!night) {
         const img = document.createElement("canvas");
-        img.width = day.w;
-        img.height = day.h;
+        img.width = day.img.width;
+        img.height = day.img.height;
         const g = img.getContext("2d")!;
         g.drawImage(day.img, 0, 0);
         g.globalCompositeOperation = "source-atop";
         g.fillStyle = NIGHT_SHADE;
-        g.fillRect(0, 0, day.w, day.h);
+        g.fillRect(0, 0, day.img.width, day.img.height);
         nightChibis.set(day, (night = { ...day, img }));
     }
     return night;
@@ -825,7 +825,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         g.imageSmoothingEnabled = false;
         g.clearRect(0, 0, g.canvas.width, g.canvas.height);
         g.setTransform(scale, 0, 0, scale, 0, 0);
-        const blit = (sp: Sprite, x: number, y: number) => g.drawImage(sp.img, Math.round(x), Math.round(y));
+        const blit = (sp: Sprite, x: number, y: number) => g.drawImage(sp.img, Math.round(x), Math.round(y), sp.w, sp.h);
 
         // walls with floor behind them, furniture and agents, drawn back to front
         targets.current.length = 0;

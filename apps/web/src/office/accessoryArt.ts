@@ -60,7 +60,7 @@ const mirrored = (map: PixelMap): PixelMap => {
 /** A head as it is seen right now. `flip` = its mirror image, in a frame of `w` pixels. */
 export type Seen = { head: Head; /** The head's first row in the frame. */ top: number; w: number; flip: boolean; from: "front" | "side" | "back"; brightRims: boolean };
 
-/** `frame` is what is drawn; a whale's spout is over its head, not part of it. */
+/** `frame` is what is drawn. */
 export function seenHead(chibi: Chibi, frame: PixelMap, pose: Pose, facing: Facing): Seen {
     const above = pose === "work" ? (chibi.above ?? 0) : 0;
     const side = pose === "walk" && facing !== "down" ? chibi.head.side : undefined;

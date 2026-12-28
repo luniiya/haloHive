@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { AgentPanel } from "./AgentPanel";
 import type { Bag } from "./inventoryModel";
 
-vi.mock("./paint", () => ({ mapSprite: () => ({ img: { toDataURL: () => "data:," } }) }));
+vi.mock("./paint", () => ({ chibiSpriteMap: () => ({ img: { toDataURL: () => "data:," } }) }));
 
 vi.mock("@/store/store", () => {
     const state = { sessions: {}, transcripts: {} };
