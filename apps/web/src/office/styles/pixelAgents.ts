@@ -2,6 +2,7 @@
 // assets under /office/pixel-agents with their license). Grayscale floors and walls are colorized per scheme
 // the way pixel-agents does it; furniture PNGs receive the same lighting as painted sprites.
 
+import { PIXEL_FONT } from "../bubbleFontModel";
 import { chairOf, DESK_SEAT, finishOf, FLOOR_KITCHEN, isDeskKind, rotOf, type ChairKind, type Item } from "../officeModel";
 import { glassTop, glassWall, glaze, PIXEL_GLASS } from "../glass";
 import { COUCH_BLUE, couchArt } from "../couch";
@@ -825,9 +826,7 @@ export async function loadPixelAgentsKit(scheme: Scheme): Promise<StyleKit> {
     };
 }
 
-const FONT = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
-
 export const PIXEL_AGENTS_TOKENS: Record<Scheme, StyleTokens> = {
-    light: { backdrop: "#c9ced8", font: FONT, ink: "#1e2230", bubble: "#ffffff", bubbleEdge: "#2c3242", alert: "#ffe066", alertInk: "#1e2230", bubbleShape: "square", textCase: "uppercase", label: "#2c3242", labelInk: "#ffffff" },
-    dark: { backdrop: "#14161c", font: FONT, ink: "#1e2230", bubble: "#ffdce8", bubbleEdge: "#0c0d12", alert: "#ffe580", alertInk: "#1e2230", bubbleShape: "square", textCase: "uppercase", label: "#3a4152", labelInk: "#e6e8ef" },
+    light: { backdrop: "#c9ced8", font: PIXEL_FONT, ink: "#1e2230", bubble: "#ffffff", bubbleEdge: "#2c3242", alert: "#ffe066", alertInk: "#1e2230", bubbleShape: "square", textCase: "uppercase", label: "#2c3242", labelInk: "#ffffff" },
+    dark: { backdrop: "#14161c", font: PIXEL_FONT, ink: "#1e2230", bubble: "#ffdce8", bubbleEdge: "#0c0d12", alert: "#ffe580", alertInk: "#1e2230", bubbleShape: "square", textCase: "uppercase", label: "#3a4152", labelInk: "#e6e8ef" },
 };

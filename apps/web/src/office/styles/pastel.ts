@@ -1,6 +1,7 @@
 // "Pastel": the office. Candy pink, lavender and sky, soft plum outlines,
 // gingham floors, pixel-rounded corners. Every color below is a token; the art only uses these names.
 
+import { PIXEL_FONT } from "../bubbleFontModel";
 import type { PixelMap } from "../chibis";
 import { chairOf, DESK_SEAT, finishOf, FLOOR_KITCHEN, FLOOR_REST, isDeskKind, rotOf, type ChairKind } from "../officeModel";
 import { glassTop, glassWall, glaze, PASTEL_GLASS } from "../glass";
@@ -922,9 +923,7 @@ export async function loadPastelKit(scheme: Scheme): Promise<StyleKit> {
     return scheme === "dark" ? nightKit(day) : day;
 }
 
-const PIXELIFY = '"Pixelify Sans", sans-serif';
-
 export const PASTEL_TOKENS: Record<Scheme, StyleTokens> = {
-    light: { backdrop: "#ffe9f4", font: PIXELIFY, ink: LIGHT.ink, bubble: "#fff7fb", bubbleEdge: "#e9a9cb", alert: "#fff0a6", alertInk: LIGHT.ink, bubbleShape: "stepped", textCase: "none", label: LIGHT.fabricLight, labelInk: LIGHT.ink },
-    dark: { backdrop: "#1a1222", font: PIXELIFY, ink: "#f6ecff", bubble: "#2d2240", bubbleEdge: "#a8487a", alert: "#ffe08a", alertInk: "#3a2a1c", bubbleShape: "stepped", textCase: "none", label: "#5a43a3", labelInk: "#f6ecff" },
+    light: { backdrop: "#ffe9f4", font: PIXEL_FONT, ink: LIGHT.ink, bubble: "#fff7fb", bubbleEdge: "#e9a9cb", alert: "#fff0a6", alertInk: LIGHT.ink, bubbleShape: "stepped", textCase: "none", label: LIGHT.fabricLight, labelInk: LIGHT.ink },
+    dark: { backdrop: "#1a1222", font: PIXEL_FONT, ink: "#f6ecff", bubble: "#2d2240", bubbleEdge: "#a8487a", alert: "#ffe08a", alertInk: "#3a2a1c", bubbleShape: "stepped", textCase: "none", label: "#5a43a3", labelInk: "#f6ecff" },
 };
