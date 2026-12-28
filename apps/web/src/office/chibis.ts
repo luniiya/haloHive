@@ -92,18 +92,18 @@ type Stride = { torso: PixelMap; legs: PixelMap };
 const RIGHT_ARM_OUT: PixelMap = ["DBBDBBBBBBBBDBD.", ".DDDBsBssBBBDBD.", "..DDBBBBBBBBDBD."];
 const LEFT_ARM_OUT: PixelMap = [".DBDBBBBBBBBDBBD", ".DBDBsBssBBBDDD.", ".DBDBBBBBBBBDD.."];
 const CODEX_FRONT_WALK: readonly Stride[] = [
-    { torso: RIGHT_ARM_OUT, legs: ["...DBBDDDDBBDD..", "...DDDD...DD...."] },
-    { torso: RIGHT_ARM_OUT, legs: ["...DBBDDDDBBDD..", "...DBBD..DDDD...", "...DDDD........."] },
-    { torso: LEFT_ARM_OUT, legs: ["..DDBBDDDDBBD...", "....DD...DDDD..."] },
-    { torso: LEFT_ARM_OUT, legs: ["..DDBBDDDDBBD...", "...DDDD..DBBD...", ".........DDDD..."] },
+    { torso: RIGHT_ARM_OUT, legs: ["...DBBDDDDBBDD..", "...DDD....DD...."] },
+    { torso: RIGHT_ARM_OUT, legs: ["...DBBDDDDBBDD..", "...DBBD...DD....", "....DD.........."] },
+    { torso: LEFT_ARM_OUT, legs: ["..DDBBDDDDBBD...", "....DD....DDD..."] },
+    { torso: LEFT_ARM_OUT, legs: ["..DDBBDDDDBBD...", "....DD...DBBD...", "..........DD...."] },
 ];
-/** Headed right; the far leg is a shade darker. */
+/** Headed right; the far leg is a shade darker. Plushie feet: short, round and never wider than the body above them. */
 const ARM_DOWN: PixelMap = ["...DBBDbbDBBD...", "...DBBDbbDBBD...", "...DDBBDDBBDD..."];
 const CODEX_SIDE_WALK: readonly Stride[] = [
-    { torso: ["...DBDbbDBBBD...", "...DDbbDBBBBD...", "...DDDDBBBBDD..."], legs: ["..DffD....DBBD..", "..DDD.....DDDD.."] },
-    { torso: ARM_DOWN, legs: ["....DffDBBD.....", ".....DDDBBD.....", ".......DDDDD...."] },
-    { torso: ["...DBBBDbbDBD...", "...DBBBBDbbDD...", "...DDBBBBDDDD..."], legs: ["..DBBD....DffD..", "..DDD.....DDDD.."] },
-    { torso: ARM_DOWN, legs: ["....DBBDffD.....", ".....DDDffD.....", ".......DDDDD...."] },
+    { torso: ["...DBDbbDBBBD...", "...DDbbDBBBBD...", "...DDDDBBBBDD..."], legs: ["...DffD..DBBD...", "....DD....DDD..."] },
+    { torso: ARM_DOWN, legs: ["....DffDBBD.....", ".....DDDBBD.....", "........DD......"] },
+    { torso: ["...DBBBDbbDBD...", "...DBBBBDbbDD...", "...DDBBBBDDDD..."], legs: ["...DBBD..DffD...", "....DD....DDD..."] },
+    { torso: ARM_DOWN, legs: ["....DBBDffD.....", ".....DDDffD.....", "........DD......"] },
 ];
 function codexWalk(step: number, facing: Facing): PixelMap {
     const side = facing === "left" || facing === "right";
