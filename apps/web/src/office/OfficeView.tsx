@@ -46,7 +46,9 @@ import { assignAgents, bubbleOf, departureAt, lookOf, parseAgents, toOfficeSessi
 import { bubbleLabel, loadBubbleFont, measureBubbleText } from "./bubbleFontModel";
 import { BODY, coverOf, focusOn, focusTarget, stepFocus, unfocus, type Focus } from "./cameraFocusModel";
 import { clampCam, fitCam, type Cam, type Cover, type View } from "./cameraModel";
-import { chibiFor, resolveChibiFlavor, type Facing, type Pose } from "./chibis";
+import { dismissalKey, parseDismissals, remainingDismissals } from "./dismissalModel";
+import { modelFamily, waifuFamily } from "./waifuModel";
+import { WAIFU_SPRITES, chibiFor, resolveChibiFlavor, type Facing, type Pose } from "./chibis";
 import { activityIcon, drawFlight } from "./flightArt";
 import { flightEnds, flightPhase, REACTION, type Pt } from "./messageFlightModel";
 import { badgeAt, type OfficeLive } from "./officeLiveModel";
@@ -75,6 +77,7 @@ import { agentAtPoint, clientToTile, type AgentBounds } from "./officeHitModel";
 import { useZoomPan, type LiveCam } from "./useZoomPan";
 import { retarget, shouldElevatorOpen, stepElevatorOpen, type Walker } from "./walkModel";
 
+const FIRED_KEY = "halohive.office.dismissals";
 const AGENTS_KEY = "halohive.office.agents";
 
 const readScheme = (): Scheme => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
@@ -95,7 +98,7 @@ function useOfficeSessions(publicSessions?: readonly OfficeSession[]): OfficeSes
             publicSessions ? [...publicSessions] : toOfficeSessions(
                 Object.values(sessions).map((row) => {
                     const meta = parseMetadata(row.metadata);
-                    const harness = agentMarkId(meta.flavor);
+                    const harness = agentMarkId(meta.flavor) ?? modelFamily(meta.flavor ?? "") ?? null;
                     return { id: row.id, status: sessionStatus(row), harness, look: resolveChibiFlavor(harness, sessionModel(meta).modelId), project: sessionProjectKey(row), title: sessionTitle(meta), archived: row.archivedAt != null, pinned: pinned.has(row.id), quietSince: quietSince(row) };
                 }),
             ),
@@ -408,6 +411,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     const departed = useRef<ReadonlyMap<string, Agent>>(new Map());
     const placedIn = useRef<string | null>(null);
     const layoutKey = useMemo(() => JSON.stringify(saved), [saved]);
+    const [dismissals, setDismissals] = useState(() => parseDismissals(publicView ? null : localStorage.getItem(FIRED_KEY)));
     const [agents, setAgents] = useState<Agent[]>(() => (publicView ? [] : parseAgents(localStorage.getItem(AGENTS_KEY))));
     // the saved office comes first, so every device (and a visitor) starts from the same people
     const [poolReady, setPoolReady] = useState(publicView);
@@ -465,8 +469,15 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         if (!publicView && (!sessionsLoaded || !poolReady)) return;
         const incoming = poolJson !== takenPool.current ? parseAgents(poolJson) : null;
         takenPool.current = poolJson;
+        const remaining = remainingDismissals(dismissals, sessions);
+        if (remaining.size !== dismissals.size) {
+            setDismissals(remaining);
+            localStorage.setItem(FIRED_KEY, JSON.stringify([...remaining]));
+        }
+        const visible = sessions.filter((session) => !remaining.has(session.id));
         setAgents((prev) => {
-            const next = assignAgents(incoming ?? prev, sessions, seats, Date.now());
+            const pool = (incoming ?? prev).filter((agent) => !remaining.has(dismissalKey(agent)));
+            const next = assignAgents(pool, visible, seats, Date.now());
             if (!publicView) localStorage.setItem(AGENTS_KEY, JSON.stringify(next));
             // first load (or a hidden tab coming back): replay the last beats. An edited office keeps everyone who still
             // stands on floor, and they walk to their (maybe moved) seats; anyone else walks in like a newcomer.
@@ -487,7 +498,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
             placedIn.current = layoutKey;
             return next;
         });
-    }, [sessions, sessionsLoaded, seats, saved, layoutKey, blocked, clock, publicView, poolReady, poolJson]);
+    }, [sessions, sessionsLoaded, seats, saved, layoutKey, blocked, clock, publicView, poolReady, poolJson, dismissals]);
     useEffect(() => {
         if (publicView || !poolReady || !sessionsLoaded || (!agents.length && savedPool.current === null)) return;
         const signature = poolSignature(agents);
@@ -659,6 +670,16 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         halt.current();
         focus.current = unfocus(focus.current, camNow());
         setShownAgent(null);
+    };
+    const fireAgent = (agent: Agent) => {
+        closeAgent();
+        const updated = new Map(dismissals).set(dismissalKey(agent), Math.max(Date.now(), shownSession?.quietSince ?? 0));
+        setDismissals(updated);
+        localStorage.setItem(FIRED_KEY, JSON.stringify([...updated]));
+        walkers.current = walkers.current.filter((w) => w.id !== agent.id);
+        const next = agents.filter((a) => a.id !== agent.id);
+        localStorage.setItem(AGENTS_KEY, JSON.stringify(next));
+        setAgents(next);
     };
     const closeRef = useRef(closeAgent);
     closeRef.current = closeAgent;
@@ -1045,8 +1066,10 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const pose: Pose = motion ? (motion.facing === "down" ? "idle" : "walk") : moving || doing?.act === "run" ? "walk"
                     : handsBusy || (seated && s?.working) ? "work"
                     : asleep ? "sleep" : "idle";
-                const own = packCharacter(k, w, pose, tick);
-                const look = lookOf(w);
+                const family = waifuFamily(lookOf(w), w.id);
+                const custom = family && WAIFU_SPRITES[family];
+                const own = custom ? null : packCharacter(k, w, pose, tick);
+                const look = custom ? `waifu:${family}` : lookOf(w);
                 const chibi = chibiFor(look);
                 const { walkMs } = chibi;
                 const beat = pose === "walk" && walkMs ? Math.floor(Date.now() / walkMs) : tick;
@@ -1136,6 +1159,19 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                         if (!seated) {
                             g.fillStyle = "rgba(40, 20, 60, 0.18)";
                             g.fillRect(Math.round(w.x * TILE - 5), Math.round(w.y * TILE - 1), 10, 2);
+                        }
+                        if (family && !custom) {
+                            const pulse = reducedMotion.current ? 0 : Math.sin(wall / 450 + phase);
+                            g.save();
+                            g.fillStyle = "#ffda84";
+                            for (const side of [-1, 1]) {
+                                const x = Math.round(head.x + side * (sp.w / 2 + 1));
+                                const y = Math.round(head.y + 5 + side * (3 + pulse));
+                                g.globalAlpha = 0.65 + side * pulse * 0.3;
+                                g.fillRect(x - 1, y, 3, 1);
+                                g.fillRect(x, y - 1, 1, 3);
+                            }
+                            g.restore();
                         }
                         if (bed && bedAt) {
                             blit(bed, bedAt.x, bedAt.y);
@@ -1686,6 +1722,9 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
             )}
             {shown && !publicView && (
                 <AgentPanel
+                    key={dismissalKey(shown)}
+                    onFire={() => fireAgent(shown)}
+                    mythic={shown.isMythicWaifu}
                     agentId={shown.id}
                     sessionId={shownSession?.id ?? null}
                     harness={shown.harness}

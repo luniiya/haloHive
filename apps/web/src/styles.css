@@ -5097,7 +5097,47 @@ textarea,
     padding: 12px 14px;
 }
 
+
+.agent-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.btn.agent-fire {
+    color: color-mix(in srgb, #f43f69 75%, currentColor);
+    border-color: #f43f6940;
+    background: #f43f6912;
+}
+
+.btn.agent-fire:hover {
+    background: #f43f6926;
+}
+
+.agent-mythic {
+    width: fit-content;
+    border-radius: 999px;
+    padding: 3px 9px;
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: 0.06em;
+    color: #704216;
+    background: linear-gradient(110deg, #ffe2a6 35%, #fffbea 50%, #ffdda9 65%) 100% 0 / 300% 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .agent-mythic {
+        animation: mythic-shimmer 3s ease-in-out infinite;
+    }
+}
+
+@keyframes mythic-shimmer {
+    60%, 100% { background-position: 0 0; }
+}
+
 .agent-chat-foot {
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
     justify-content: space-between;

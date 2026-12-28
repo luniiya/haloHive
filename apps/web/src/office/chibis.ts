@@ -1,3 +1,4 @@
+import { modelFamily, shinyFamily, type WaifuFamily } from "./waifuModel";
 import { deepseek } from "./deepseekModel";
 
 // The harness chibis. They look like each harness's own mascot and are the same in every office style
@@ -425,26 +426,21 @@ const blob: Chibi = {
 };
 
 // Gemini and Antigravity are both Google's: they share the rainbow drop
-const CHIBIS: Record<string, Chibi> = { claude, codex, agy, gemini: agy, grok, copilot, qwen, opencode, deepseek };
+const CHIBIS: Record<string, Chibi> = { claude, codex, agy, gemini: agy, grok, copilot, qwen, opencode, gpt: codex };
+
+export const WAIFU_SPRITES: Partial<Record<WaifuFamily, Chibi>> = { deepseek };
 
 /** Chibi for a mascot id: a harness (the AgentMark ids: claude, codex, agy, ...) or a model's; unknown ones get the blob. */
-export const chibiFor = (id: string): Chibi => CHIBIS[id] ?? blob;
+export function chibiFor(id: string): Chibi {
+    if (id.startsWith("waifu:")) return WAIFU_SPRITES[id.slice(6) as WaifuFamily] ?? blob;
+    const family = modelFamily(id);
+    if (family && !shinyFamily(family)) return WAIFU_SPRITES[family] ?? CHIBIS[family] ?? opencode;
+    return CHIBIS[id] ?? blob;
+}
 
-/** Mascot by model id, first match wins ("deepseek-r1-distill-..." is a DeepSeek whatever it was distilled into). */
-const MODEL_MASCOTS: readonly (readonly [RegExp, string])[] = [
-    [/deepseek/i, "deepseek"],
-    [/claude/i, "claude"],
-    [/gpt|codex|(?:^|[^a-z0-9])o[134](?![a-z0-9])/i, "codex"],
-    [/gemini/i, "gemini"],
-];
-
-/**
- * Which mascot a session gets. DeepSeek is always the whale. Otherwise a harness with a mascot of its own keeps it, and
- * OpenCode or one without any goes by the model it runs; with nothing to go by it is the harness.
- */
 export function resolveChibiFlavor(harness: string | null, modelId: string | null | undefined): string {
     const id = harness ?? "other";
-    const byModel = MODEL_MASCOTS.find(([model]) => model.test(modelId ?? ""))?.[1];
-    if (!byModel || (byModel !== "deepseek" && id !== "opencode" && Object.hasOwn(CHIBIS, id))) return id;
-    return byModel;
+    const byModel = modelFamily(modelId ?? "");
+    if (byModel && (!shinyFamily(byModel) || id === "opencode" || !Object.hasOwn(CHIBIS, id))) return byModel;
+    return modelFamily(id) ?? id;
 }

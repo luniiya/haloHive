@@ -1,7 +1,8 @@
 // Who is in the office and where they go: an agent sits at a desk as long as its session is open (typing while it
 // works, asleep at the desk once it has waited a while for a new message). When the session ends, the agent walks to the rest area and stays there (on a sofa, else standing around)
-// for up to a day. If the lounge fills up, the longest idle agents leave first.
+// for up to a day (two for mythics). If the lounge fills up, the longest idle agents leave first.
 
+import { isMythicWaifu } from "./waifuModel";
 import type { Seat } from "./officeModel";
 
 /** A session as the office sees it. `busy` = it holds a desk (the session is open); `working` = typing away right now;
@@ -13,6 +14,7 @@ export type OfficeSession = { id: string; harness: string; project: string | nul
     quietSince?: number };
 
 export type Agent = {
+    isMythicWaifu?: boolean;
     id: string;
     harness: string;
     /** Whose mascot it wears if not its harness's: that of the model its session runs. Kept while resting. */
@@ -31,7 +33,7 @@ export type Agent = {
 export const EXTRA_RESTERS = 3;
 export const IDLE_LEAVE_MS = 24 * 60 * 60 * 1000;
 
-export const departureAt = (agent: Agent) => agent.sessionId ? Infinity : agent.lastWorkedAt + IDLE_LEAVE_MS;
+export const departureAt = (agent: Agent) => agent.sessionId ? Infinity : agent.lastWorkedAt + IDLE_LEAVE_MS * (agent.isMythicWaifu ? 2 : 1);
 
 /** The mascot id an agent (or whoever works on a session) is drawn as. */
 export const lookOf = (a: Pick<Agent, "harness" | "look">): string => a.look ?? a.harness;
@@ -104,6 +106,11 @@ export function assignAgents(prev: readonly Agent[], sessions: readonly OfficeSe
         else delete a.look;
     }
 
+    for (const a of agents) {
+        if (isMythicWaifu(lookOf(a), a.id)) a.isMythicWaifu = true;
+        else delete a.isMythicWaifu;
+    }
+
     // seats: workers first (desks), then resters (sofas); stable order so nobody swaps places for no reason
     const project = new Map(busy.map((s) => [s.id, s.project]));
     const taken = new Set<string>();
@@ -144,9 +151,9 @@ export function assignAgents(prev: readonly Agent[], sessions: readonly OfficeSe
             .slice(0, restRoom(seats))
             .map((a) => a.id),
     );
-    const staying = agents.filter((a) => a.sessionId || keep.has(a.id));
+    const staying = agents.filter((a) => a.sessionId || a.isMythicWaifu || keep.has(a.id));
     // a rester keeps its sofa spot; one coming from a desk then takes a free sofa spot, else stands
-    const resters = order.filter((x) => !x.sessionId && keep.has(x.id));
+    const resters = order.filter((x) => !x.sessionId && (x.isMythicWaifu || keep.has(x.id)));
     const onSofa = (a: Agent) => Boolean(a.seatId && sofas.some((s) => s.id === a.seatId));
     for (const a of resters.filter(onSofa)) taken.add(a.seatId!);
     for (const a of resters.filter((x) => !onSofa(x))) {
@@ -161,7 +168,19 @@ export function parseAgents(raw: string | null): Agent[] {
     try {
         const v = JSON.parse(raw ?? "[]");
         if (!Array.isArray(v)) return [];
-        return v.filter((a): a is Agent => a && typeof a.id === "string" && typeof a.harness === "string" && typeof a.lastWorkedAt === "number").map((a) => ({ id: a.id, harness: a.harness, ...(typeof a.look === "string" ? { look: a.look } : {}), sessionId: typeof a.sessionId === "string" ? a.sessionId : null, lastSessionId: typeof a.lastSessionId === "string" ? a.lastSessionId : null, seatId: typeof a.seatId === "string" ? a.seatId : null, lastWorkedAt: a.lastWorkedAt }));
+        return v.filter((a): a is Agent => a && typeof a.id === "string" && typeof a.harness === "string" && typeof a.lastWorkedAt === "number").map((a) => {
+            const look = typeof a.look === "string" ? a.look : undefined;
+            return {
+                id: a.id,
+                harness: a.harness,
+                ...(look && { look }),
+                ...(isMythicWaifu(look ?? a.harness, a.id) && { isMythicWaifu: true }),
+                sessionId: typeof a.sessionId === "string" ? a.sessionId : null,
+                lastSessionId: typeof a.lastSessionId === "string" ? a.lastSessionId : null,
+                seatId: typeof a.seatId === "string" ? a.seatId : null,
+                lastWorkedAt: a.lastWorkedAt,
+            };
+        });
     } catch {
         return [];
     }

@@ -1,26 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { deepseek } from "./deepseekModel";
-import { parts } from "./deepseekParts.json";
+import { rows, wagRows } from "./deepseekA2.json";
 
 const detail = deepseek.detail!;
 
 describe("DeepSeek-chan", () => {
     it("keeps the original eye highlights and blinks above the blanket", () => {
         const idle = detail("idle", 0);
-        expect(idle).toHaveLength(32);
-        expect(idle[15]!.slice(9, 13)).toBe("KEGE");
-        expect(idle[15]!.slice(19, 23)).toBe("EGEK");
+        expect(idle).toEqual(rows);
+        expect(detail("idle", 2)).toEqual(wagRows);
         expect(detail("idle", 7).slice(0, 22)).toEqual(detail("sleep", 0).slice(0, 22));
-        expect(detail("sleep", 0)[16]!.slice(9, 13)).toBe("KSSK");
-        expect(detail("idle", 2).slice(25)).not.toEqual(idle.slice(25));
+        expect(detail("sleep", 0)[17]!.slice(5, 10)).toBe("LDDDL");
     });
 
-    it("sits and alternates raised hands in front of the hair", () => {
-        const work = detail("work", 1);
-        expect(work[29]!.slice(10, 22)).toBe(parts.legsSit.rows[0]);
-        expect(work[18]!.slice(4, 8)).toBe("KSSK");
-        expect(detail("work", 0)[18]!.slice(24, 28)).toBe("KSSK");
-        expect(work[18]!.slice(14, 18)).toBe("KMMK");
+    it("alternates raised hands", () => {
+        expect(detail("work", 1)[24]!.slice(5, 9)).toBe("KSSK");
+        expect(detail("work", 0)[24]!.slice(17, 21)).toBe("KSSK");
     });
 
     it("mirrors the entire walk including the tail and hides the face going away", () => {
