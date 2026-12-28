@@ -23,7 +23,7 @@ import { sessionMediaLoader, SessionMediaLoader } from "./mediaLoader";
 import { ImageGalleryProvider } from "./ImageViewer";
 import { collectImages } from "./imageViewerModel";
 import { toolImageFilePath } from "@/transcript/mediaModel";
-import { PANELS, WorkspacePanel, type PanelId } from "./WorkspacePanel";
+import { PANELS, TAB_PANELS, WorkspacePanel, type PanelId } from "./WorkspacePanel";
 import { TerminalDock } from "./TerminalDock";
 import { DirectTakeover } from "./DirectTakeover";
 import { useDirectTranscript } from "./useDirectTranscript";
@@ -279,9 +279,9 @@ function SessionView({ id }: { id: string }) {
     useEffect(() => {
         if (!machinesLoaded) void loadMachines().catch(() => undefined);
     }, [machinesLoaded]);
-    // No Terminal button, tab or dock unless the machine turned web terminal access on (ssh is for shells).
+    // The daemon refuses terminals unless the machine turned web access on (ssh is for shells); say so instead of asking it.
     const terminalAllowed = machineTerminalEnabled(machines, meta.machineId);
-    const terminalOpen = terminalAllowed && params.get("bottom") === "terminal";
+    const terminalOpen = params.get("bottom") === "terminal";
     const setView = (v: { panel?: PanelId | null; terminal?: boolean }) => {
         if (v.panel !== undefined && v.panel !== "files") setFileRequest(null);
         setParams(
@@ -309,6 +309,9 @@ function SessionView({ id }: { id: string }) {
     }), [meta.path, setParams]);
     const setPanel = (p: PanelId | null) => setView({ panel: p });
     const setTerminal = (open: boolean) => setView({ terminal: open });
+    const chatOnly = !panel && !terminalOpen;
+    const showChat = () => setView({ panel: null, terminal: false });
+    const chatIcon = agentMarkId(meta.flavor) ? <AgentMark agent={agentMarkId(meta.flavor)} size={20} /> : <IconChat size={20} />;
 
     const title = sessionTitle(meta) || id.slice(0, 8);
     const path = hostPath(meta);
@@ -316,7 +319,7 @@ function SessionView({ id }: { id: string }) {
 
     return (
         <div className="session-split">
-        <div className="session-col">
+        <div className="session-col" data-terminal={terminalOpen || undefined}>
             <header className="session-head session-head-centered">
                 <div className="titles">
                     {path && <div className="path">{path}</div>}
@@ -327,7 +330,7 @@ function SessionView({ id }: { id: string }) {
                     <span className="dot" data-status={status} />
                     {statusLabel(status)}
                 </span>
-                {row && <SessionMenu row={row} meta={rawMeta} title={sessionTitle(meta)} project={project} className="desktop-only" />}
+                {row && <SessionMenu row={row} meta={rawMeta} title={sessionTitle(meta)} project={project} className="desktop-only" panels={{ current: panel, onPick: setPanel }} />}
                 </div>
             </header>
             <div className="scroller-wrap">
@@ -402,10 +405,16 @@ function SessionView({ id }: { id: string }) {
             />
             )}
             {terminalOpen &&
-                (meta.machineId ? (
-                    <TerminalDock sid={id} machineId={meta.machineId} cwd={meta.path ?? ""} onClose={() => setTerminal(false)} />
-                ) : (
+                row &&
+                machinesLoaded &&
+                (!meta.machineId ? (
                     <p className="panel-note dock-missing">{t("terminalNoMachine")}</p>
+                ) : terminalAllowed ? (
+                    <TerminalDock sid={id} machineId={meta.machineId} cwd={meta.path ?? ""} active={!!row.active} onClose={() => setTerminal(false)} />
+                ) : (
+                    <p className="panel-note dock-missing" data-testid="terminal-off">
+                        {t("terminalOff")} <code className="mono">hh terminal on</code>
+                    </p>
                 ))}
             {/* phone: back sits beside the tab bar, within thumb reach */}
             <div className="tab-row mobile-only">
@@ -413,42 +422,41 @@ function SessionView({ id }: { id: string }) {
                 <IconBack size={20} />
             </Link>
             <nav className="pill-tabs tab-bar" aria-label={t("sessionViews")}>
-                <button className="pill-tab" aria-pressed={!panel && !terminalOpen} aria-label={t("chat")} onClick={() => setView({ panel: null, terminal: false })} data-testid="tab-chat">
-                    {agentMarkId(meta.flavor) ? <AgentMark agent={agentMarkId(meta.flavor)} size={20} /> : <IconChat size={20} />}
+                <button className="pill-tab" aria-pressed={chatOnly} aria-label={t("chat")} onClick={showChat} data-testid="tab-chat">
+                    {chatIcon}
                 </button>
-                {PANELS.map(({ id: pid, label, Icon }) => (
-                    <button key={pid} className="pill-tab" aria-pressed={panel === pid} aria-label={t(label)} onClick={() => setPanel(panel === pid ? null : pid)} data-testid={`tab-${pid}`}>
+                <button className="pill-tab" aria-pressed={terminalOpen && !panel} aria-label={t("liveCli")} onClick={() => setView({ panel: null, terminal: !terminalOpen || !!panel })} data-testid="tab-terminal">
+                    <IconTerminal size={20} />
+                </button>
+                {TAB_PANELS.map(({ id: pid, label, Icon }) => (
+                    <button key={pid} className="pill-tab" aria-pressed={panel === pid} aria-label={t(label)} onClick={() => setView({ panel: panel === pid ? null : pid, terminal: false })} data-testid={`tab-${pid}`}>
                         <Icon size={20} />
                     </button>
                 ))}
-                {terminalAllowed && (
-                <button className="pill-tab" aria-pressed={terminalOpen && !panel} aria-label={t("terminal")} onClick={() => setView({ panel: null, terminal: !terminalOpen || !!panel })} data-testid="tab-terminal">
-                    <IconTerminal size={20} />
-                </button>
-                )}
                 <PillIndicator />
             </nav>
-            {row && <SessionMenu row={row} meta={rawMeta} title={sessionTitle(meta)} project={project} />}
+            {row && <SessionMenu row={row} meta={rawMeta} title={sessionTitle(meta)} project={project} panels={{ current: panel, onPick: (p) => setView({ panel: p, terminal: false }) }} />}
             </div>
         </div>
         {/* desktop: a vertical rail picks the panels and the terminal; it sits between the conversation and the open panel */}
         {/* the transcript rail (one bar per sent message) fills the empty space under the panel bubble */}
         <div className="session-side desktop-only">
         <nav className="session-rail" aria-label={t("sessionPanels")}>
-            {PANELS.map(({ id: pid, label, Icon }) => (
+            <button className="icon-btn" aria-pressed={chatOnly} aria-label={t("chat")} title={t("chat")} onClick={showChat} data-testid="open-chat">
+                {chatIcon}
+            </button>
+            <button className="icon-btn" aria-pressed={terminalOpen} aria-label={t("liveCli")} title={t("liveCli")} onClick={() => setTerminal(!terminalOpen)} data-testid="open-terminal">
+                <IconTerminal />
+            </button>
+            {TAB_PANELS.map(({ id: pid, label, Icon }) => (
                 <button key={pid} className="icon-btn" aria-pressed={panel === pid} aria-label={t(label)} title={t(label)} onClick={() => setPanel(panel === pid ? null : pid)} data-testid={`open-${pid}`}>
                     <Icon />
                 </button>
             ))}
-            {terminalAllowed && (
-                <button className="icon-btn" aria-pressed={terminalOpen} aria-label={t("terminal")} title={t("terminal")} onClick={() => setTerminal(!terminalOpen)} data-testid="open-terminal">
-                    <IconTerminal />
-                </button>
-            )}
         </nav>
         <TranscriptRail items={built.items} scroller={scroller} />
         </div>
-        {panel && <WorkspacePanel key={fileRequest?.sequence} initialFile={fileRequest?.relative} sid={id} root={meta.path ?? ""} machineId={meta.machineId ?? null} agent={meta.flavor ?? null} logPath={meta.sessionLogPath?.trim() || null} panel={panel} />}
+        {panel && <WorkspacePanel onClose={() => setPanel(null)} key={fileRequest?.sequence} initialFile={fileRequest?.relative} sid={id} root={meta.path ?? ""} machineId={meta.machineId ?? null} agent={meta.flavor ?? null} logPath={meta.sessionLogPath?.trim() || null} panel={panel} />}
         </div>
     );
 }

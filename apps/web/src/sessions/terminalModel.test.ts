@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { clampDockHeight, clampSize, foldEvents, nextPollDelay, POLL_MAX_MS, POLL_MIN_MS, terminalKey } from "./terminalModel";
+import { attachFailure, attachUnsupported, clampDockHeight, clampSize, foldEvents, folderName, agentOnScreen, launchParams, nextPollDelay, POLL_MAX_MS, POLL_MIN_MS, terminalKey } from "./terminalModel";
 
 it("terminalKey matches the old UI's key", () => {
     expect(terminalKey("abc")).toBe("session:abc:terminal");
@@ -37,4 +37,32 @@ it("clampDockHeight", () => {
     expect(clampDockHeight(50, 800)).toBe(120);
     expect(clampDockHeight(300, 800)).toBe(300);
     expect(clampDockHeight(900, 800)).toBe(640);
+});
+
+it("launchParams attaches by session id and never names a key or command", () => {
+    expect(launchParams("attach", "abc", "/w")).toEqual({ launch: { kind: "session_attach", sessionId: "abc" }, cwd: "/w" });
+    expect(launchParams("shell", "abc", "/w")).toEqual({ terminalKey: "session:abc:terminal", cwd: "/w" });
+});
+
+it("attachUnsupported leaves other refusals alone", () => {
+    expect(attachUnsupported("terminal_invalid_request")).toBe(true);
+    expect(attachUnsupported("terminal_disabled")).toBe(false);
+});
+
+it("agentOnScreen tells a TUI from an error message", () => {
+    expect(agentOnScreen("\x1b[?1049h\x1b[H")).toBe(true);
+    expect(agentOnScreen("\x1b[?2004h")).toBe(true);
+    expect(agentOnScreen("\x1b[31m✗\x1b[39m Not attachable\r\n\x1b[?25h")).toBe(false);
+});
+
+it("attachFailure keeps the reason hh printed", () => {
+    expect(attachFailure("\x1b[31m✗\x1b[39m This session was started outside tmux.\r\n\x1b[90mStart a new one.\x1b[39m\r\n")).toBe("This session was started outside tmux.");
+    expect(attachFailure("\r\n")).toBeNull();
+});
+
+it("folderName", () => {
+    expect(folderName("/home/user/app/")).toBe("app");
+    expect(folderName("C:\\work\\app")).toBe("app");
+    expect(folderName("/")).toBe("/");
+    expect(folderName("")).toBe("~");
 });
