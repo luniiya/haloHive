@@ -36,21 +36,27 @@ function grounded(w: number, h: number, inset = 2): Painter {
         .rect(inset + 1, h - 2, w - inset * 2 - 1, 1, SHADOW);
 }
 
+/** A flat screen on a low media console: the console stands on the floor, the set stands on the console. */
 function tv(ink: LeisureInk): ItemSprite {
-    const p = grounded(32, 28, 2);
-    for (const x of [3, 10]) p.box(x, 21, 3, 6, ink.wood, ink.line);
-    p.box(2, 18, 12, 5, ink.woodDark, ink.line).rect(3, 19, 10, 2, ink.tea)
-        .rect(3, 20, 9, 1, ink.wood);
-    p.box(4, 16, 8, 5, ink.metalDark, ink.line).rect(5, 18, 4, 2, ink.metal).px(5, 18, ink.bodyLit);
-    p.box(5, 4, 6, 13, "#7b4fb8", ink.line).rect(6, 5, 1, 11, "#ce99ff")
-        .rect(4, 10, 1, 6, ink.line).rect(5, 10, 1, 6, "#ac72ed")
-        .rect(11, 10, 1, 6, ink.line).rect(10, 10, 1, 6, "#4e378e");
-    p.box(5, 1, 6, 4, ink.metalDark, ink.line).rect(6, 2, 3, 1, ink.bodyLit).px(6, 3, ink.metal);
+    const p = grounded(32, 32, 0);
+    // console: feet, a top seen from above, then its front with a drawer either side of an open shelf
+    for (const x of [3, 26]) p.rect(x, 28, 3, 3, ink.line).rect(x + 1, 28, 1, 2, ink.woodDark);
+    p.box(0, 19, 32, 10, ink.wood, ink.line).rect(1, 20, 30, 2, ink.tea).rect(1, 22, 30, 1, ink.woodDark)
+        .rect(1, 27, 30, 1, ink.woodDark);
+    p.rect(10, 23, 12, 5, ink.line).rect(11, 23, 10, 4, ink.screen)
+        .rect(12, 25, 8, 2, ink.metal).rect(12, 25, 8, 1, ink.body).px(18, 26, ink.glow);
+    for (const x of [4, 25]) p.rect(x, 24, 3, 1, ink.line);
+    // the stand and the shade it throws on the console
+    p.rect(8, 21, 17, 1, ink.woodDark).rect(9, 20, 14, 1, ink.line).rect(13, 18, 6, 2, ink.line).rect(14, 18, 4, 2, ink.metalDark);
+    // the set: a thin bezel right around the 26x13 picture, with a sheen on the glass while it is off
+    p.box(1, 1, 30, 17, ink.metalDark, ink.line).rect(2, 2, 28, 1, ink.metal).rect(3, 3, 26, 13, ink.screen);
+    for (let i = 0; i < 6; i++) p.rect(11 - i, 4 + i, 3, 1, ink.metalDark).px(16 - i, 4 + i, ink.metalDark);
+    p.px(27, 16, ink.accent);
     return {
         ...p.done(),
         overlay: (g, x, y, tick, act) => {
             if (act !== "working") return;
-            drawShow(g, x + 3, y + 4, tick);
+            drawShow(g, x + 3, y + 3, tick);
         },
     };
 }
