@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { attachFailure, attachUnsupported, clampDockHeight, clampSize, foldEvents, folderName, agentOnScreen, launchParams, nextPollDelay, POLL_MAX_MS, POLL_MIN_MS, terminalKey } from "./terminalModel";
+import { attachFailure, attachUnsupported, clampSize, foldEvents, folderName, agentOnScreen, launchParams, nextPollDelay, POLL_MAX_MS, POLL_MIN_MS, terminalKey } from "./terminalModel";
 
 it("terminalKey matches the old UI's key", () => {
     expect(terminalKey("abc")).toBe("session:abc:terminal");
@@ -33,10 +33,8 @@ it("clampSize keeps sizes in 2..500", () => {
     expect(clampSize(NaN, 10)).toEqual({ cols: 2, rows: 10 });
 });
 
-it("clampDockHeight", () => {
-    expect(clampDockHeight(50, 800)).toBe(120);
-    expect(clampDockHeight(300, 800)).toBe(300);
-    expect(clampDockHeight(900, 800)).toBe(640);
+it.each([[38, 42], [176, 58]])("preserves fitted grids of %i columns by %i rows", (cols, rows) => {
+    expect(clampSize(cols, rows)).toEqual({ cols, rows });
 });
 
 it("launchParams attaches by session id and never names a key or command", () => {

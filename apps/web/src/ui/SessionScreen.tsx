@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import { readVoiceNote } from "@/api/readVoiceNote";
@@ -96,6 +96,11 @@ export function SessionScreen() {
 }
 
 function SessionView({ id }: { id: string }) {
+    const [params, setParams] = useSearchParams();
+    const [fileRequest, setFileRequest] = useState<{ relative: string; sequence: number } | null>(null);
+    const panelParam = params.get("panel");
+    const panel = PANELS.some((p) => p.id === panelParam) ? (panelParam as PanelId) : null;
+    const terminalOpen = !panel && params.get("bottom") === "terminal";
     const row = useStore((s) => s.sessions[id]);
     const tr = useStore((s) => s.transcripts[id]);
 
@@ -190,7 +195,7 @@ function SessionView({ id }: { id: string }) {
             el.scrollTop = el.scrollHeight;
         }
         prevFirstKey.current = firstKey;
-    }, [built.items, pendingItems, working, firstKey, request]);
+    }, [built.items, pendingItems, working, firstKey, request, terminalOpen]);
 
     // the keyboard, a growing composer or a late image change the sizes without a new message: stay on the end
     useEffect(() => {
@@ -202,7 +207,7 @@ function SessionView({ id }: { id: string }) {
         ro.observe(el);
         ro.observe(content.current);
         return () => ro.disconnect();
-    }, []);
+    }, [terminalOpen]);
 
     useEffect(() => {
         if (!working) setStopping(false);
@@ -219,7 +224,7 @@ function SessionView({ id }: { id: string }) {
         sessionRpc(id, "backgroundTasks", {}).catch(() => {});
     };
     useEffect(() => {
-        if (!canBackground) return;
+        if (!canBackground || terminalOpen) return;
         const onKey = (e: KeyboardEvent) => {
             if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && e.key.toLowerCase() === "b") {
                 e.preventDefault();
@@ -228,7 +233,7 @@ function SessionView({ id }: { id: string }) {
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [canBackground, id]);
+    }, [canBackground, id, terminalOpen]);
 
     const toBottom = () => {
         const el = scroller.current;
@@ -270,10 +275,6 @@ function SessionView({ id }: { id: string }) {
     const canSendNow = working && Boolean(row?.active) && !supportsInFlightSteer(row?.agentState);
     const composerNote = !inactive ? null : resuming ? t("resuming") : resumeFailed !== null ? [t("resumeFailed"), resumeFailed].filter(Boolean).join(" ") : t("resumeOnSend");
 
-    const [params, setParams] = useSearchParams();
-    const [fileRequest, setFileRequest] = useState<{ relative: string; sequence: number } | null>(null);
-    const panelParam = params.get("panel");
-    const panel = PANELS.some((p) => p.id === panelParam) ? (panelParam as PanelId) : null;
     const machines = useStore((s) => s.machines);
     const machinesLoaded = machines !== null;
     useEffect(() => {
@@ -281,20 +282,15 @@ function SessionView({ id }: { id: string }) {
     }, [machinesLoaded]);
     // The daemon refuses terminals unless the machine turned web access on (ssh is for shells); say so instead of asking it.
     const terminalAllowed = machineTerminalEnabled(machines, meta.machineId);
-    const terminalOpen = params.get("bottom") === "terminal";
-    const setView = (v: { panel?: PanelId | null; terminal?: boolean }) => {
-        if (v.panel !== undefined && v.panel !== "files") setFileRequest(null);
+    const setView = (view: PanelId | "terminal" | null) => {
+        if (view !== "files") setFileRequest(null);
         setParams(
             (prev) => {
                 const next = new URLSearchParams(prev);
-                if (v.panel !== undefined) {
-                    if (v.panel) next.set("panel", v.panel);
-                    else next.delete("panel");
-                }
-                if (v.terminal !== undefined) {
-                    if (v.terminal) next.set("bottom", "terminal");
-                    else next.delete("bottom");
-                }
+                next.delete("panel");
+                next.delete("bottom");
+                if (view === "terminal") next.set("bottom", "terminal");
+                else if (view) next.set("panel", view);
                 return next;
             },
             { replace: true },
@@ -304,13 +300,12 @@ function SessionView({ id }: { id: string }) {
         root: meta.path ?? "",
         open(relative: string) {
             setFileRequest((prev) => ({ relative, sequence: (prev?.sequence ?? 0) + 1 }));
-            setView({ panel: "files" });
+            setView("files");
         },
     }), [meta.path, setParams]);
-    const setPanel = (p: PanelId | null) => setView({ panel: p });
-    const setTerminal = (open: boolean) => setView({ terminal: open });
     const chatOnly = !panel && !terminalOpen;
-    const showChat = () => setView({ panel: null, terminal: false });
+    const showChat = () => setView(null);
+    const showTerminal = () => setView("terminal");
     const chatIcon = agentMarkId(meta.flavor) ? <AgentMark agent={agentMarkId(meta.flavor)} size={20} /> : <IconChat size={20} />;
 
     const title = sessionTitle(meta) || id.slice(0, 8);
@@ -330,9 +325,10 @@ function SessionView({ id }: { id: string }) {
                     <span className="dot" data-status={status} />
                     {statusLabel(status)}
                 </span>
-                {row && <SessionMenu row={row} meta={rawMeta} title={sessionTitle(meta)} project={project} className="desktop-only" panels={{ current: panel, onPick: setPanel }} />}
+                {row && <SessionMenu row={row} meta={rawMeta} title={sessionTitle(meta)} project={project} className="desktop-only" panels={{ current: panel, onPick: setView }} />}
                 </div>
             </header>
+            <Activity mode={terminalOpen ? "hidden" : "visible"}>
             <div className="scroller-wrap">
             <div className="scroller" ref={scroller} onScroll={onScroll}>
                 <div className="column" ref={content}>
@@ -404,13 +400,14 @@ function SessionView({ id }: { id: string }) {
                 commands={commands}
             />
             )}
+            </Activity>
             {terminalOpen &&
                 row &&
                 machinesLoaded &&
                 (!meta.machineId ? (
                     <p className="panel-note dock-missing">{t("terminalNoMachine")}</p>
                 ) : terminalAllowed ? (
-                    <TerminalDock sid={id} machineId={meta.machineId} cwd={meta.path ?? ""} active={!!row.active} onClose={() => setTerminal(false)} />
+                    <TerminalDock sid={id} machineId={meta.machineId} cwd={meta.path ?? ""} active={!!row.active} onClose={showChat} />
                 ) : (
                     <p className="panel-note dock-missing" data-testid="terminal-off">
                         {t("terminalOff")} <code className="mono">hh terminal on</code>
@@ -425,17 +422,17 @@ function SessionView({ id }: { id: string }) {
                 <button className="pill-tab" aria-pressed={chatOnly} aria-label={t("chat")} onClick={showChat} data-testid="tab-chat">
                     {chatIcon}
                 </button>
-                <button className="pill-tab" aria-pressed={terminalOpen && !panel} aria-label={t("liveCli")} onClick={() => setView({ panel: null, terminal: !terminalOpen || !!panel })} data-testid="tab-terminal">
+                <button className="pill-tab" aria-pressed={terminalOpen} aria-label={t("liveCli")} onClick={showTerminal} data-testid="tab-terminal">
                     <IconTerminal size={20} />
                 </button>
                 {TAB_PANELS.map(({ id: pid, label, Icon }) => (
-                    <button key={pid} className="pill-tab" aria-pressed={panel === pid} aria-label={t(label)} onClick={() => setView({ panel: panel === pid ? null : pid, terminal: false })} data-testid={`tab-${pid}`}>
+                    <button key={pid} className="pill-tab" aria-pressed={panel === pid} aria-label={t(label)} onClick={() => setView(panel === pid ? null : pid)} data-testid={`tab-${pid}`}>
                         <Icon size={20} />
                     </button>
                 ))}
                 <PillIndicator />
             </nav>
-            {row && <SessionMenu row={row} meta={rawMeta} title={sessionTitle(meta)} project={project} panels={{ current: panel, onPick: (p) => setView({ panel: p, terminal: false }) }} />}
+            {row && <SessionMenu row={row} meta={rawMeta} title={sessionTitle(meta)} project={project} panels={{ current: panel, onPick: setView }} />}
             </div>
         </div>
         {/* desktop: a vertical rail picks the panels and the terminal; it sits between the conversation and the open panel */}
@@ -445,18 +442,18 @@ function SessionView({ id }: { id: string }) {
             <button className="icon-btn" aria-pressed={chatOnly} aria-label={t("chat")} title={t("chat")} onClick={showChat} data-testid="open-chat">
                 {chatIcon}
             </button>
-            <button className="icon-btn" aria-pressed={terminalOpen} aria-label={t("liveCli")} title={t("liveCli")} onClick={() => setTerminal(!terminalOpen)} data-testid="open-terminal">
+            <button className="icon-btn" aria-pressed={terminalOpen} aria-label={t("liveCli")} title={t("liveCli")} onClick={showTerminal} data-testid="open-terminal">
                 <IconTerminal />
             </button>
             {TAB_PANELS.map(({ id: pid, label, Icon }) => (
-                <button key={pid} className="icon-btn" aria-pressed={panel === pid} aria-label={t(label)} title={t(label)} onClick={() => setPanel(panel === pid ? null : pid)} data-testid={`open-${pid}`}>
+                <button key={pid} className="icon-btn" aria-pressed={panel === pid} aria-label={t(label)} title={t(label)} onClick={() => setView(panel === pid ? null : pid)} data-testid={`open-${pid}`}>
                     <Icon />
                 </button>
             ))}
         </nav>
-        <TranscriptRail items={built.items} scroller={scroller} />
+        {!terminalOpen && <TranscriptRail items={built.items} scroller={scroller} />}
         </div>
-        {panel && <WorkspacePanel onClose={() => setPanel(null)} key={fileRequest?.sequence} initialFile={fileRequest?.relative} sid={id} root={meta.path ?? ""} machineId={meta.machineId ?? null} agent={meta.flavor ?? null} logPath={meta.sessionLogPath?.trim() || null} panel={panel} />}
+        {panel && <WorkspacePanel onClose={() => setView(null)} key={fileRequest?.sequence} initialFile={fileRequest?.relative} sid={id} root={meta.path ?? ""} machineId={meta.machineId ?? null} agent={meta.flavor ?? null} logPath={meta.sessionLogPath?.trim() || null} panel={panel} />}
         </div>
     );
 }
