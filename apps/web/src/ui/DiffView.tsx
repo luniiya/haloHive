@@ -5,16 +5,12 @@ import { KIND_LETTER, parseDiff, type ChangeRow } from "@/sessions/workspaceMode
 
 type FileRow = Pick<ChangeRow, "path" | "kind" | "added" | "removed" | "binary">;
 
-/**
- * One changed file: kind letter, name, folder and +/- counts. `expanded` marks an inline diff opened
- * under it; `selected` marks the file shown in a side pane.
- */
-export function ChangeItem({ row, expanded, selected, onClick }: { row: FileRow; expanded?: boolean; selected?: boolean; onClick: () => void }) {
+export function ChangeItem({ row, selected, onClick }: { row: FileRow; selected?: boolean; onClick: () => void }) {
     const slash = row.path.lastIndexOf("/");
     return (
         <button
             className="change-row"
-            aria-expanded={expanded}
+            title={row.path}
             aria-current={selected || undefined}
             onClick={onClick}
             data-testid={`change-${row.path}`}
@@ -26,7 +22,7 @@ export function ChangeItem({ row, expanded, selected, onClick }: { row: FileRow;
                 {row.path.slice(slash + 1)}
                 {slash > 0 && <span className="dir">{row.path.slice(0, slash)}</span>}
             </span>
-            {!row.binary && (row.added > 0 || row.removed > 0) && (
+            {!row.binary && (
                 <span className="stat">
                     <span className="add">+{row.added}</span> <span className="del">−{row.removed}</span>
                 </span>
@@ -46,7 +42,8 @@ export function DiffView({ text, error, binary }: { text: string | null; error: 
             {rows.map((r, i) =>
                 r.kind === "meta" ? null : (
                     <div key={i} className="code-line" data-kind={r.kind}>
-                        <span className="ln">{r.kind === "hunk" ? "" : (r.newNo ?? r.oldNo)}</span>
+                        <span className="ln">{r.oldNo}</span>
+                        <span className="ln">{r.newNo}</span>
                         <span className="lc">{r.kind === "hunk" ? r.text : (r.kind === "add" ? "+" : r.kind === "del" ? "−" : " ") + (r.text || " ")}</span>
                     </div>
                 ),

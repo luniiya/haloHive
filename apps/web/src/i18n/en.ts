@@ -245,7 +245,7 @@ export const en = {
     commitMessage: "Commit message",
     commitAll: "Commit all",
     committing: "Committing…",
-    gitHistory: "History",
+    gitHistory: "Commits",
     noDiff: "No changes in this file.",
     filesChanged: "{n} files changed",
     binaryNoPreview: "Binary file, no preview.",

@@ -2487,7 +2487,6 @@ select.input {
 }
 
 .change-row .kind {
-    width: 18px;
     flex: none;
     text-align: center;
     font-family: var(--mono);
@@ -2511,10 +2510,6 @@ select.input {
     font-size: 12px;
     flex: none;
     color: var(--text-2);
-}
-
-.change-row .stat .del {
-    color: var(--muted);
 }
 
 .commit-box {
@@ -2565,13 +2560,11 @@ select.input {
 }
 
 .code-line[data-kind="add"] {
-    background: color-mix(in srgb, var(--text) 9%, transparent);
+    background: color-mix(in srgb, var(--green) 14%, transparent);
 }
 
 .code-line[data-kind="del"] {
-    color: var(--muted);
-    text-decoration: line-through;
-    text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent);
+    background: color-mix(in srgb, var(--red) 13%, transparent);
 }
 
 .code-line[data-kind="hunk"] {
@@ -6592,7 +6585,7 @@ body[data-office-editing] .phone-nav {
     margin: 0;
 }
 
-/* ---- commit view: a popup on desktop (files | diff), its own page on phones ---- */
+/* ---- commit view: split panes on desktop, one pane on phones ---- */
 .dialog-head {
     display: flex;
     align-items: flex-start;
@@ -6604,103 +6597,222 @@ body[data-office-editing] .phone-nav {
     min-width: 0;
 }
 
-.commit-dialog {
-    width: min(1180px, calc(100vw - 48px));
-    height: calc(100dvh - 64px);
-}
-
-.commit-dialog .dialog-body {
-    height: 100%;
-    box-sizing: border-box;
-    grid-template-rows: auto auto minmax(0, 1fr);
-}
-
-.commit-dialog .dialog-title {
-    overflow-wrap: anywhere;
-}
-
-.commit-meta {
-    display: grid;
-    gap: 6px;
-}
-
-.commit-byline {
+.git-panel {
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-    font-size: 12.5px;
-    color: var(--muted);
+    flex-direction: column;
+    overflow: hidden;
 }
-
-.commit-byline .sha {
-    color: var(--text-2);
-}
-
-.commit-body {
-    margin: 0;
-    font-size: 13px;
-    color: var(--text-2);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    max-height: 7.5em;
-    overflow-y: auto;
-}
-
-.commit-split {
-    display: grid;
-    grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
-    gap: 12px;
-    min-height: 0;
-}
-
-.commit-files {
-    outline: none;
-    overflow-y: auto;
-    min-height: 0;
-    border-right: 1px solid var(--border);
-    padding-right: 8px;
-}
-
-.commit-files .panel-section {
-    margin-top: 2px;
-}
-
-.change-row[aria-current="true"] {
-    background: var(--hover);
-}
-
-.commit-diff {
+.git-content {
     overflow: auto;
     min-height: 0;
-    min-width: 0;
 }
-
-.commit-diff .code-view {
-    margin-top: 0;
+.git-switch {
+    display: flex;
+    gap: 4px;
+    padding: 3px;
+    margin: 6px 0 10px;
+    background: var(--bg);
+    border-radius: 10px;
 }
-
-.commit-diff-path {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    padding: 0 2px 8px;
-    font-size: 12.5px;
+.git-switch button,
+.commit-byline .sha {
+    cursor: pointer;
+    border: none;
+    background: none;
     color: var(--text-2);
-    background: var(--surface);
-    overflow-wrap: anywhere;
-}
-
-.commit-page-title {
-    flex: 1;
-    min-width: 0;
-    font-size: 14px;
+    border-radius: 7px;
+    padding: 7px;
+    font-size: 13px;
     font-weight: 600;
-    color: var(--text);
-    overflow-wrap: anywhere;
+    flex: 1;
 }
-
-.panel-body > .commit-meta {
-    padding: 0 6px 4px;
+.git-switch button[aria-pressed="true"] {
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    color: var(--text);
+}
+.git-entry {
+    flex-wrap: wrap;
+    padding: 12px;
+    gap: 6px 10px;
+}
+.git-entry strong {
+    width: 100%;
+    font-weight: 550;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.git-entry .name {
+    font-size: 12px;
+    color: var(--text-2);
+}
+.git-entry .sha,
+.commit-byline .sha {
+    background: var(--surface-2);
+    color: var(--syn-function);
+    padding: 3px 6px;
+    flex: none;
+    border-radius: 5px;
+}
+.git-entry:hover .sha,
+.commit-byline .sha:hover {
+    text-decoration: underline;
+}
+.commit-dialog {
+    width: min(1280px, 90vw);
+    height: 85dvh;
+}
+.commit-dialog::backdrop {
+    backdrop-filter: blur(5px);
+}
+.commit-dialog .dialog-body {
+    height: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    padding: 20px 0 0;
+}
+.commit-dialog .dialog-head,
+.commit-meta {
+    padding: 0 20px;
+    overflow-wrap: anywhere;
+    max-height: 22dvh;
+    overflow: auto;
+}
+.commit-dialog .dialog-title {
+    font-size: 18px;
+}
+.commit-meta {
+    font-size: 13px;
+    color: var(--text-2);
+}
+.commit-meta summary {
+    margin-top: 8px;
+    cursor: pointer;
+    width: fit-content;
+}
+.commit-byline,
+.git-total {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+}
+.git-total {
+    margin-left: auto;
+    background: var(--surface-2);
+    border-radius: 20px;
+    padding: 5px 12px;
+}
+.git-total b {
+    font-family: var(--mono);
+}
+.commit-body {
+    margin: 8px 0;
+    white-space: pre-wrap;
+}
+.commit-split {
+    display: grid;
+    grid-template-columns: clamp(260px, 24vw, 300px) minmax(0, 1fr);
+    min-height: 0;
+    border-top: 1px solid var(--border);
+}
+.commit-files {
+    overflow: auto;
+    border-right: 1px solid var(--border);
+    padding: 8px;
+}
+.commit-files .change-row {
+    padding: 10px 8px;
+}
+.commit-files .dir {
+    display: block;
+    margin: 3px 0 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.change-row .kind {
+    border-radius: 5px;
+    background: var(--hover);
+    line-height: 21px;
+    width: 21px;
+}
+.kind[data-kind="modified"] {
+    color: var(--amber);
+}
+.kind[data-kind="renamed"] {
+    color: var(--syn-function);
+}
+.kind[data-kind="added"],
+.git-total .add,
+.change-row .add {
+    color: var(--green);
+}
+.kind[data-kind="deleted"],
+.git-total .del,
+.change-row .stat .del {
+    color: var(--red);
+}
+.change-row[aria-current="true"] {
+    background: color-mix(in srgb, var(--syn-function) 11%, transparent);
+    box-shadow: inset 3px 0 var(--syn-function);
+}
+.commit-diff {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+.commit-diff .code-view {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    flex: 1;
+    overflow: auto;
+    font-size: 13px;
+    line-height: 1.7;
+    background: var(--surface);
+    tab-size: 4;
+}
+.commit-diff-path {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    font-size: 13px;
+    background: var(--surface-2);
+    overflow-wrap: anywhere;
+    max-height: 18dvh;
+    overflow: auto;
+}
+.commit-diff-path button {
+    display: none;
+}
+@media (max-width: 640px) {
+    .commit-dialog {
+        width: calc(100vw - 16px);
+        height: calc(100dvh - 16px);
+        max-height: calc(100dvh - 16px);
+    }
+    .commit-split {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .commit-split[data-diff="true"] .commit-files,
+    .commit-split[data-diff="false"] .commit-diff {
+        display: none;
+    }
+    .commit-diff-path button {
+        display: flex;
+    }
+    .git-total {
+        margin-left: 0;
+    }
+    .commit-diff .ln {
+        width: 34px;
+        padding-right: 6px;
+    }
 }
 
 /* account settings: a button under a list, and a destructive action pushed to the dialog's left edge */
