@@ -2,6 +2,8 @@
 // when a change breaks something elsewhere (`showroom/run.sh`). Its test fails when something new is not in it.
 
 import type { Agent, OfficeSession } from "./agentsModel";
+import type { AgentCallKind, MessageFlight } from "./messageFlightModel";
+import type { ActivityKind, OfficeLive, ToolActivity } from "./officeLiveModel";
 import { FLOOR_KITCHEN, FLOOR_REST, FLOOR_WORK, GLASS_WALL, isChairKind, isCounterFinish, seatsOf, WALL, type ChairKind, type CounterFinish, type Item, type ItemKind, type Layout, type Tile } from "./officeModel";
 
 const COLS = 40;
@@ -64,4 +66,24 @@ export function showroomScene(): { layout: Layout; agents: Agent[]; sessions: Of
         ...Array.from({ length: 12 }, (_, i) => agent(100 + i, HARNESSES[i % HARNESSES.length]!, null, rest[i]?.id ?? null)),
     ];
     return { layout, agents, sessions };
+}
+
+/** A new made-up message leaves this often (ms), on the wall clock. */
+export const DEMO_FLIGHT_MS = 2400;
+const DEMO_KINDS: readonly [AgentCallKind, string][] = [["message", "ping!"], ["inspect", "check"], ["message", "ping!"], ["spawn", "spawn!"]];
+const DEMO_ACTIVITY: readonly ActivityKind[] = ["editing", "running", "reading", "web", "messaging", "spawning"];
+
+/** The test room's made-up traffic at `now`: working agents take turns messaging another desk, every fourth time the door. */
+export function showroomLive(sessions: readonly OfficeSession[], now: number): OfficeLive {
+    const workers = sessions.filter((s) => s.working);
+    const activity: Record<string, ToolActivity> = {};
+    workers.forEach((s, i) => (activity[s.id] = { callId: s.id, kind: DEMO_ACTIVITY[i % DEMO_ACTIVITY.length]!, doneAt: null }));
+    const slot = Math.floor(now / DEMO_FLIGHT_MS);
+    const flights = workers.length < 2 ? [] : [slot - 1, slot].map((n): MessageFlight => {
+        const [kind, label] = DEMO_KINDS[n % DEMO_KINDS.length]!;
+        const from = n % workers.length;
+        const to = (from + 1 + (n % (workers.length - 1))) % workers.length;
+        return { key: `demo-${n}`, from: workers[from]!.id, to: kind === "spawn" ? null : workers[to]!.id, kind, label, at: n * DEMO_FLIGHT_MS };
+    });
+    return { flights, activity, spawning: {} };
 }

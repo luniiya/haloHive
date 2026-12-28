@@ -20,6 +20,7 @@ import { claudeMessageExtras, spawnExtras } from "@/sessions/providerSettingsMod
 import { busyRequestedAction, terminalSpawnOptions } from "@/sessions/settingsModel";
 import { currentAccountSettings } from "./accountSettings";
 import { compacted } from "@/office/compactModel";
+import { NO_LIVE, trackMessage, type OfficeLive } from "@/office/officeLiveModel";
 import { addPuff, lastToolCall, type ToolPuff } from "@/office/particlesModel";
 import { applyEphemeral, applyMachineEphemeral, applyUpdate, emptyTranscript, mergeServerPending, newestSeq, oldestSeq, type TranscriptState, type PendingSend, type SendProgress } from "./storeModel";
 import { resumeError, type ResumePlan } from "@/sessions/resumeModel";
@@ -43,6 +44,8 @@ export type State = {
     /** Recent compactions and tool calls per session, for the Hive's particles (live only, not persisted). */
     compactTimes: Record<string, number>;
     toolPuffs: Record<string, ToolPuff[]>;
+    /** Agents messaging each other and what each is doing, for the Hive (live only). */
+    officeLive: OfficeLive;
     transcripts: Record<string, TranscriptState>;
     /** Plan-limit meters by usage record id, with when we fetched them. */
     planUsage: Record<string, { meters: PlanMeter[]; loadedAt: number }>;
@@ -67,7 +70,7 @@ const storedTab = (): SidebarTab => {
     }
 };
 
-let state: State = { auth: { status: "loading" }, connected: false, sessions: {}, sessionsLoaded: false, compactTimes: {}, toolPuffs: {}, transcripts: {}, planUsage: {}, subscriptions: null, machines: null, org: null, automationCount: null, sidebarTab: storedTab() };
+let state: State = { auth: { status: "loading" }, connected: false, sessions: {}, sessionsLoaded: false, compactTimes: {}, toolPuffs: {}, officeLive: NO_LIVE, transcripts: {}, planUsage: {}, subscriptions: null, machines: null, org: null, automationCount: null, sidebarTab: storedTab() };
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<State> | ((s: State) => Partial<State>)) {
@@ -159,7 +162,7 @@ async function catchUp(sid: string) {
     if (after === undefined) return void (await reloadTranscript(sid));
     const res = await sessionsApi.messages(sid, { afterSeq: after, limit: 500 });
     if (res.messages.length === 0) return;
-    for (const m of res.messages) applyBody({ t: "new-message", sid, message: m });
+    for (const m of res.messages) applyBody({ t: "new-message", sid, message: m }, false);
     if (res.hasMore) await catchUp(sid);
 }
 
@@ -333,26 +336,29 @@ export async function setSessionTagLabels(sid: string, text: string) {
 
 // ---- socket ----
 
-function applyBody(body: Parameters<typeof applyUpdate>[1]) {
+/** `live` is false for messages fetched after the fact (see `trackMessage`). */
+function applyBody(body: Parameters<typeof applyUpdate>[1], live = true) {
     if ((body as { t?: unknown }).t === "update-machine") {
         const machines = applyMachineUpdate(state.machines, body as unknown as Record<string, unknown>);
         if (machines !== state.machines) set({ machines });
         return;
     }
     const out = applyUpdate({ sessions: state.sessions, transcripts: state.transcripts }, body);
-    set({ sessions: out.sessions, transcripts: out.transcripts, ...officeEffects(body) });
+    set({ sessions: out.sessions, transcripts: out.transcripts, ...officeEffects(body, live) });
     out.fetchSessions.forEach((id) => void fetchSession(id));
 }
 
-function officeEffects(body: Parameters<typeof applyUpdate>[1]): Partial<State> {
+function officeEffects(body: Parameters<typeof applyUpdate>[1], live: boolean): Partial<State> {
     const puffs = state.toolPuffs;
     const b = body as { t?: unknown; sid?: unknown; message?: { id?: unknown; seq?: unknown; content?: unknown } };
     if (b.t !== "new-message" || typeof b.sid !== "string" || !b.message) return {};
     if (compacted(b.message.content)) return { compactTimes: { ...state.compactTimes, [b.sid]: Date.now() } };
-    const call = lastToolCall(String(b.message.id ?? ""), Number(b.message.seq ?? 0), b.message.content);
-    if (!call) return {};
+    const msg = { id: String(b.message.id ?? ""), seq: Number(b.message.seq ?? 0), content: b.message.content };
+    const officeLive = trackMessage(state.officeLive, b.sid, msg, Date.now(), live);
+    const call = lastToolCall(msg.id, msg.seq, msg.content);
+    if (!call) return { officeLive };
     const next = addPuff(puffs[b.sid], call, Date.now());
-    return next === puffs[b.sid] ? {} : { toolPuffs: { ...puffs, [b.sid]: next } };
+    return next === puffs[b.sid] ? { officeLive } : { officeLive, toolPuffs: { ...puffs, [b.sid]: next } };
 }
 
 let conn: UpdatesConnection | null = null;
@@ -690,7 +696,7 @@ async function signedOut() {
     conn?.close();
     conn = null;
     writeToken(null);
-    set({ sessions: {}, compactTimes: {}, toolPuffs: {}, transcripts: {}, planUsage: {}, subscriptions: null, machines: null, org: null, sessionsLoaded: false, connected: false, auth: { status: "loading" } });
+    set({ sessions: {}, compactTimes: {}, toolPuffs: {}, officeLive: NO_LIVE, transcripts: {}, planUsage: {}, subscriptions: null, machines: null, org: null, sessionsLoaded: false, connected: false, auth: { status: "loading" } });
     try {
         const setup = await authApi.setupStatus();
         set({ auth: { status: "signed-out", setup } });
