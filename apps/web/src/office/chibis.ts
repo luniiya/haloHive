@@ -1,4 +1,5 @@
 import { modelFamily, shinyFamily, type WaifuFamily } from "./waifuModel";
+import { waifuSprite } from "./waifuSpriteModel";
 import { deepseek } from "./deepseekModel";
 
 // The harness chibis. They look like each harness's own mascot and are the same in every office style
@@ -428,13 +429,24 @@ const blob: Chibi = {
 // Gemini and Antigravity are both Google's: they share the rainbow drop
 const CHIBIS: Record<string, Chibi> = { claude, codex, agy, gemini: agy, grok, copilot, qwen, opencode, gpt: codex };
 
-export const WAIFU_SPRITES: Partial<Record<WaifuFamily, Chibi>> = { deepseek };
+export const WAIFU_SPRITES: Record<WaifuFamily, Chibi> = {
+    deepseek,
+    codex: waifuSprite("gpt"),
+    gemini: waifuSprite("gemini"),
+    glm: waifuSprite("glm"),
+    claude: waifuSprite("claude"),
+    qwen: waifuSprite("qwen"),
+    grok: waifuSprite("grok"),
+    meta: waifuSprite("meta"),
+    kimi: waifuSprite("kimi"),
+    minimax: waifuSprite("minimax"),
+};
 
 /** Chibi for a mascot id: a harness (the AgentMark ids: claude, codex, agy, ...) or a model's; unknown ones get the blob. */
 export function chibiFor(id: string): Chibi {
-    if (id.startsWith("waifu:")) return WAIFU_SPRITES[id.slice(6) as WaifuFamily] ?? blob;
+    if (id.startsWith("waifu:")) return WAIFU_SPRITES[id === "waifu:gpt" ? "codex" : id.slice(6) as WaifuFamily] ?? blob;
     const family = modelFamily(id);
-    if (family && !shinyFamily(family)) return WAIFU_SPRITES[family] ?? CHIBIS[family] ?? opencode;
+    if (family && !shinyFamily(family)) return WAIFU_SPRITES[family];
     return CHIBIS[id] ?? blob;
 }
 
