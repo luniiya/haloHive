@@ -1,3 +1,4 @@
+import { importBody, importUsage } from '@/app/usage/usageImport';
 import { z } from "zod";
 import { usageStats } from "@/app/usage/usageStatsModel";
 import { db } from "@/storage/db";
@@ -7,6 +8,10 @@ import { recordUsageReportForAccount } from "@/app/usage/usageReportWriteService
 import { type Fastify } from "../../types";
 
 export function registerAccountUsageRoutes(app: Fastify): void {
+    app.post('/v1/usage/import', {
+        schema: { body: importBody }, preHandler: app.authenticate,
+    }, async request => importUsage(request.userId, request.body.rows));
+
     app.get('/v1/usage/stats', {
         schema: { querystring: z.object({ range: z.enum(['7d', '30d', '90d', 'all']).default('30d') }) },
         preHandler: app.authenticate,

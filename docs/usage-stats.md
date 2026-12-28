@@ -41,7 +41,7 @@ type UsageStats = {
   to the report key. Turns count once per participating model and once overall
   at the first included inference. Tokens belong to the hour they occurred.
 - Input excludes cache reads and writes. Output includes thinking. Prices use
-  the current standard text rate table in `apps/server/sources/app/usage/modelPricing.ts`
+  the current standard text rate table in `packages/protocol/src/modelPricing.ts`
   on every read, including for subscriptions. Cache savings subtract both
   read and write costs from the uncached input price and can be negative.
   Storage, tools, discounts, fast modes and subscription fees are excluded.
@@ -67,3 +67,30 @@ Updated clients send Claude message, Codex inference, OpenCode message and
 ACP turn measurements when available. Relay planner steps require explicit
 `usage` or `usageMetadata`. Context capacity, transcript text and quota meters
 cannot establish billable usage. Socket delivery is best effort.
+
+## Historical imports
+
+Run `hh usage import --dry-run` with Node 24 to preview local usage offline.
+Use `--source claude,codex,opencode,agy` with any subset to limit the scan.
+Omit `--dry-run` to send the measurements to the signed-in account. The preview
+counts unique local measurements before server deduplication. Estimated values
+exclude unpriced tokens.
+
+The CLI streams Claude project logs, current and archived Codex sessions, and
+Antigravity CLI brain transcripts. It opens OpenCode databases read-only.
+Malformed lines and steps without counters are skipped. Codex uses the latest
+inference when cumulative totals advance, or differences between snapshots
+when the latest inference is absent. A turn in this summary is one measurement,
+so a single user prompt can contribute several turns.
+
+Authenticated `POST /v1/usage/import` takes `{ rows }` with 1–500 rows and returns
+`{ imported, skipped }`. Each row includes an `import:<agent>:<id>` key, agent,
+model, timestamp (Unix milliseconds or ISO with offset), and integer token
+counts `input`, `output`, `cacheRead`, `cacheWrite` and their sum `total` under
+`tokens`. Reports retain the original time and have no haloHive session.
+The CLI sends no titles, paths or transcript text.
+
+The first import wins for each account and key. Retrying interrupted batches
+or importing copies on another machine is safe. Matching existing Claude,
+Codex and OpenCode per-inference keys are skipped. Legacy session snapshots
+and reports without matching identifiers cannot be reconciled automatically.
