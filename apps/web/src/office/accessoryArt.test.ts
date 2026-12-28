@@ -4,7 +4,7 @@ import { ACCESSORIES } from "./accessoryModel";
 import { chibiFor, type Facing, type Pose } from "./chibis";
 import { bedFor } from "./cozySleep";
 
-const LOOKS = ["claude", "codex", "gemini", "grok", "copilot", "qwen", "opencode", "deepseek", "other"];
+const LOOKS = ["claude", "codex", "gemini", "grok", "copilot", "qwen", "opencode", "deepseek", "other", "waifu:codex", "waifu:gemini", "waifu:claude", "glm", "meta", "kimi", "minimax"];
 const VIEWS: [Pose, Facing][] = [["idle", "down"], ["work", "down"], ["sleep", "down"], ["walk", "down"], ["walk", "up"], ["walk", "left"], ["walk", "right"]];
 const see = (look: string, pose: Pose = "idle", facing: Facing = "down", step = 0) => {
     const chibi = chibiFor(look);
