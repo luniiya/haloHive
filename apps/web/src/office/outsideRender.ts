@@ -3,6 +3,7 @@
 // on integer art pixels with smoothing disabled.
 
 import type { PixelMap } from "./chibis";
+import { cloudParallaxOffset, CLOUD_DEPTH, wrapCloud } from "./cloudParallaxModel";
 import { drawSeasonSky } from "./seasonArt";
 import type { Season } from "./seasonModel";
 import { TILE, type Layout } from "./officeModel";
@@ -92,17 +93,19 @@ type CloudInstance = {
     speed: number;
     /** Alpha (1 for crisp clouds, softer for distant wisps). */
     alpha: number;
+    /** Fraction of the camera pan this cloud layer follows, for multi-layer depth. */
+    depth: number;
 };
 
 const BACK_CLOUDS: readonly CloudInstance[] = [
-    { shape: 0, xFrac: 0.06, yFrac: 0.08, speed: 1.5, alpha: 0.95 },
-    { shape: 3, xFrac: 0.34, yFrac: 0.05, speed: 1.0, alpha: 0.9 },
-    { shape: 1, xFrac: 0.72, yFrac: 0.11, speed: 1.8, alpha: 0.95 },
-    { shape: 2, xFrac: 0.88, yFrac: 0.28, speed: 1.2, alpha: 0.88 },
-    { shape: 1, xFrac: 0.14, yFrac: 0.35, speed: 1.4, alpha: 0.9 },
-    { shape: 0, xFrac: 0.56, yFrac: 0.44, speed: 1.1, alpha: 0.82 },
-    { shape: 3, xFrac: 0.92, yFrac: 0.54, speed: 0.9, alpha: 0.8 },
-    { shape: 2, xFrac: 0.22, yFrac: 0.62, speed: 1.3, alpha: 0.82 },
+    { shape: 0, xFrac: 0.06, yFrac: 0.08, speed: 1.5, alpha: 0.95, depth: CLOUD_DEPTH.far },
+    { shape: 3, xFrac: 0.34, yFrac: 0.05, speed: 1.0, alpha: 0.9, depth: CLOUD_DEPTH.far },
+    { shape: 1, xFrac: 0.72, yFrac: 0.11, speed: 1.8, alpha: 0.95, depth: 0.18 },
+    { shape: 2, xFrac: 0.88, yFrac: 0.28, speed: 1.2, alpha: 0.88, depth: CLOUD_DEPTH.mid },
+    { shape: 1, xFrac: 0.14, yFrac: 0.35, speed: 1.4, alpha: 0.9, depth: 0.24 },
+    { shape: 0, xFrac: 0.56, yFrac: 0.44, speed: 1.1, alpha: 0.82, depth: CLOUD_DEPTH.near },
+    { shape: 3, xFrac: 0.92, yFrac: 0.54, speed: 0.9, alpha: 0.8, depth: 0.28 },
+    { shape: 2, xFrac: 0.22, yFrac: 0.62, speed: 1.3, alpha: 0.82, depth: CLOUD_DEPTH.near },
 ];
 
 const FOREGROUND_WISPS: readonly { xFrac: number; yOffset: number; speed: number; alpha: number }[] = [
@@ -408,6 +411,8 @@ export type OutsideDrawParams = {
     roomDy: number;
     /** Current animation timestamp in ms. */
     now: number;
+    /** Current camera pan in art pixels, used to shift the cloud layers with subtle parallax. */
+    camPan: { x: number; y: number };
     /** True when the user prefers reduced motion (clouds stay still). */
     reducedMotion: boolean;
 };
@@ -435,7 +440,7 @@ export class OutsideRenderer {
     private deepestOuterRow = 0;
 
     draw(g: CanvasRenderingContext2D, params: OutsideDrawParams) {
-        const { layout, outside, dark, hours, season, scale, roomDx, roomDy, now, reducedMotion } = params;
+        const { layout, outside, dark, hours, season, scale, roomDx, roomDy, camPan, now, reducedMotion } = params;
         const rs = params.roomScale ?? scale;
         const cw = g.canvas.width;
         const ch = g.canvas.height;
@@ -504,14 +509,15 @@ export class OutsideRenderer {
         if (season) drawSeasonSky(g, season, viewArtW, viewArtH, sec, night);
 
         // 2. Drifting back pixel clouds (subtle parallax with camera pan, snapped to whole art pixels)
-        const parallaxX = Math.round((roomDx / scale) * 0.12);
+        const pan = reducedMotion ? { x: 0, y: 0 } : camPan;
         const wrapPad = 48;
         const wrapSpan = viewArtW + wrapPad * 2;
+        const wrapSpanY = viewArtH + wrapPad * 2;
         for (const cl of backdrop ? [] : BACK_CLOUDS) {
             const sp = clouds[cl.shape]!;
-            const rawX = (cl.xFrac * wrapSpan + sec * cl.speed + parallaxX) % wrapSpan;
-            const cx = Math.round((rawX < 0 ? rawX + wrapSpan : rawX) - wrapPad);
-            const cy = Math.round(cl.yFrac * viewArtH);
+            const off = cloudParallaxOffset(pan, cl.depth);
+            const cx = Math.round(wrapCloud(cl.xFrac * wrapSpan + sec * cl.speed + off.x, wrapSpan) - wrapPad);
+            const cy = Math.round(wrapCloud(cl.yFrac * viewArtH + wrapPad + off.y, wrapSpanY) - wrapPad);
             g.globalAlpha = cl.alpha * (scene.cloudFade?.(sky.night) ?? 1);
             g.drawImage(sp.img, cx, cy);
         }
@@ -534,11 +540,12 @@ export class OutsideRenderer {
         if (ground.wisps && wispScreenMinY < ch) {
             g.setTransform(scale, 0, 0, scale, 0, 0);
             const wispBaseArtY = Math.round(wispScreenMinY / scale);
+            const wispParallaxX = cloudParallaxOffset(pan, CLOUD_DEPTH.wisp).x;
             for (const wp of FOREGROUND_WISPS) {
                 const wy = wispBaseArtY + wp.yOffset;
                 if (wy >= viewArtH) continue;
-                const rawX = (wp.xFrac * wrapSpan + sec * wp.speed + parallaxX * 1.4) % wrapSpan;
-                const wx = Math.round((rawX < 0 ? rawX + wrapSpan : rawX) - wrapPad);
+                const rawX = wp.xFrac * wrapSpan + sec * wp.speed + wispParallaxX;
+                const wx = Math.round(wrapCloud(rawX, wrapSpan) - wrapPad);
                 g.globalAlpha = wp.alpha;
                 g.drawImage(wisp.img, wx, wy);
             }

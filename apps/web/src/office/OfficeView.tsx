@@ -792,7 +792,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const rect = wrap.current?.getBoundingClientRect();
                 const roomDx = Math.round((rect?.left ?? 0) * dpr) + at.x;
                 const roomDy = Math.round((rect?.top ?? 0) * dpr) + at.y;
-                outside.current.draw(og, { zoomGround: zooming ? ground : null, layout: st.layout, outside: st.office.outside, dark: st.dark, hours: localHours(new Date()), season: seasonNow(), scale, roomScale: c.scale, roomDx, roomDy, now: Date.now(), reducedMotion: reducedMotion.current });
+                const camPan = { x: (c.x * dpr) / scale, y: (c.y * dpr) / scale };
+                outside.current.draw(og, { zoomGround: zooming ? ground : null, layout: st.layout, outside: st.office.outside, dark: st.dark, hours: localHours(new Date()), season: seasonNow(), scale, roomScale: c.scale, roomDx, roomDy, camPan, now: Date.now(), reducedMotion: reducedMotion.current });
             }
             if (!due) return;
             draw(g, kit, now);
