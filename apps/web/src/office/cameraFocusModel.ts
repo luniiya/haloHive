@@ -60,7 +60,7 @@ export function closeUp(v: View, at: { x: number; y: number }, saved: Cam | null
 /** Where the camera wants to be; `at` = the agent (art px), null while nobody knows where it is. */
 export function focusTarget(f: Focus, v: View, at: { x: number; y: number } | null): Cam | null {
     if (f.agentId !== null) return at && closeUp(v, at, f.saved);
-    return f.saved ? clampCam(f.saved, v) : fitCam(v);
+    return f.saved ? clampCam(f.saved, v, false) : fitCam(v);
 }
 
 const poseOf = (c: Cam, v: View): Pose => ({ u: Math.log(c.scale), x: ((v.w / 2 - c.x) * v.dpr) / c.scale, y: ((v.h / 2 - c.y) * v.dpr) / c.scale });
@@ -79,7 +79,7 @@ function spring(at: number, v: number, to: number, dt: number): [number, number]
 }
 
 /**
- * The camera `dt` seconds further towards `target`. `scaled` = the zoom is done (it is then exactly the target's whole
+ * The camera `dt` seconds further towards `target`. `scaled` = the zoom is done (it is then exactly the target's
  * scale), `landed` = so is the rest. `instant` (reduced motion) is there at once.
  */
 export function stepFocus(from: Cam, motion: Motion | null, target: Cam, v: View, dt: number, instant = false): { cam: Cam; motion: Motion | null; scaled: boolean; landed: boolean } {
