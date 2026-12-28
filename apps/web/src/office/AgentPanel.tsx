@@ -15,7 +15,8 @@ import { accessoryPixels, drawAccessory, seenHead } from "./accessoryArt";
 import { ACCESSORY_EMOJI, ACCESSORY_LABEL, type Accessory, type Worn } from "./accessoryModel";
 import { need } from "./activityModel";
 import { showsConversation, type Mood } from "./agentCardModel";
-import { chibiFor } from "./chibis";
+import { WAIFU_SPRITES, chibiFor } from "./chibis";
+import { waifuFamily } from "./waifuModel";
 import { InventoryGrid } from "./InventoryGrid";
 import type { Bag, Collectible } from "./inventoryModel";
 import { chibiSpriteMap, Painter } from "./paint";
@@ -90,9 +91,9 @@ function StayLine({ stay }: { stay: () => Stay }) {
     );
 }
 
-type Props = { agentId: string; sessionId: string | null; harness: string; look: string; mood: Mood; phone: boolean; bag?: Bag; accessory: Worn | null; stay: () => Stay; onToggleItem: (item: Collectible) => void; onToggleAccessory: () => void; onRerollAccessory: () => void; onClose: () => void };
+type Props = { onFire: () => void; mythic?: boolean; agentId: string; sessionId: string | null; harness: string; look: string; mood: Mood; phone: boolean; bag?: Bag; accessory: Worn | null; stay: () => Stay; onToggleItem: (item: Collectible) => void; onToggleAccessory: () => void; onRerollAccessory: () => void; onClose: () => void };
 
-export function AgentPanel({ agentId, sessionId, harness, look, mood, phone, bag, accessory, stay, onToggleItem, onToggleAccessory, onRerollAccessory, onClose }: Props) {
+export function AgentPanel({ onFire, mythic, agentId, sessionId, harness, look, mood, phone, bag, accessory, stay, onToggleItem, onToggleAccessory, onRerollAccessory, onClose }: Props) {
     const row = useStore((s) => sessionId ? s.sessions[sessionId] : undefined);
     const messages = useStore((s) => sessionId ? s.transcripts[sessionId]?.messages : undefined);
     const meta = useMemo(() => parseMetadata(row?.metadata), [row?.metadata]);
@@ -109,6 +110,9 @@ export function AgentPanel({ agentId, sessionId, harness, look, mood, phone, bag
 
     const title = sessionId ? sessionTitle(meta) || sessionId.slice(0, 8) : null;
     const name = agentName(harness);
+    const [confirming, setConfirming] = useState(false);
+    const family = waifuFamily(look, agentId);
+    const badge = mythic && <span className="agent-mythic">✨ {t("agentMythic")}</span>;
     const status = (
         <span className="agent-mood">
             <span className="dot" data-status={MOOD_DOT[mood]} />
@@ -120,12 +124,33 @@ export function AgentPanel({ agentId, sessionId, harness, look, mood, phone, bag
             {t("agentOpen")}
         </Link>
     );
+    const actions = (
+        <div className="agent-actions">
+            <button type="button" className="btn agent-fire" onClick={() => setConfirming(true)} data-testid="agent-fire">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M10 3H4v18h6M9 12h12m-5-5 5 5-5 5" />
+                </svg>
+                {t("agentFire")}
+            </button>
+            {open}
+            {confirming && (
+                <Dialog title={t("agentFireTitle").replace("{name}", name)} onClose={() => setConfirming(false)} testId="agent-fire-dialog">
+                    <p>{t("agentFireBody")}</p>
+                    <div className="dialog-actions">
+                        <button type="button" className="btn" onClick={() => setConfirming(false)}>{t("cancel")}</button>
+                        <button type="button" className="btn btn-danger" onClick={onFire}>{t("agentFire")}</button>
+                    </div>
+                </Dialog>
+            )}
+        </div>
+    );
     const inventory = bag && <InventoryGrid bag={bag} onToggle={onToggleItem} />;
     const pill = accessory && <AccessoryPill worn={accessory} onToggle={onToggleAccessory} onReroll={onRerollAccessory} />;
     const card = (
         <div className="agent-card" data-testid="agent-card">
-            <Portrait look={look} accessory={accessory && !accessory.off ? accessory.id : null} />
+            <Portrait look={family && WAIFU_SPRITES[family] ? `waifu:${family}` : look} accessory={accessory && !accessory.off ? accessory.id : null} />
             <strong className="agent-name">{name}</strong>
+            {badge}
             {status}
             <StayLine stay={stay} />
             {pill}
@@ -152,7 +177,7 @@ export function AgentPanel({ agentId, sessionId, harness, look, mood, phone, bag
                     </>
                 )}
             </dl>
-            {open}
+            {actions}
         </div>
     );
 
@@ -184,10 +209,11 @@ export function AgentPanel({ agentId, sessionId, harness, look, mood, phone, bag
                     {inventory}
                     <div className="agent-chat-foot">
                         <div className="agent-foot-status">
+                            {badge}
                             {status}
                             <StayLine stay={stay} />
                         </div>
-                        {open}
+                        {actions}
                     </div>
                 </>
             ) : (

@@ -22,11 +22,12 @@ it("floats a busy agent's conversation with its accessory and inventory, and clo
     const host = document.createElement("div");
     const root = createRoot(host);
     const [onToggleItem, onToggleAccessory, onRerollAccessory] = [vi.fn(), vi.fn(), vi.fn()];
+    const onFire = vi.fn();
     const bag: Bag = { counts: { duck: 1 }, held: null, got: {}, at: 0 };
     act(() =>
         root.render(
             <MemoryRouter>
-                <AgentPanel agentId="claude-1" sessionId="s1" harness="claude" look="claude" mood="working" phone={false} bag={bag} accessory={{ id: "kawaii_bow", off: false }} stay={() => ({ kind: "active" })} onToggleItem={onToggleItem} onToggleAccessory={onToggleAccessory} onRerollAccessory={onRerollAccessory} onClose={vi.fn()} />
+                <AgentPanel mythic onFire={onFire} agentId="claude-1" sessionId="s1" harness="claude" look="claude" mood="working" phone={false} bag={bag} accessory={{ id: "kawaii_bow", off: false }} stay={() => ({ kind: "active" })} onToggleItem={onToggleItem} onToggleAccessory={onToggleAccessory} onRerollAccessory={onRerollAccessory} onClose={vi.fn()} />
             </MemoryRouter>,
         ),
     );
@@ -41,6 +42,16 @@ it("floats a busy agent's conversation with its accessory and inventory, and clo
     expect(onToggleAccessory).toHaveBeenCalledOnce();
     host.querySelector<HTMLButtonElement>('[data-testid="agent-accessory-reroll"]')!.click();
     expect(onRerollAccessory).toHaveBeenCalledOnce();
+    expect(host.textContent).toContain("✨ 1% MYTHIC");
+    const fire = host.querySelector<HTMLButtonElement>('[data-testid="agent-fire"]')!;
+    act(() => fire.click());
+    expect(onFire).not.toHaveBeenCalled();
+    act(() => host.querySelector<HTMLButtonElement>("dialog button")!.click());
+    expect(host.querySelector("dialog")).toBeNull();
+    expect(onFire).not.toHaveBeenCalled();
+    act(() => fire.click());
+    act(() => host.querySelector<HTMLButtonElement>("dialog .btn-danger")!.click());
+    expect(onFire).toHaveBeenCalledOnce();
     expect(() => act(() => root.unmount())).not.toThrow();
 });
 
@@ -53,7 +64,7 @@ it("updates the resting card through departure without a parent render", () => {
     try {
         act(() => root.render(
             <MemoryRouter>
-                <AgentPanel agentId="codex-1" sessionId={null} harness="codex" look="codex" mood="resting" phone={false} accessory={null}
+                <AgentPanel onFire={vi.fn()} agentId="codex-1" sessionId={null} harness="codex" look="codex" mood="resting" phone={false} accessory={null}
                     stay={() => ({ kind: "resting", ms: deadline - Date.now() })}
                     onToggleItem={vi.fn()} onToggleAccessory={vi.fn()} onRerollAccessory={vi.fn()} onClose={vi.fn()} />
             </MemoryRouter>,

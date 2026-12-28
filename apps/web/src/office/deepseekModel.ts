@@ -1,58 +1,42 @@
 import type { Chibi, Facing, Head, PixelMap, Pose } from "./chibis";
-import { palette, parts } from "./deepseekParts.json";
+import { palette, rows, wagRows } from "./deepseekA2.json";
 
-// clawd-office's detailed sprite mirrors within the 28-column head. Two spare
-// columns on either side leave room for the tail in a 16-pixel square.
+// A2 Plush & Detailed. Keep both supplied tail frames intact at rest.
 function compose(pose: Pose, step: number, facing: Facing): PixelMap {
     const walking = pose === "walk";
     const turning = walking || pose === "idle";
-    const back = turning && facing === "up";
     const side = turning && (facing === "left" || facing === "right");
-    const work = pose === "work";
-    const sleep = pose === "sleep";
-    const swing = step % 2 === 0;
-    const bob = walking && swing ? 2 : 0;
-    const rows = Array.from({ length: 32 + bob }, () => Array<string>(32).fill("."));
-    function put(name: keyof typeof parts, mirror = false, dx = 0) {
-        const part = parts[name];
-        part.rows.forEach((row, j) => {
-            for (const [i, ink] of [...row].entries()) {
-                if (ink === ".") continue;
-                const x = part.x + i;
-                const y = part.y + j;
-                const column = 2 + dx + (mirror ? 27 - x : x);
-                // Continue the blue hair over the face when walking away.
-                rows[y + bob]![column] = back && ink === "S" && name === "head" ? (y >= 20 ? "t" : "H") : ink;
-            }
-        });
+    const back = turning && facing === "up";
+    const pixels = (pose !== "sleep" && step % 4 >= 2 ? wagRows : rows).map((row) => [...row]);
+    function stamp(x: number, y: number, ink: string) {
+        pixels[y]!.splice(x, ink.length, ...ink);
     }
-    const wag = !sleep && step % 4 >= 2;
-    put(wag ? "tail1" : "tail0", side, walking && wag ? (side ? -1 : 1) : 0);
-    put(walking ? (swing ? "legsA" : "legsB") : work ? "legsSit" : "legs");
-    put("body");
-    for (const right of [false, true]) {
-        if (walking && right === swing) put("armOut", right);
-        else if (work) {
-            if (right !== swing) put("armFwd", right);
-        } else put("armDown", right);
-    }
-    put("head");
-    put("cowlick");
-    put("badge", back);
-    put("bow", back);
-    if (!back) {
-        const look = side ? 2 : 0;
-        const eye = sleep || (pose === "idle" && step === 7) ? "eyeClosed" : work ? "eyeHappy" : "eyeOpen";
-        for (const right of [false, true]) {
-            put("blush", right, look);
-            put(eye, right, look);
+    if (back) {
+        for (let y = 12; y <= 26; y++) stamp(5, y, "bcccdcccccdcccb");
+    } else if (pose === "sleep" || (pose === "idle" && step === 7)) {
+        for (const x of [5, 15]) {
+            for (let y = 15; y <= 18; y++) stamp(x, y, y === 17 ? "LDDDL" : "SSSSS");
         }
-        put(work ? "mouthOpen" : "mouth", false, look);
+    } else if (side) {
+        for (let y = 14; y <= 19; y++) stamp(5, y, "b" + pixels[y]!.slice(5, 20).join(""));
     }
-    if (work) put("armUp", swing);
-    // On the high step, extend the socks to keep the shoes on the floor.
-    if (walking && !bob) rows.splice(30, 0, rows[29]!, rows[30]!);
-    return rows.map((row) => (side && facing === "left" ? row.toReversed() : row).join(""));
+    if (pose === "work") {
+        const x = step % 2 ? 5 : 17;
+        stamp(x, 23, "KssK");
+        stamp(x, 24, "KSSK");
+        stamp(x, 25, "KwwK");
+    }
+    if (walking) {
+        // Bob within 34 rows and lift alternate shoes.
+        if (step % 2 === 0) {
+            pixels.splice(29, 2);
+            pixels.unshift(Array(32).fill("."), Array(32).fill("."));
+        }
+        const x = step % 4 < 2 ? 8 : 14;
+        stamp(x, 31, "KKKKK");
+        for (const y of [32, 33]) stamp(x, y, ".....");
+    }
+    return pixels.map((row) => (side && facing === "left" ? row.reverse() : row).join(""));
 }
 
 // Keep head anchors, hats and hit boxes on the office grid. Only paint uses
@@ -76,13 +60,13 @@ function frame(pose: Pose, step: number, facing: Facing = "down") {
     return cached;
 }
 
-const front: Head = { top: [7, 0], ears: [[2, 3], [13, 3]], pin: [12, 3], eyes: { x: [5, 10], y: 8 } };
+const front: Head = { top: [7, 0], ears: [[2, 3], [13, 3]], pin: [12, 3], eyes: { x: [4, 8], y: 8 } };
 export const deepseek: Chibi = {
-    head: { front, side: { ...front, eyes: { x: [6, 11], y: 8 } } },
+    head: { front, side: { ...front, eyes: { x: [4, 9], y: 8 } } },
     brightRims: true,
     chin: 11,
     walkMs: 125,
-    palette: Object.fromEntries(Object.entries(palette).map(([key, color]) => [key, "#" + color])),
+    palette,
     frame: (...args) => frame(...args).outline,
     detail: (...args) => frame(...args).detail,
 };

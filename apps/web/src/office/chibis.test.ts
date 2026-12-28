@@ -156,7 +156,7 @@ describe("resolveChibiFlavor", () => {
         ["o3-mini", "codex"],
         ["openai/o4-mini-high", "codex"],
         ["google/gemini-3-pro", "gemini"],
-        ["moonshot/kimi-k2", "opencode"],
+        ["moonshot/kimi-k2", "kimi"],
         ["acme/foo1-large", "opencode"],
         ["acme/o10", "opencode"],
         ["default", "opencode"],
