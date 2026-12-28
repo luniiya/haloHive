@@ -43,3 +43,17 @@ describe("an open session", () => {
         }
     });
 });
+
+it("lets a resting agent borrow a desk until a session claims it", () => {
+    const desk = scene.seats.find((s) => s.kind === "desk" && !s.vip)!;
+    const empty = { ...layout, items: [] };
+    const idle = agents[0]!;
+    const quiet = { ...scene, layout: empty, seats: [desk], agents: [idle] };
+    const beat = Array.from({ length: 60 }, (_, i) => i * BEAT_MS).find((t) => !goalsAt(quiet, t).plan.has(idle.id))!;
+    const goal = { kind: "seat", seat: desk };
+    expect(goalsAt(quiet, beat).goals.get(idle.id)).toEqual(goal);
+    const worker = { ...agents[1]!, sessionId: "active", seatId: desk.id };
+    const { goals } = goalsAt({ ...quiet, agents: [idle, worker] }, beat);
+    expect(goals.get(worker.id)).toEqual(goal);
+    expect(goals.get(idle.id)).not.toEqual(goal);
+});

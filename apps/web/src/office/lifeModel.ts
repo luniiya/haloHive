@@ -34,6 +34,13 @@ export function goalsAt({ layout, blocked, seats, agents }: Scene, beat: number)
     const plan = planActivities(layout, [...idle], beat, held, floor, atDesk);
     const wanted = new Set([...plan.values()].map((a) => a.seat.id.replace(/^act:/, "")));
     for (const [id, activity] of plan) goals.set(id, { kind: "seat", seat: activity.seat });
+    // Between outings, rest at a free desk. A returning session always has first claim.
+    const available = [...desks.values()].filter((seat) => !seat.vip && !held.has(seat.id));
+    for (const id of [...idle].sort()) {
+        if (plan.has(id)) continue;
+        const seat = available.shift();
+        if (seat) goals.set(id, { kind: "seat", seat });
+    }
     // a napper whose couch place a TV watcher took stands beside it instead
     for (const a of agents) {
         const goal = goals.get(a.id);

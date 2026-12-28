@@ -19,6 +19,7 @@ import { decodeMachineBlob, detectedAgents, spawnOutcome, spawnParams, type Spaw
 import { claudeMessageExtras, spawnExtras } from "@/sessions/providerSettingsModel";
 import { busyRequestedAction, terminalSpawnOptions } from "@/sessions/settingsModel";
 import { currentAccountSettings } from "./accountSettings";
+import { compacted } from "@/office/compactModel";
 import { addPuff, lastToolCall, type ToolPuff } from "@/office/particlesModel";
 import { applyEphemeral, applyMachineEphemeral, applyUpdate, emptyTranscript, mergeServerPending, newestSeq, oldestSeq, type TranscriptState, type PendingSend, type SendProgress } from "./storeModel";
 import { resumeError, type ResumePlan } from "@/sessions/resumeModel";
@@ -39,7 +40,8 @@ export type State = {
     connected: boolean;
     sessions: Record<string, SessionRow>;
     sessionsLoaded: boolean;
-    /** Recent tool calls per session, for the Hive's particles (live only, not persisted). */
+    /** Recent compactions and tool calls per session, for the Hive's particles (live only, not persisted). */
+    compactTimes: Record<string, number>;
     toolPuffs: Record<string, ToolPuff[]>;
     transcripts: Record<string, TranscriptState>;
     /** Plan-limit meters by usage record id, with when we fetched them. */
@@ -65,7 +67,7 @@ const storedTab = (): SidebarTab => {
     }
 };
 
-let state: State = { auth: { status: "loading" }, connected: false, sessions: {}, sessionsLoaded: false, toolPuffs: {}, transcripts: {}, planUsage: {}, subscriptions: null, machines: null, org: null, automationCount: null, sidebarTab: storedTab() };
+let state: State = { auth: { status: "loading" }, connected: false, sessions: {}, sessionsLoaded: false, compactTimes: {}, toolPuffs: {}, transcripts: {}, planUsage: {}, subscriptions: null, machines: null, org: null, automationCount: null, sidebarTab: storedTab() };
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<State> | ((s: State) => Partial<State>)) {
@@ -338,18 +340,19 @@ function applyBody(body: Parameters<typeof applyUpdate>[1]) {
         return;
     }
     const out = applyUpdate({ sessions: state.sessions, transcripts: state.transcripts }, body);
-    set({ sessions: out.sessions, transcripts: out.transcripts, toolPuffs: withToolPuff(state.toolPuffs, body) });
+    set({ sessions: out.sessions, transcripts: out.transcripts, ...officeEffects(body) });
     out.fetchSessions.forEach((id) => void fetchSession(id));
 }
 
-/** A new message with a tool call adds a puff over that session's agent in The Hive. */
-function withToolPuff(puffs: State["toolPuffs"], body: Parameters<typeof applyUpdate>[1]): State["toolPuffs"] {
+function officeEffects(body: Parameters<typeof applyUpdate>[1]): Partial<State> {
+    const puffs = state.toolPuffs;
     const b = body as { t?: unknown; sid?: unknown; message?: { id?: unknown; seq?: unknown; content?: unknown } };
-    if (b.t !== "new-message" || typeof b.sid !== "string" || !b.message) return puffs;
+    if (b.t !== "new-message" || typeof b.sid !== "string" || !b.message) return {};
+    if (compacted(b.message.content)) return { compactTimes: { ...state.compactTimes, [b.sid]: Date.now() } };
     const call = lastToolCall(String(b.message.id ?? ""), Number(b.message.seq ?? 0), b.message.content);
-    if (!call) return puffs;
+    if (!call) return {};
     const next = addPuff(puffs[b.sid], call, Date.now());
-    return next === puffs[b.sid] ? puffs : { ...puffs, [b.sid]: next };
+    return next === puffs[b.sid] ? {} : { toolPuffs: { ...puffs, [b.sid]: next } };
 }
 
 let conn: UpdatesConnection | null = null;
@@ -687,7 +690,7 @@ async function signedOut() {
     conn?.close();
     conn = null;
     writeToken(null);
-    set({ sessions: {}, toolPuffs: {}, transcripts: {}, planUsage: {}, subscriptions: null, machines: null, org: null, sessionsLoaded: false, connected: false, auth: { status: "loading" } });
+    set({ sessions: {}, compactTimes: {}, toolPuffs: {}, transcripts: {}, planUsage: {}, subscriptions: null, machines: null, org: null, sessionsLoaded: false, connected: false, auth: { status: "loading" } });
     try {
         const setup = await authApi.setupStatus();
         set({ auth: { status: "signed-out", setup } });

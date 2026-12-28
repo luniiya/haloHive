@@ -192,12 +192,12 @@ function espresso(ink: KitchenInk): ItemSprite {
         ".hMxMxMxMxMxhM..",
         "..~~~~~~~~~~~~~.",
     ], ink, (g, x, y, tick, act) => {
+        if (act === "working" || (tick + x) % 24 < 4) steam(g, x + 5, y - 1, tick + x);
         if (act !== "working") return;
         g.fillStyle = "#8a5232";
         g.fillRect(x + 5, y + 11, 1, 1 + (tick % 2));
         g.fillRect(x + 7, y + 11, 1, 1 + ((tick + 1) % 2));
-        steam(g, x + 5, y - 1, tick);
-    });
+    }, true);
 }
 
 function coffee(ink: KitchenInk): ItemSprite {
@@ -218,11 +218,11 @@ function coffee(ink: KitchenInk): ItemSprite {
         "...ssssssssDD...",
         "....~~~~~~~~~~..",
     ], ink, (g, x, y, tick, act) => {
+        if (act === "working" || (tick + x) % 24 < 4) steam(g, x + 7, y, tick + x);
         if (act !== "working") return;
         g.fillStyle = "#8a5232";
         g.fillRect(x + 7, y + 7 + (tick % 2), 1, 2);
-        steam(g, x + 7, y, tick);
-    });
+    }, true);
 }
 
 function boba(ink: KitchenInk): ItemSprite {
@@ -469,7 +469,7 @@ function vending(ink: KitchenInk): ItemSprite {
         overlay(g, x, y, tick, act) {
             // the case keeps its light when the room goes to moonlight, and spills some on the floor
             g.drawImage(lit.img, 2, 5, 9, 19, x + 2, y + 5, 9, 19);
-            g.fillStyle = "rgba(150, 230, 255, 0.13)";
+            g.fillStyle = tick % 16 < 8 ? "rgba(150, 230, 255, 0.13)" : "rgba(150, 230, 255, 0.10)";
             g.fillRect(x + 1, y + TALL, 14, 5);
             g.fillRect(x + 3, y + TALL + 5, 10, 3);
             if (act !== "working") return;
