@@ -188,6 +188,12 @@ export const IconArchive = (p: P) => (
         <path d="M5 8.5V18a1.5 1.5 0 001.5 1.5h11A1.5 1.5 0 0019 18V8.5M10 12.5h4" />
     </svg>
 );
+export const IconUnarchive = (p: P) => (
+    <svg {...base(p)}>
+        <rect x="3.5" y="3.5" width="17" height="4" rx="1" />
+        <path d="M5 7.5V19a1.5 1.5 0 001.5 1.5h11A1.5 1.5 0 0019 19V7.5M12 17v-6m-3 3 3-3 3 3" />
+    </svg>
+);
 export const IconChat = (p: P) => (
     <svg {...base(p)}>
         <path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" />
