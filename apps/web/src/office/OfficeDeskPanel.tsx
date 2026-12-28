@@ -161,7 +161,7 @@ export function OfficeDeskPanel({ desk, mode, saving = false, seated = null, onA
     );
 }
 
-/** The panel with nothing selected: it stays out so the room doesn't jump, and says what to click. */
+/** The panel with nothing selected: it stays out until closed, and says what to click. */
 export function OfficeEmptyPanel({ onClose }: { onClose: () => void }) {
     return (
         <aside className="side-panel office-desk-panel" data-testid="office-empty-panel" onPointerDown={(e) => e.stopPropagation()}>

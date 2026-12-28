@@ -52,7 +52,8 @@ export const DEFAULT_CHAIR: Record<DeskKind, ChairKind> = {
     ceo_desk: "throne",
 };
 
-/** The chair a freshly placed desk comes with: the CEO desk is one set with its throne, every other desk starts bare. */
+/** The chair a freshly placed desk comes with: the CEO desk starts with a throne (a choice like any other, never part of
+ *  its art), every other desk starts bare. */
 export const placedChair = (kind: ItemKind): ChairKind | null => (kind === "ceo_desk" ? DEFAULT_CHAIR.ceo_desk : null);
 
 /** The chair attached to a desk, or null when the desk has no chair yet. */

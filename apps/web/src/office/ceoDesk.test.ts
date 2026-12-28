@@ -41,6 +41,14 @@ describe.each([["pastel", CEO_PASTEL], ["pixel agents", CEO_PIXEL]])("CEO desk a
         for (const act of ["empty", "seated", "working"] as const) for (let tick = 0; tick < 60; tick++) expect(live(act, tick).filter((r) => !inside(r))).toEqual([]);
     });
 
+    it("leaves the place behind the desk empty: the chair is not part of the art", () => {
+        const { main, left, right } = SCREENS;
+        const art = (ceoDeskArt(ink, false).img as unknown as ReturnType<typeof fakeCanvas>).rects;
+        // between the two wings, above the ultrawide's raised ends
+        const seat = { x0: left.x + left.w + 1, x1: right.x - 1, y1: main.y - 4 };
+        expect(art.filter((r) => r.x + r.w > seat.x0 && r.x < seat.x1 && r.y < seat.y1)).toEqual([]);
+    });
+
     it("glows under the desk even with nobody there, and brighter at night", () => {
         const glow = (night: boolean) => Math.max(...live("empty", 0, night).filter((r) => r.color === ink.neon && r.y >= 39).map((r) => r.alpha));
         expect(glow(false)).toBeGreaterThan(0);

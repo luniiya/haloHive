@@ -1,6 +1,7 @@
 // The CEO command desk both styles share, from a small ink set: a bowed obsidian desk with a walnut front, gold and
 // neon trim, three glass screens (a low curved ultrawide between two upright wings), a hologram and an espresso.
 // Its glass shows the work from both sides, and the light under it never goes out.
+// Like every desk it is drawn WITHOUT a chair: the kit adds the picked one as the `back` layer (see docs/office-packs.md).
 
 import { Painter } from "./paint";
 import type { DeskActivity, ItemSprite } from "./styles/types";

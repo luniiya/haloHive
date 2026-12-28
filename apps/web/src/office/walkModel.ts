@@ -1,6 +1,7 @@
 // Moving agents around: where each one should be, and one step of walking there. Pure, so it can be tested.
 
 import type { Agent } from "./agentsModel";
+import type { Facing } from "./chibis";
 import { approachTile, clearLine, doorFloorPoint, doorTile, elevatorCabPoint, entryDoor, standSpots, walkPath, type Layout, type Seat } from "./officeModel";
 
 type Pt = { x: number; y: number };
@@ -21,7 +22,8 @@ export type Walker = {
     arrived: boolean;
     /** Walked out of the door: remove it. */
     gone: boolean;
-    facingLeft: boolean;
+    /** The way it last walked. */
+    facing: Facing;
     /** Seconds left to pause before walking (e.g. inside an opening elevator). */
     wait?: number;
     /** Seconds to remain visible inside a closing elevator after stepping in, before `gone`. */
@@ -92,7 +94,7 @@ export function retarget(l: Layout, blocked: readonly boolean[], walkers: readon
         if (!w) {
             // on first load everyone is already in place; later arrivals come in through the entry door/elevator
             if (firstLoad) {
-                out.push({ id: a.id, harness: a.harness, ...placeAt(goal), path: [], goal, arrived: true, gone: false, facingLeft: false });
+                out.push({ id: a.id, harness: a.harness, ...placeAt(goal), path: [], goal, arrived: true, gone: false, facing: "down" });
             } else if (viaElevator && door) {
                 const cab = elevatorCabPoint(door);
                 const threshold = doorFloorPoint(l);
@@ -104,12 +106,12 @@ export function retarget(l: Layout, blocked: readonly boolean[], walkers: readon
                     goal,
                     arrived: false,
                     gone: false,
-                    facingLeft: false,
+                    facing: "down",
                     wait: ELEVATOR_ENTER_DELAY,
                 });
             } else {
                 const start = center(doorTile(l));
-                out.push({ id: a.id, harness: a.harness, ...start, path: route(l, blocked, start, goal), goal, arrived: false, gone: false, facingLeft: false });
+                out.push({ id: a.id, harness: a.harness, ...start, path: route(l, blocked, start, goal), goal, arrived: false, gone: false, facing: "down" });
             }
             continue;
         }
@@ -146,7 +148,7 @@ export function step(w: Walker, dt: number): Walker {
         const left = Math.max(0, (w.wait ?? 0) - dt);
         return { ...w, wait: left };
     }
-    let { x, y, facingLeft } = w;
+    let { x, y, facing } = w;
     let budget = WALK_SPEED * dt;
     const path = [...w.path];
     while (budget > 0 && path.length) {
@@ -154,7 +156,7 @@ export function step(w: Walker, dt: number): Walker {
         const dx = to.x - x;
         const dy = to.y - y;
         const dist = Math.hypot(dx, dy);
-        if (dx) facingLeft = dx < 0;
+        if (dist) facing = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "left" : "right") : dy < 0 ? "up" : "down";
         if (dist <= budget) {
             x = to.x;
             y = to.y;
@@ -168,9 +170,9 @@ export function step(w: Walker, dt: number): Walker {
     }
     const done = path.length === 0;
     if (done && w.goal.kind === "leave" && (w.exitHold ?? 0) > 0) {
-        return { ...w, x, y, path, facingLeft, closing: true };
+        return { ...w, x, y, path, facing, closing: true };
     }
-    return { ...w, x, y, path, facingLeft, arrived: done && w.goal.kind !== "leave", gone: done && w.goal.kind === "leave" };
+    return { ...w, x, y, path, facing, arrived: done && w.goal.kind !== "leave", gone: done && w.goal.kind === "leave" };
 }
 
 /** True when the entry elevator's doors should be open (an agent is emerging from or stepping into it). */

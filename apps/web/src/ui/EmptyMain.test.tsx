@@ -28,7 +28,7 @@ vi.mock("@/office/OfficeView", () => ({
 const media = vi.hoisted(() => ({ phone: false }));
 
 vi.mock("./useMediaQuery", () => ({
-    PHONE: "(max-width: 760px)",
+    PHONE: "(max-width: 640px)",
     useMediaQuery: () => media.phone,
 }));
 

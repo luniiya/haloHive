@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 /** The phone layout's breakpoint, the same one styles.css uses. */
-export const PHONE = "(max-width: 760px)";
+export const PHONE = "(max-width: 640px)";
 
 /** Whether a media query matches now, re-rendering when it flips (rotation, resize). */
 export function useMediaQuery(query: string): boolean {

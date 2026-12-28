@@ -5,7 +5,15 @@ export type Pose = "idle" | "work" | "sleep" | "walk";
 export type PixelMap = readonly string[];
 /** A color, or a function of the pixel position (for gradients). */
 export type Ink = string | ((x: number, y: number, w: number, h: number) => string);
-export type Chibi = { palette: Record<string, Ink>; frame: (pose: Pose, step: number) => PixelMap };
+/** Which way a walking agent is headed on screen. */
+export type Facing = "left" | "right" | "up" | "down";
+/** `facing` only matters to a walk, and only to chibis that are drawn from more than the front. */
+export type Chibi = {
+    palette: Record<string, Ink>;
+    frame: (pose: Pose, step: number, facing?: Facing) => PixelMap;
+    /** Milliseconds per walk step, when it differs from the room's own tick. */
+    walkMs?: number;
+};
 
 /** Replaces rows of a map (row index -> new row). */
 const edit = (map: PixelMap, rows: Record<number, string>): PixelMap => map.map((row, i) => rows[i] ?? row);
@@ -58,16 +66,65 @@ const CODEX: PixelMap = [
     "...DDD....DDD...",
 ];
 const codexFace = (rows: [string, string, string]) => ({ 6: rows[0], 7: rows[1], 8: rows[2] });
+
+// Its walk: 4 steps (stride, pass, other stride, other pass). Strides stand as tall as the idle frame under an empty
+// row; in the passes the body rises into that row over a straight leg while the other foot is off the floor.
+const CODEX_BACK = edit(CODEX, {
+    4: "DBBBBBBBBBBBBBBD",
+    5: "DBBBBBBBBBBBBBfD",
+    6: "DbBBBBBBBBBBBBfD",
+    7: "DbBBBBBBBBBBBBfD",
+    8: "DBBBBBBBBBBBBffD",
+    9: "DBBBBBBBBBBBBffD",
+    10: "DBBBBBBBBBBBfffD",
+    11: ".DBfffffffffffD.",
+});
+const CODEX_SIDE = edit(CODEX, {
+    4: "DBBBBBKKKKKKKKBD",
+    5: "DBBBBKKKKKKKKKKD",
+    6: "DBBBBKKcKKKKKKKD",
+    7: "DBBBBKKKcKKKKKKD",
+    8: "DBBBBKKcKKcccKKD",
+    9: "DBBBBKKKKKKKKKKD",
+    10: "DBBBBBKKKKKKKKBD",
+});
+type Stride = { torso: PixelMap; legs: PixelMap };
+const RIGHT_ARM_OUT: PixelMap = ["DBBDBBBBBBBBDBD.", ".DDDBsBssBBBDBD.", "..DDBBBBBBBBDBD."];
+const LEFT_ARM_OUT: PixelMap = [".DBDBBBBBBBBDBBD", ".DBDBsBssBBBDDD.", ".DBDBBBBBBBBDD.."];
+const CODEX_FRONT_WALK: readonly Stride[] = [
+    { torso: RIGHT_ARM_OUT, legs: ["...DBBDDDDBBDD..", "...DDDD...DD...."] },
+    { torso: RIGHT_ARM_OUT, legs: ["...DBBDDDDBBDD..", "...DBBD..DDDD...", "...DDDD........."] },
+    { torso: LEFT_ARM_OUT, legs: ["..DDBBDDDDBBD...", "....DD...DDDD..."] },
+    { torso: LEFT_ARM_OUT, legs: ["..DDBBDDDDBBD...", "...DDDD..DBBD...", ".........DDDD..."] },
+];
+/** Headed right; the far leg is a shade darker. */
+const ARM_DOWN: PixelMap = ["...DBBDbbDBBD...", "...DBBDbbDBBD...", "...DDBBDDBBDD..."];
+const CODEX_SIDE_WALK: readonly Stride[] = [
+    { torso: ["...DBDbbDBBBD...", "...DDbbDBBBBD...", "...DDDDBBBBDD..."], legs: ["..DffD....DBBD..", "..DDD.....DDDD.."] },
+    { torso: ARM_DOWN, legs: ["....DffDBBD.....", ".....DDDBBD.....", ".......DDDDD...."] },
+    { torso: ["...DBBBDbbDBD...", "...DBBBBDbbDD...", "...DDBBBBDDDD..."], legs: ["..DBBD....DffD..", "..DDD.....DDDD.."] },
+    { torso: ARM_DOWN, legs: ["....DBBDffD.....", ".....DDDffD.....", ".......DDDDD...."] },
+];
+function codexWalk(step: number, facing: Facing): PixelMap {
+    const side = facing === "left" || facing === "right";
+    const { torso, legs } = (side ? CODEX_SIDE_WALK : CODEX_FRONT_WALK)[step % 4]!;
+    const head = (side ? CODEX_SIDE : facing === "up" ? CODEX_BACK : CODEX).slice(0, 13);
+    // no ">-" on its back
+    const body = facing === "up" ? torso.map((row) => row.replaceAll("s", "B")) : torso;
+    const frame = [...(legs.length === 2 ? ["................"] : []), ...head, ...body, ...legs];
+    return facing === "left" ? frame.map((row) => [...row].reverse().join("")) : frame;
+}
 const codex: Chibi = {
-    palette: { D: "#1f2f8f", b: "#6f8cff", B: "#4563e6", K: "#151a3a", c: "#62e6f5", s: "#9fb3ff" },
-    frame(pose, step) {
+    // four steps in the time the others take for two
+    walkMs: 125,
+    palette: { D: "#1f2f8f", b: "#6f8cff", B: "#4563e6", f: "#3148b8", K: "#151a3a", c: "#62e6f5", s: "#9fb3ff" },
+    frame(pose, step, facing = "down") {
         if (pose === "sleep") return edit(CODEX, codexFace(["DBKKKKKKKKKKKKBD", "DBKKccKKKKccKKBD", "DBKKKKKKKKKKKKBD"]));
         if (pose === "work") {
             const face = edit(CODEX, codexFace(["DBKKKcKKKKcKKKBD", "DBKKKcKKKKcKKKBD", "DBKKKcKKKKcKKKBD"]));
             return step % 2 ? edit(face, { 13: ".DBDBBBBBBBBDBD.", 14: "DBBDBsBssBBBDBBD" }) : face;
         }
-        if (pose === "walk" && step % 2) return edit(CODEX, { 16: "...DBBDDDDBBD...", 17: "....DD....DDD..." });
-        if (pose === "walk") return edit(CODEX, { 17: "...DDD.....DD..." });
+        if (pose === "walk") return codexWalk(step, facing);
         return CODEX;
     },
 };
