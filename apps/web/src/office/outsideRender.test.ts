@@ -17,7 +17,7 @@ it("reuses one sky and ground through 60 fractional scales and restores the grou
         const renderer = new OutsideRenderer();
         const params = {
             layout: { cols: 1, rows: 1, tiles: [], items: [] }, outside, dark: false, hours: 12,
-            scale: 2, roomDx: 0, roomDy: 0, now: 0, reducedMotion: true,
+            scale: 2, roomDx: 0, roomDy: 0, camPan: { x: 0, y: 0 }, now: 0, reducedMotion: true,
         };
         for (let i = 1; i <= 60; i++) {
             renderer.draw(g, { ...params, zoomGround: layer, roomScale: 2 - i / 100 });
