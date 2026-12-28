@@ -36,6 +36,9 @@ import { AgentPanel } from "./AgentPanel";
 import { assignAgents, bubbleOf, parseAgents, toOfficeSessions, type Agent, type BubbleKind, type OfficeSession } from "./agentsModel";
 import { clampCam, fitCam, type Cam, type View } from "./cameraModel";
 import { chibiFor, type Facing, type Pose } from "./chibis";
+import { activityIcon, drawFlight } from "./flightArt";
+import { flightEnds, flightPhase, REACTION, type Pt } from "./messageFlightModel";
+import { badgeAt, type OfficeLive } from "./officeLiveModel";
 import { puffAt, wroteRecently, zzzAt, type ToolPuff } from "./particlesModel";
 import { deskAtTile, deskTagText } from "./deskConfigModel";
 import { canRemoveItem, counterAt, escapeStep, fits, itemAtPoint, itemsOn, lineTiles, moveItem, paintTile, placeItem, problemsOf, reframe, RISE, removeItem, canRotate, rotateItem, setCounterFinish, setDeskChair, setDeskProject, setEntryDoor } from "./editorModel";
@@ -43,7 +46,7 @@ import { OfficeDeskPanel, OfficeEmptyPanel } from "./OfficeDeskPanel";
 import { OfficeDoorPanel } from "./OfficeDoorPanel";
 import { OfficeItemPanel } from "./OfficeItemPanel";
 import { OfficeEditBar, type Tool } from "./OfficeEditBar";
-import { blockedGrid, entryDoor, FLOOR_WORK, FOOTPRINT, isDeskKind, isDoorKind, isFloorTile, itemBottom, layerOf, placedChair, seatsOf, sizeOf, TILE, tileAt, VOID, WALL, type ChairKind, type CounterFinish, type Item, type ItemKind, type Layout, standsOn } from "./officeModel";
+import { blockedGrid, doorFloorPoint, entryDoor, FLOOR_WORK, FOOTPRINT, isDeskKind, isDoorKind, isFloorTile, itemBottom, layerOf, placedChair, seatsOf, sizeOf, TILE, tileAt, VOID, WALL, type ChairKind, type CounterFinish, type Item, type ItemKind, type Layout, standsOn } from "./officeModel";
 import { officeLayout, withOfficeLayout, withOfficeStyle } from "./officeSettingsModel";
 import { OUTSIDE_VIEW_PAD } from "./outsideModel";
 import { OutsideRenderer } from "./outsideRender";
@@ -143,6 +146,8 @@ const BUBBLE_ICON: Record<BubbleKind, string | null> = { alert: "?", nodesk: "+"
 /** The furniture preview while placing or moving: where it would go and whether it fits there. */
 /** How long the printer runs after a file is written (ms). */
 const PRINT_MS = 4000;
+/** Height an activity badge takes up over a head, in text sizes. */
+const BADGE_H = 1.9;
 
 type Ghost = { kind: ItemKind; rot?: number; finish?: CounterFinish; skin?: string; col: number; row: number; ok: boolean; movingId?: string };
 
@@ -156,8 +161,9 @@ const MARGIN = 4;
 /** A draft step, and where its top-left sits relative to the first draft (to keep the camera still on undo). */
 type Step = { layout: Layout; ox: number; oy: number };
 
-/** `editable` shows the pencil that opens the layout editor (not on the bare full-screen view). */
-export function OfficeView({ styleId, fill = false, editable = false, layout: publicLayout, sessions: publicSessions, agents: publicAgents, publicView = false }: { styleId: string | null; fill?: boolean; editable?: boolean; layout?: Layout; sessions?: readonly OfficeSession[]; agents?: unknown; publicView?: boolean }) {
+/** `editable` shows the pencil that opens the layout editor (not on the bare full-screen view). `live` replaces the real
+ *  tool activity (the showroom plays a made-up one). */
+export function OfficeView({ styleId, fill = false, editable = false, layout: publicLayout, sessions: publicSessions, agents: publicAgents, live: givenLive, publicView = false }: { styleId: string | null; fill?: boolean; editable?: boolean; layout?: Layout; sessions?: readonly OfficeSession[]; agents?: unknown; live?: OfficeLive; publicView?: boolean }) {
     const navigate = useNavigate();
     const pageScheme = useScheme();
     const phone = useMediaQuery(PHONE);
@@ -167,6 +173,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     const labels = useRef<{ x: number; y: number; w: number; h: number }[]>([]);
     const chatter = useRef<{ slot: number; talk: ReturnType<typeof conversation>; show: ReturnType<typeof showAt> }>({ slot: -1, talk: null, show: null });
     const toolPuffs = useStore((s) => s.toolPuffs);
+    const storeLive = useStore((s) => s.officeLive);
+    const officeLive = givenLive ?? storeLive;
     const machineRows = useStore((s) => s.machines);
     const machines = useMemo(() => machineList(machineRows ?? []), [machineRows]);
     const { settings, save } = useAccountSettings(!publicView);
@@ -508,8 +516,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     const ghost = useRef<Ghost | null>(null);
     const chairGhost = useRef<ChairGhost | null>(null);
     const elevatorOpen = useRef(0);
-    const stateRef = useRef({ agents, sessionOf, layout, editing, selected, problems, office, kit, toolPuffs, compactTimes, tokens, dark: scheme === "dark" });
-    stateRef.current = { agents, sessionOf, layout, editing, selected, problems, office, kit, toolPuffs, compactTimes, tokens, dark: scheme === "dark" };
+    const stateRef = useRef({ agents, sessionOf, layout, editing, selected, problems, office, kit, toolPuffs, officeLive, compactTimes, tokens, dark: scheme === "dark" });
+    stateRef.current = { agents, sessionOf, layout, editing, selected, problems, office, kit, toolPuffs, officeLive, compactTimes, tokens, dark: scheme === "dark" };
 
     // the outside: sky, clouds and the tower under the room, on a canvas behind the whole page (nav included)
     const outsideCv = useRef<HTMLCanvasElement>(null);
@@ -769,8 +777,10 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 });
             }
         }
+        /** Heads by session, for the messages that fly between them. */
+        const heads = new Map<string, Pt>();
         if (!editing) {
-            const { agents: as, sessionOf: so, toolPuffs: puffs } = stateRef.current;
+            const { agents: as, sessionOf: so, toolPuffs: puffs, officeLive: doings } = stateRef.current;
             const byId = new Map(as.map((a) => [a.id, a]));
             const slot = Math.floor(wall / CHAT_MS);
             const age = wall % CHAT_MS;
@@ -827,6 +837,14 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const facing = motion?.facing ?? (moving ? w.facing : "down");
                 const sp = chibiSprite(w.harness, pose, beat, facing, stateRef.current.dark, own);
                 const head = { x: w.x * TILE, y: w.y * TILE - sp.h };
+                // someone resting still gets the mail for the session it last worked on
+                const reads = sid ?? a?.lastSessionId;
+                if (reads && !w.closing && (sid || !heads.has(reads))) heads.set(reads, head);
+                // hidden during a comedy routine, whose props need the room over the head
+                const badge = pose === "work" && sid && s?.working && !bubbleEls.current.has(w.id) ? badgeAt(doings.activity[sid], wall) : null;
+                /** Everything else over the head moves up by this much, above the badge. */
+                const lifted = badge ? (BADGE_H * badgeSize()) / scale : 0;
+                if (badge) overhead.push(() => overText(g, tiny() ? "" : badge, head.x, head.y - 5, badgeSize(), 1, true, undefined, activityIcon(badge)));
                 if (live && !liveCompact) {
                     liveCompact = true;
                     comment = undefined;
@@ -834,7 +852,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 if (live?.label || (!liveCompact && speaking)) {
                     const text = live ? "/compact" : speaking!;
                     const size = Math.max(11 * dpr, Math.min(16 * dpr, scale * 3.5));
-                    const y = head.y - (motion ? show?.trick === "duck" ? 16 : 6 : 0) - Math.max(8, (size + 5 * dpr) / scale);
+                    const y = head.y - lifted - (motion ? show?.trick === "duck" ? 16 : 6 : 0) - Math.max(8, (size + 5 * dpr) / scale);
                     comment = () => overText(g, text, head.x, y, size, 1, true, w.id);
                 }
                 // eating or drinking right there, working or dozing
@@ -847,7 +865,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                     const size = Math.max(10, Math.min(15, scale * 3.5));
                     overhead.push(() => overText(g, t(line.text), at.x, at.y - 6, size, 1, true));
                 }
-                if (pose === "work" && sid && puffs[sid]?.length) overhead.push(() => drawPuffs(g, puffs[sid]!, head.x, head.y));
+                if (pose === "work" && sid && puffs[sid]?.length) overhead.push(() => drawPuffs(g, puffs[sid]!, head.x, head.y - lifted));
                 else if (pose === "sleep" && !speaking && !live && !reducedMotion.current) overhead.push(() => drawZzz(g, head.x, head.y, Date.now() + (w.id.length * 397 + w.id.charCodeAt(w.id.length - 1) * 131)));
                 // sitting or standing on top of furniture is drawn over it; standing beside it sorts by feet
                 const onTop = !doing || doing.act === "tv" || doing.act === "run" || doing.act === "nap";
@@ -916,6 +934,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         }
         if (!editing && stateRef.current.dark) drawLights(g, layout, lightsOf(layout, deskActivity, season));
         labels.current.length = 0;
+        if (!editing) drawFlights(g, layout, heads, wall, overhead);
         // overhead text is drawn crisp for the settled scale; a pinch in between would balloon it, so it waits
         if (!roomEl.current?.hasAttribute("data-zooming")) overhead.forEach((d) => d());
         if (editing) {
@@ -923,8 +942,39 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         }
     }
 
-    /** Overhead text in device pixels (crisp at any zoom), centered on art point (x, y). */
-    function overText(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, alpha: number, pill: boolean, speakerId?: string) {
+    /** Messages under way between agents; what is said about them goes on top with the other overhead text. */
+    function drawFlights(g: CanvasRenderingContext2D, l: Layout, heads: ReadonlyMap<string, Pt>, wall: number, overhead: (() => void)[]) {
+        const floor = doorFloorPoint(l);
+        const door = { x: floor.x * TILE, y: (floor.y - 1) * TILE };
+        const size = badgeSize();
+        for (const flight of stateRef.current.officeLive.flights) {
+            const at = flightPhase(flight.at, wall);
+            const ends = at && flightEnds(flight, heads, door);
+            if (!ends) continue;
+            const spot = drawFlight(g, flight.kind, ends.from, ends.to, at, wall, reducedMotion.current);
+            if (at.phase === "fly") {
+                // under the cargo when it flies along the top of the room
+                const away = 8 + size / scale;
+                if (!tiny()) overhead.push(() => overText(g, flight.label, spot.x, spot.y < 2 * away ? spot.y + away : spot.y - away, size, 1, true));
+            } else if (ends.met) {
+                const rise = Math.min(1, at.t * 6);
+                overhead.push(() => overText(g, REACTION[flight.kind], ends.to.x, ends.to.y - 5 - (rise * BADGE_H * size) / scale, size * 1.1, at.t > 0.8 ? (1 - at.t) * 5 : rise, true));
+            }
+        }
+    }
+
+    /** Zoomed out so far (a phone showing the whole room) that badges are only an icon. */
+    function tiny() {
+        return scale < 2 * dpr;
+    }
+
+    /** Text size of badges and flight labels, in device pixels. */
+    function badgeSize() {
+        return Math.max((tiny() ? 6 : 10) * dpr, scale * 2.6);
+    }
+
+    /** Overhead text in device pixels (crisp at any zoom), centered on art point (x, y), with an icon in front if given. */
+    function overText(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, alpha: number, pill: boolean, speakerId?: string, icon?: Sprite) {
         const { tokens: tk } = stateRef.current;
         const shown = tk.textCase === "uppercase" ? text.toUpperCase() : text;
         g.save();
@@ -935,7 +985,9 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         g.textBaseline = "middle";
         const dx = Math.round(x * scale);
         const dy = Math.round(y * scale);
-        const w = pill ? Math.ceil(g.measureText(shown).width) + Math.round(size * 0.9) : size;
+        const iconPx = icon ? Math.max(1, Math.round((size * 0.8) / icon.h)) : 0;
+        const iconW = icon ? icon.w * iconPx + (shown ? Math.round(size * 0.4) : 0) : 0;
+        const w = pill ? Math.ceil(g.measureText(shown).width) + iconW + Math.round(size * 0.9) : size;
         const h = Math.round(size * 1.5);
         if (speakerId) {
             // Reserve the CSS maximum for session bubbles without reading DOM layout every frame.
@@ -963,7 +1015,11 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
             g.strokeText(shown, dx, dy + 1);
         }
         g.fillStyle = tk.ink;
-        g.fillText(shown, dx, dy + 1);
+        g.fillText(shown, dx + iconW / 2, dy + 1);
+        if (icon) {
+            g.imageSmoothingEnabled = false;
+            g.drawImage(icon.img, Math.round(dx - w / 2 + size * 0.45), Math.round(dy - (icon.h * iconPx) / 2), icon.w * iconPx, icon.h * iconPx);
+        }
         g.restore();
     }
 

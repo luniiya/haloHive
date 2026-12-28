@@ -15,6 +15,13 @@ describe("toolLabel", () => {
         expect(toolLabel("Frobnicate", {})).toBe("FROBNICATE");
     });
 
+    it("names calls to other agents instead of the raw tool", () => {
+        expect(toolLabel("mcp__halohive__session_message_send", { sessionId: "s2", message: "hi" })).toBe("MESSAGE");
+        expect(toolLabel("mcp__halohive__action_execute", { actionId: "session.spawn_new", input: {} })).toBe("SPAWN");
+        expect(toolLabel("mcp__halohive__session_status_get", { sessionId: "s2" })).toBe("CHECK");
+        expect(toolLabel("mcp__halohive__session_stop", { sessionId: "s2" })).toBe("STOP");
+    });
+
     it("keeps long targets short", () => {
         expect(toolLabel("Write", { file_path: "a/averyveryverylongfilename.tsx" }).length).toBeLessThanOrEqual(6 + 18);
     });

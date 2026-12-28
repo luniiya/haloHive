@@ -3,6 +3,7 @@
 
 import { toolSummary } from "@/transcript/toolSummary";
 import { buildTranscript } from "@/transcript/transcriptModel";
+import { agentCall, type AgentCallKind } from "./messageFlightModel";
 
 /** A tool call as the office shows it: a short label and when it arrived (ms). */
 export type ToolPuff = { key: string; label: string; at: number };
@@ -25,10 +26,19 @@ const VERBS: [RegExp, string][] = [
 
 const short = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
+const bareName = (name: string) => name.replace(/^mcp__[^_]+(?:_[^_]+)*?__/, "");
+const AGENT_VERBS: Record<AgentCallKind, string> = { message: "MESSAGE", spawn: "SPAWN", inspect: "CHECK" };
+
+/** What a tool does in one word ("EDIT", "RUN", "WEB"), or null when we don't know the tool. */
+export function toolVerb(name: string, input: unknown): string | null {
+    const call = agentCall(name, input);
+    if (call) return call.label === "stop!" ? "STOP" : AGENT_VERBS[call.kind];
+    return VERBS.find(([re]) => re.test(bareName(name)))?.[1] ?? null;
+}
+
 /** "EDIT main.go", "RUN yarn", "SEARCH useStore": a verb for the tool and the file name or first word of what it works on. */
 export function toolLabel(name: string, input: unknown): string {
-    const bare = name.replace(/^mcp__[^_]+(?:_[^_]+)*?__/, "");
-    const verb = VERBS.find(([re]) => re.test(bare))?.[1] ?? short(bare.toUpperCase(), 12);
+    const verb = toolVerb(name, input) ?? short(bareName(name).toUpperCase(), 12);
     const arg = toolSummary(input).trim();
     if (!arg) return verb;
     const looksPath = /^[~./]?[^\s]*\/[^\s]*$/.test(arg) || /^[^\s/]+\.[a-z0-9]{1,6}$/i.test(arg);
