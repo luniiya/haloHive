@@ -1,10 +1,11 @@
 // The little lamps both styles share. What they cast after dark is in lightsModel.
 
+import { auraLampArt, type AuraLampKind } from "./auraLamps";
 import { Painter } from "./paint";
 import type { ItemSprite } from "./styles/types";
 
 const SHADOW = "rgba(20, 16, 30, 0.14)";
-export type LampKind = "mushroomLamp" | "moonLamp" | "lantern" | "starLamp";
+export type LampKind = "mushroomLamp" | "moonLamp" | "lantern" | "starLamp" | AuraLampKind;
 
 function lampBase(h: number, line: string): Painter {
     return new Painter(16, h)
@@ -80,4 +81,4 @@ function star(line: string): ItemSprite {
     };
 }
 
-export const lampArt = (line: string): Record<LampKind, ItemSprite> => ({ mushroomLamp: mushroom(line), moonLamp: moon(line), lantern: lantern(line), starLamp: star(line) });
+export const lampArt = (line: string): Record<LampKind, ItemSprite> => ({ mushroomLamp: mushroom(line), moonLamp: moon(line), lantern: lantern(line), starLamp: star(line), ...auraLampArt(line) });

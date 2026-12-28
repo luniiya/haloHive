@@ -25,7 +25,7 @@ import { compactAt } from "./compactModel";
 import { toasterLine } from "./toasterTalk";
 import { antic, drawHeld, drawServed } from "./held";
 import { seasonPiece } from "./centerpiece";
-import { drawLights, lightsOf } from "./lightsModel";
+import { drawAuras, drawLights, lightsOf } from "./lightsModel";
 import { drawGarlands, drawHat, NIGHT_SHADE } from "./seasonArt";
 import { hatFor, previewSeason, seasonFor } from "./seasonModel";
 import { dimSprite } from "./styles/night";
@@ -654,6 +654,10 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
             const wrote = wroteRecently(stateRef.current.toolPuffs, now, PRINT_MS);
             for (const it of layout.items) if (it.kind === "printer") deskActivity.set(it.id, wrote ? "working" : "empty");
         }
+        // dressed up for whatever is being celebrated (not while furnishing)
+        const season = editing ? "none" : seasonNow();
+        const lights = editing ? [] : lightsOf(layout, deskActivity, season, reducedMotion.current ? 0 : tick);
+        drawAuras(g, layout, lights, stateRef.current.dark);
         const drawItem = (it: Item, alpha = 1, bringCounter = true) => {
             const onTop = layerOf(it.kind) === "counter";
             // an appliance never floats: over bare floor it shows the counter it will bring along
@@ -715,8 +719,6 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         const moving = gh?.movingId ? layout.items.find((i) => i.id === gh.movingId) : undefined;
         const riding = moving ? itemsOn(layout, moving) : [];
         for (const it of layout.items) drawItem(it, it === moving || riding.includes(it) ? 0.35 : 1);
-        // dressed up for whatever is being celebrated (not while furnishing)
-        const season = editing ? "none" : seasonNow();
         drawGarlands(g, layout, season, tick, hold);
         if (gh) drawItem({ id: "ghost", kind: gh.kind, col: gh.col, row: gh.row, chair: placedChair(gh.kind), finish: gh.finish, skin: gh.skin }, 0.75);
         // a counter on the move carries what stands on it
@@ -867,7 +869,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
             g.fillRect(0, 0, artW, artH);
             g.globalCompositeOperation = "source-over";
         }
-        if (!editing && stateRef.current.dark) drawLights(g, layout, lightsOf(layout, deskActivity, season));
+        if (!editing && stateRef.current.dark) drawLights(g, layout, lights);
         labels.current.length = 0;
         // overhead text is drawn crisp for the settled scale; a pinch in between would balloon it, so it waits
         if (!roomEl.current?.hasAttribute("data-zooming")) overhead.forEach((d) => d());
