@@ -1,4 +1,4 @@
-// What a clicked agent shows: its conversation while it is busy, else its ID card. A side panel on desktop, a popup on a phone.
+// What a clicked agent shows: its conversation while it is busy, else its ID card; with either, its inventory. A card floating over the room on desktop, a popup on a phone.
 
 import { useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router";
@@ -14,6 +14,8 @@ import { TranscriptList } from "@/ui/TranscriptList";
 import { need } from "./activityModel";
 import { showsConversation, type Mood } from "./agentCardModel";
 import { chibiFor } from "./chibis";
+import { InventoryGrid } from "./InventoryGrid";
+import type { Bag, Collectible } from "./inventoryModel";
 import { canvas } from "./paint";
 
 const MOOD_LABEL: Record<Mood, MessageKey> = { needsYou: "statusNeedsYou", working: "statusWorking", idle: "agentIdle", resting: "agentResting" };
@@ -53,7 +55,9 @@ function Needs({ agentId }: { agentId: string }) {
     );
 }
 
-export function AgentPanel({ agentId, sessionId, harness, mood, phone, onClose }: { agentId: string; sessionId: string | null; harness: string; mood: Mood; phone: boolean; onClose: () => void }) {
+type Props = { agentId: string; sessionId: string | null; harness: string; mood: Mood; phone: boolean; bag?: Bag; onToggleItem: (item: Collectible) => void; onClose: () => void };
+
+export function AgentPanel({ agentId, sessionId, harness, mood, phone, bag, onToggleItem, onClose }: Props) {
     const row = useStore((s) => sessionId ? s.sessions[sessionId] : undefined);
     const messages = useStore((s) => sessionId ? s.transcripts[sessionId]?.messages : undefined);
     const meta = useMemo(() => parseMetadata(row?.metadata), [row?.metadata]);
@@ -63,7 +67,10 @@ export function AgentPanel({ agentId, sessionId, harness, mood, phone, onClose }
     }, [chat, sessionId]);
     const items = useMemo(() => buildTranscript(messages ?? []).items.slice(-40), [messages]);
     const end = useRef<HTMLDivElement>(null);
-    useEffect(() => end.current?.scrollIntoView?.({ block: "end" }), [items]);
+    useEffect(() => {
+        // braces: newer browsers return a promise here, which React would take for a cleanup
+        end.current?.scrollIntoView?.({ block: "end" });
+    }, [items]);
 
     const title = sessionId ? sessionTitle(meta) || sessionId.slice(0, 8) : null;
     const name = agentName(harness);
@@ -78,6 +85,7 @@ export function AgentPanel({ agentId, sessionId, harness, mood, phone, onClose }
             {t("agentOpen")}
         </Link>
     );
+    const inventory = bag && <InventoryGrid bag={bag} onToggle={onToggleItem} />;
     const card = (
         <div className="agent-card" data-testid="agent-card">
             <Portrait harness={harness} />
@@ -85,6 +93,7 @@ export function AgentPanel({ agentId, sessionId, harness, mood, phone, onClose }
             {status}
             {(mood === "idle" || mood === "resting") && <Needs agentId={agentId} />}
             {title && <p className="agent-task">{title}</p>}
+            {inventory}
             <dl>
                 {meta.host && (
                     <>
@@ -111,12 +120,12 @@ export function AgentPanel({ agentId, sessionId, harness, mood, phone, onClose }
 
     if (phone)
         return (
-            <Dialog title={name} onClose={onClose} testId="agent-popup">
+            <Dialog title={name} onClose={onClose} testId="agent-popup" closeButton>
                 {card}
             </Dialog>
         );
     return (
-        <aside className="side-panel" data-testid="agent-panel" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+        <aside className="side-panel office-desk-panel office-agent-panel" data-testid="agent-panel" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
             <div className="panel-head">
                 <h2 className="panel-title">
                     <span>{chat ? title : name}</span>
@@ -133,6 +142,7 @@ export function AgentPanel({ agentId, sessionId, harness, mood, phone, onClose }
                         </div>
                         <div ref={end} />
                     </div>
+                    {inventory}
                     <div className="agent-chat-foot">
                         {status}
                         {open}
