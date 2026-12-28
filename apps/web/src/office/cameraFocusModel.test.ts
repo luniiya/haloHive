@@ -121,3 +121,11 @@ describe("stepFocus", () => {
         expect(stepFocus(fitCam(view), null, target, view, 0.016, true)).toMatchObject({ cam: target, landed: true });
     });
 });
+
+it("eases back to the exact fractional wheel zoom after an agent close-up", () => {
+    const saved = { ...userCam, scale: 4.137 };
+    const focus = focusOn(null, "worker", saved);
+    const near = fly(saved, focusTarget(focus, carded, { x: 180, y: 120 })!, carded).state.cam;
+    const back = focusTarget(unfocus(focus, near), view, null)!;
+    expect(fly(near, back, view).state.cam).toEqual(saved);
+});

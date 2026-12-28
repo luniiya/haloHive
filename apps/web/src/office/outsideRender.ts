@@ -401,6 +401,8 @@ export type OutsideDrawParams = {
     scale: number;
     /** The room's scale when a pinch has it in between whole steps (the tower follows it); defaults to `scale`. */
     roomScale?: number;
+    /** During zoom the cached ground moves with the room, leaving the sky stationary. */
+    zoomGround?: HTMLElement | null;
     /** Top-left of the office room on the outside canvas, in integer device pixels. */
     roomDx: number;
     roomDy: number;
@@ -473,7 +475,8 @@ export class OutsideRenderer {
         }
 
         // how far below layout y=0 the viewport reaches (in art pixels), quantized to story steps to avoid thrashing on tiny pans
-        const neededArtY = Math.ceil((ch - roomDy) / rs) + STORY_H;
+        // Reserve enough depth for zooming out to one device pixel per art pixel.
+        const neededArtY = params.zoomGround ? layout.rows * TILE + ch : Math.ceil((ch - roomDy) / rs) + STORY_H;
         const quantizedMaxY = Math.max(layout.rows * TILE, Math.ceil(neededArtY / (STORY_H * 2)) * (STORY_H * 2));
         if (ground && (this.facadeLayout !== layout || this.facadeKey !== themeKey || quantizedMaxY > this.facadeMaxY || !this.facadeSprite)) {
             this.facadeLayout = layout;
@@ -516,6 +519,12 @@ export class OutsideRenderer {
 
         if (!ground || !this.facadeSprite) return;
         // 3. What the room stands on (skyscraper, cloud) locked pixel-for-pixel to the office room's exact device-pixel origin
+        if (params.zoomGround) {
+            const { img } = this.facadeSprite;
+            img.style.transform = `translate(${-ground.pad}px, ${-ground.pad}px)`;
+            params.zoomGround.replaceChildren(img);
+            return;
+        }
         g.setTransform(rs, 0, 0, rs, roomDx, roomDy);
         g.drawImage(this.facadeSprite.img, -ground.pad, -ground.pad);
 

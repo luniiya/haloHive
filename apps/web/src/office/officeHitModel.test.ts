@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentAtPoint, pastDragThreshold } from "./officeHitModel";
+import { agentAtPoint, clientToTile, pastDragThreshold } from "./officeHitModel";
 
 describe("office canvas selection", () => {
     const rect = { left: -20, top: 30, width: 400, height: 200 };
@@ -28,4 +28,18 @@ describe("office canvas selection", () => {
         expect(pastDragThreshold(start, moves[2]!, false)).toBe(true);
         expect(pastDragThreshold(start, { x: 18, y: 18 }, true)).toBe(true);
     });
+});
+
+it("maps fractional displayed bounds to the same agent and editor tile on either side of an edge", () => {
+    const agent = { id: "worker", left: 32, top: 16, width: 16, height: 16 };
+    for (let i = 1; i <= 60; i++) {
+        const k = (2 + i / 100) / 1.5;
+        const rect = { left: -20.5, top: 10.25, width: 160 * k, height: 80 * k };
+        for (const dx of [-0.01, 0.01]) {
+            const x = rect.left + (32 + dx) * k;
+            const y = rect.top + 20 * k;
+            expect(agentAtPoint([agent], { x, y }, rect, 160, 80)).toBe(dx < 0 ? null : "worker");
+            expect(clientToTile({ clientX: x, clientY: y }, rect, 10, 5)).toMatchObject({ col: dx < 0 ? 1 : 2, row: 1 });
+        }
+    }
 });

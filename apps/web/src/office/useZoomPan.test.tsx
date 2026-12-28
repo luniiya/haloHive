@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { fitCam, type Cam } from "./cameraModel";
+import { officeFrame } from "./framePace";
 import { useZoomPan, type LiveCam } from "./useZoomPan";
 
 const view = { w: 800, h: 600, dpr: 1, artW: 400, artH: 200 };
@@ -123,4 +124,27 @@ it("accumulates quick shortcuts and lets a wheel interrupt the animation", () =>
     el.dispatchEvent(new WheelEvent("wheel", { deltaY: -1 }));
     vi.runAllTimers();
     expect(camera.current.cam.scale).toBeGreaterThan(6.25);
+});
+
+it.each([false, true])("shares one snapshot and one camera commit over 60 fractional ticks (pinch %s)", (ctrlKey) => {
+    const bounds = vi.spyOn(el, "getBoundingClientRect");
+    let drawn = 0;
+    let frozen = false;
+    for (let i = 1; i <= 60; i++) {
+        el.dispatchEvent(new WheelEvent("wheel", { ctrlKey, deltaY: ctrlKey ? -0.1 : -0.5, clientX: 180, clientY: 210 }));
+        const c = live.current.cam!;
+        expectAnchor(c, 180, 210);
+        const zooming = c.scale !== camera.current.cam.scale;
+        const paint = officeFrame(i * 16, drawn, true, frozen, zooming);
+        expect(paint).toBe(i === 1 ? "scene" : "transform");
+        if (paint === "scene") drawn = i * 16;
+        frozen = zooming;
+    }
+    expect(bounds).toHaveBeenCalledOnce();
+    expect(save).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    expect(save).toHaveBeenCalledOnce();
+    expect(camera.current.cam.scale).toBeCloseTo(4 * Math.exp(0.06));
+    expect(Math.round(camera.current.cam.scale)).toBe(initial.scale);
+    expect(officeFrame(drawn + 1, drawn, false, frozen, false)).toBe("scene");
 });

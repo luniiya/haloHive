@@ -68,9 +68,9 @@ import { localHours } from "./skyModel";
 import { mapSprite, type Sprite } from "./paint";
 import { officeFor, useOfficePacks } from "./packs";
 import type { DeskActivity, Scheme, StyleKit } from "./styles/types";
-import { dueFrame } from "./framePace";
+import { officeFrame } from "./framePace";
 import { stayOf } from "./stayModel";
-import { agentAtPoint, type AgentBounds } from "./officeHitModel";
+import { agentAtPoint, clientToTile, type AgentBounds } from "./officeHitModel";
 import { useZoomPan, type LiveCam } from "./useZoomPan";
 import { retarget, shouldElevatorOpen, stepElevatorOpen, type Walker } from "./walkModel";
 
@@ -729,18 +729,17 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     // the room is moved here, not through React, so a drag or pinch never waits for a render. Its canvas keeps the
     // settled scale; an in-between pinch scale stretches it with CSS while the camera moves.
     const roomEl = useRef<HTMLDivElement>(null);
+    const zoomGround = useRef<HTMLDivElement>(null);
+    const placed = useRef("");
     const placeRoom = () => {
         const el = roomEl.current;
-        const canvas = cv.current;
-        if (!el || !canvas) return false;
+        if (!el) return false;
         const c = camNow();
-        const base = canvas.width / Math.max(1, stateRef.current.layout.cols * TILE);
         const at = roomAt(c);
-        const k = c.scale / base;
-        const tf = `translate(${at.x / dpr}px, ${at.y / dpr}px)` + (Math.abs(k - 1) > 1e-4 ? ` scale(${k})` : "");
-        // A wheel gesture can finish without changing the backing canvas size.
-        el.toggleAttribute("data-zooming", Math.abs(c.scale - camRef.current.cam.scale) > 1e-4);
-        if (el.style.transform === tf) return false;
+        const tf = `translate3d(${at.x / dpr}px, ${at.y / dpr}px, 0) scale(${c.scale / scale})`;
+        // CSSOM rounds fractional values on readback. Compare our own strings instead.
+        if (placed.current === tf) return false;
+        placed.current = tf;
         el.style.transform = tf;
         return true;
     };
@@ -754,6 +753,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         let raf = 0;
         let last = Date.now();
         let drawn = -Infinity;
+        let frozen = false;
+        const ground = zoomGround.current;
         let stepped = performance.now();
         const frame = (now: number) => {
             raf = requestAnimationFrame(frame);
@@ -763,8 +764,15 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
             stepCamera(Math.min(0.1, Math.max(0, (now - stepped) / 1000)));
             stepped = now;
             const moved = placeRoom();
-            const due = dueFrame(now, drawn);
-            if (!due && !moved) return;
+            // Paint once without labels and detach the tower from the sky. Subsequent
+            // zoom frames only move the common CSS layer, including its hit targets.
+            const zooming = camNow().scale !== camRef.current.cam.scale;
+            const paint = officeFrame(now, drawn, moved, frozen, zooming);
+            if (paint === "transform") return;
+            const due = paint === "scene";
+            frozen = zooming;
+            roomEl.current?.toggleAttribute("data-zooming", zooming);
+            if (!zooming && ground?.firstChild) ground.replaceChildren();
             if (due) {
                 drawn = now;
                 const wall = Date.now();
@@ -784,7 +792,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const rect = wrap.current?.getBoundingClientRect();
                 const roomDx = Math.round((rect?.left ?? 0) * dpr) + at.x;
                 const roomDy = Math.round((rect?.top ?? 0) * dpr) + at.y;
-                outside.current.draw(og, { layout: st.layout, outside: st.office.outside, dark: st.dark, hours: localHours(new Date()), season: seasonNow(), scale, roomScale: c.scale, roomDx, roomDy, now: Date.now(), reducedMotion: reducedMotion.current });
+                outside.current.draw(og, { zoomGround: zooming ? ground : null, layout: st.layout, outside: st.office.outside, dark: st.dark, hours: localHours(new Date()), season: seasonNow(), scale, roomScale: c.scale, roomDx, roomDy, now: Date.now(), reducedMotion: reducedMotion.current });
             }
             if (!due) return;
             draw(g, kit, now);
@@ -799,7 +807,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         raf = requestAnimationFrame(frame);
         return () => cancelAnimationFrame(raf);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [kit, scale, tokens.backdrop]);
+    }, [kit, scale, dpr, artW, artH, page.w, page.h, tokens.backdrop]);
 
     function seasonNow() {
         return preview.current ?? seasonFor(new Date());
@@ -1354,10 +1362,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
 
     /** The art tile under a pointer (may be outside the room). */
     const tileOf = (e: { clientX: number; clientY: number }) => {
-        const rect = cv.current!.getBoundingClientRect();
-        const x = ((e.clientX - rect.left) / rect.width) * layout.cols;
-        const y = ((e.clientY - rect.top) / rect.height) * layout.rows;
-        return { col: Math.floor(x), row: Math.floor(y), x, y };
+        return clientToTile(e, cv.current!.getBoundingClientRect(), layout.cols, layout.rows);
     };
 
     // edit gestures: painting, placing and dragging furniture claim the pointer before the camera sees it; a press on
@@ -1562,6 +1567,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
             >
                 <canvas ref={outsideCv} className="office-outside" width={Math.max(1, Math.round(page.w * dpr))} height={Math.max(1, Math.round(page.h * dpr))} aria-hidden />
                 <div className="office-room" ref={roomEl} style={{ width: (artW * scale) / dpr, height: (artH * scale) / dpr }}>
+                    <div className="office-zoom-ground" ref={zoomGround} aria-hidden style={{ transform: `scale(${scale / dpr})` }} />
                     <canvas
                         ref={cv}
                         width={artW * scale}
