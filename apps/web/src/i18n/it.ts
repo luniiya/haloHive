@@ -141,6 +141,8 @@ export const it: Messages = {
     used: "usato",
     usagePaceOver: "Troppo veloce: finisce prima del reset",
     usagePaceOn: "In linea",
+    usageAtLimit: "Quota esaurita o quasi",
+    usageWeeklySpare: "C’è margine questa settimana",
     usagePaceUnder: "C'è margine",
     usageLimits: "Limiti di utilizzo",
     contextUsed: "Contesto usato",

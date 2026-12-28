@@ -10,6 +10,7 @@ import { organizationApi, type OrgSnapshot } from "@/api/organization";
 import { connectUpdates, RpcCallError, type UpdatesConnection } from "@/api/socket";
 import { ABORT_REASON, messageMeta, parseMeta, readControls } from "@/sessions/controlsModel";
 import { decisionMethod, type PermissionDecision } from "@/sessions/permissionModel";
+import { atLimit } from "@/sessions/usagePaceModel";
 import { planMeters, subscriptionTiles, type PlanMeter, type SubscriptionTile } from "@/sessions/usageModel";
 import { viewedCursor } from "@/sessions/inboxModel";
 import { newOrgId, orgIndex, parseLabels } from "@/sessions/organizationModel";
@@ -451,6 +452,11 @@ export async function loadPlanUsage(ids: readonly string[], updatedAt: number) {
             try {
                 const res = await usageApi.get(id);
                 const meters = planMeters(res.content?.v);
+                // The composer can learn about exhaustion or recovery before the sidebar polls.
+                const now = Date.now();
+                const tile = state.subscriptions?.find((item) => item.id === id);
+                const exhausted = meters.some((m) => atLimit(m, now));
+                if (exhausted !== Boolean(tile?.meters.some((m) => atLimit(m, now)))) void loadSubscriptions();
                 set((s) => ({ planUsage: { ...s.planUsage, [id]: { meters, loadedAt: Math.max(Date.now(), updatedAt) } } }));
             } catch {
                 // no plan data for this account; the ring stays hidden

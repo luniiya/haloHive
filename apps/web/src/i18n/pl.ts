@@ -141,6 +141,8 @@ export const pl: Messages = {
     used: "zużyte",
     usagePaceOver: "Za szybko: skończy się przed resetem",
     usagePaceOn: "W normie",
+    usageAtLimit: "Limit osiągnięty lub bliski",
+    usageWeeklySpare: "Masz zapas na ten tydzień",
     usagePaceUnder: "Jest zapas",
     usageLimits: "Limity użycia",
     contextUsed: "Użyty kontekst",

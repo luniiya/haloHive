@@ -141,6 +141,8 @@ export const ja: Messages = {
     used: "使用",
     usagePaceOver: "ペースが速すぎ：リセット前に尽きます",
     usagePaceOn: "ペース通り",
+    usageAtLimit: "上限に到達、または残りわずか",
+    usageWeeklySpare: "今週の利用枠に余裕があります",
     usagePaceUnder: "余裕あり",
     usageLimits: "使用制限",
     contextUsed: "使用中のコンテキスト",

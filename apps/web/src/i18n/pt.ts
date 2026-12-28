@@ -141,6 +141,8 @@ export const pt: Messages = {
     used: "usado",
     usagePaceOver: "Rápido demais: acaba antes da renovação",
     usagePaceOn: "No ritmo",
+    usageAtLimit: "Cota esgotada ou quase",
+    usageWeeklySpare: "Há folga na cota semanal",
     usagePaceUnder: "Há folga",
     usageLimits: "Limites de uso",
     contextUsed: "Contexto usado",

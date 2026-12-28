@@ -141,6 +141,8 @@ export const ca: Messages = {
     used: "usat",
     usagePaceOver: "Massa ràpid: s'acabarà abans del reinici",
     usagePaceOn: "Al ritme",
+    usageAtLimit: "Quota esgotada o gairebé esgotada",
+    usageWeeklySpare: "Queda marge aquesta setmana",
     usagePaceUnder: "Hi ha marge",
     usageLimits: "Límits d'ús",
     contextUsed: "Context usat",

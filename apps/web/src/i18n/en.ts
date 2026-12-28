@@ -139,6 +139,8 @@ export const en = {
     used: "used",
     usagePaceOver: "Ahead of pace: runs out before the reset",
     usagePaceOn: "On pace",
+    usageAtLimit: "Quota at or near limit",
+    usageWeeklySpare: "Weekly quota to spare",
     usagePaceUnder: "Room to spare",
     usageLimits: "Usage limits",
     contextUsed: "Context used",

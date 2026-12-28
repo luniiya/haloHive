@@ -23,7 +23,7 @@ export type SessionRow = {
     /** Message seq of the last finished turn; unseen while it is above `lastViewedSessionSeq`. */
     latestReadyEventSeq?: number | null;
     latestReadyEventAt?: number | null;
-    lastRuntimeIssue?: { v?: number; scope?: string; status?: string; message?: string } | null;
+    lastRuntimeIssue?: { v?: number; scope?: string; status?: string; message?: string; source?: string; usageLimit?: { resetAtMs?: number | null } } | null;
     runtimeActivityActiveCount?: number;
     /** "active" while the agent is mid-turn ("idle"/"unknown" otherwise). */
     runtimeActivityState?: string | null;

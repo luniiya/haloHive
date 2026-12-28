@@ -141,6 +141,8 @@ export const zhHant: Messages = {
     used: "已用",
     usagePaceOver: "太快：重置前會用完",
     usagePaceOn: "進度正常",
+    usageAtLimit: "額度已用盡或即將用盡",
+    usageWeeklySpare: "本週額度充裕",
     usagePaceUnder: "還有餘裕",
     usageLimits: "用量限制",
     contextUsed: "已用內容",
