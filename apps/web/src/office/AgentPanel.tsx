@@ -18,7 +18,7 @@ import { showsConversation, type Mood } from "./agentCardModel";
 import { chibiFor } from "./chibis";
 import { InventoryGrid } from "./InventoryGrid";
 import type { Bag, Collectible } from "./inventoryModel";
-import { mapSprite, Painter } from "./paint";
+import { chibiSpriteMap, Painter } from "./paint";
 import { stayText, type Stay } from "./stayModel";
 
 const MOOD_LABEL: Record<Mood, MessageKey> = { needsYou: "statusNeedsYou", working: "statusWorking", idle: "agentResting", asleep: "agentIdle", resting: "agentResting" };
@@ -28,13 +28,15 @@ function Portrait({ look, accessory }: { look: string; accessory: Accessory | nu
     const src = useMemo(() => {
         const chibi = chibiFor(look);
         const frame = chibi.frame("idle", 0);
-        const sp = mapSprite(frame, chibi.palette);
+        const sp = chibiSpriteMap(chibi, "idle", 0);
         if (!accessory) return sp.img.toDataURL();
         // as much room around it as the accessory sticks out
         const px = accessoryPixels(accessory, seenHead(chibi, frame, "idle", "down"), 0);
         const side = Math.max(0, ...px.map((p) => Math.max(-p.x, p.x + 1 - sp.w)));
         const over = Math.max(0, ...px.map((p) => -p.y));
-        const p = new Painter(sp.w + 2 * side, sp.h + over).image(sp.img, side, over);
+        const scale = sp.img.width / sp.w;
+        const p = new Painter((sp.w + 2 * side) * scale, (sp.h + over) * scale).image(sp.img, side * scale, over * scale);
+        p.g.scale(scale, scale);
         drawAccessory(p.g, px, side, over, false);
         return p.done().img.toDataURL();
     }, [look, accessory]);

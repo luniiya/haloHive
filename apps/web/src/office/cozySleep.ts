@@ -84,13 +84,15 @@ export function tuckIn(sp: Sprite, lie: Lie, chin: number, room: number, breath:
 }
 
 function paintBed(sp: Sprite, lie: Lie, bed: Bed, fabric: (typeof BLANKETS)[number]): Tucked {
-    const p = new Painter(bed.w, bed.h);
-    if (lie === "right") p.g.setTransform(-1, 0, 0, 1, bed.w, 0);
+    const scale = sp.img.width / sp.w;
+    const p = new Painter(bed.w * scale, bed.h * scale);
+    p.g.scale(scale, scale);
+    if (lie === "right") p.g.transform(-1, 0, 0, 1, bed.w, 0);
     p.map(bed.pillow.x, bed.pillow.y, bed.pillow.map, PILLOW);
     const shown = Math.min(sp.h, bed.shown);
-    for (let x = 0; x < sp.w; x++) p.g.drawImage(sp.img, x, 0, 1, shown, bed.body.x + x, bed.body.y + (lie === "up" ? 0 : lean(x, sp.w)), 1, shown);
+    for (let x = 0; x < sp.w; x++) p.g.drawImage(sp.img, x * scale, 0, scale, shown * scale, bed.body.x + x, bed.body.y + (lie === "up" ? 0 : lean(x, sp.w)), 1, shown);
     p.map(bed.blanket.x, bed.blanket.y, bed.blanket.map, fabric);
-    return { ...p.done(), body: bed.body };
+    return { img: p.c, w: bed.w, h: bed.h, body: bed.body };
 }
 
 /** Top-left (art pixels) of a sleeper's sprite on place `n` of a couch. */

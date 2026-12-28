@@ -1,7 +1,7 @@
-// Tiny pixel painter on offscreen canvases. Everything is drawn at 1 canvas pixel = 1 art pixel;
+// Tiny pixel painter on offscreen canvases. Chibis can use two canvas pixels per office pixel.
 // the office view scales it up with smoothing off.
 
-import type { Ink, PixelMap } from "./chibis";
+import type { Chibi, Facing, Ink, PixelMap, Pose } from "./chibis";
 
 export type Sprite = { img: HTMLCanvasElement; w: number; h: number };
 
@@ -70,4 +70,11 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
         img.onerror = () => reject(new Error(`office: could not load ${src}`));
         img.src = src;
     });
+}
+
+/** Keep the backing canvas at native resolution and the bounds in office pixels. */
+export function chibiSpriteMap(chibi: Chibi, pose: Pose, step: number, facing?: Facing): Sprite {
+    const frame = chibi.detail ?? chibi.frame;
+    const sprite = mapSprite(frame(pose, step, facing), chibi.palette);
+    return chibi.detail ? { img: sprite.img, w: sprite.w / 2, h: sprite.h / 2 } : sprite;
 }

@@ -1,3 +1,5 @@
+import { deepseek } from "./deepseekModel";
+
 // The harness chibis. They look like each harness's own mascot and are the same in every office style
 // (they never read style tokens). Pixel maps: one string per row, one char per pixel, "." = clear.
 
@@ -12,7 +14,7 @@ type Spot = readonly [x: number, y: number];
 export type Head = {
     /** The middle of the crown. */
     top: Spot;
-    /** Where something grows, if not in the middle: a whale has its blowhole there. */
+    /** Where something grows, if not in the middle. */
     tuft?: Spot;
     /** The outer foot of a left and a right ear. */
     ears: readonly [Spot, Spot];
@@ -25,6 +27,8 @@ export type Head = {
 export type Chibi = {
     palette: Record<string, Ink>;
     frame: (pose: Pose, step: number, facing?: Facing) => PixelMap;
+    /** Optional double-resolution art for the same frame. */
+    detail?: (pose: Pose, step: number, facing?: Facing) => PixelMap;
     /** Milliseconds per walk step, when it differs from the room's own tick. */
     walkMs?: number;
     /** How many rows down the face ends: a blanket covers it from there. */
@@ -384,99 +388,6 @@ const opencode: Chibi = {
         }
         if (pose === "idle" && step % 8 === 7) return edit(OPENCODE, { 4: ".khsKKKKKKKKsgk.", 6: ".khsKKKKKKKKsgk." }); // blink
         return OPENCODE;
-    },
-};
-
-// --- DeepSeek: a plump blue whale with a pale grooved belly, side fins and a fluke; it spouts while it works
-const WHALE_BODY: PixelMap = [
-    ".....dddddd.....",
-    "...ddbbbbbbdd...",
-    "..dbllbbbbbbbd..",
-    ".dbllbbbbbbbbbd.",
-    ".dbwnbbbbbbwnbd.",
-    ".dbnnbbbbbbnnbd.",
-    ".dbccbbbbbbccbd.",
-    ".dbbdbbbbbbdbbd.",
-    "ddbbvddddddvbbdd",
-    "dbdvvvvvvvvvvdbd",
-    "dBdvuvvuuvvuvdBd",
-    ".ddBvuvuuvuvBdd.",
-    "..dBBvvvvvvBBd..",
-    "...dddddddddd...",
-];
-const WHALE_FEET: PixelMap = ["...dBBd..dBBd...", "...dddd..dddd..."];
-const WHALE = [...WHALE_BODY, ...WHALE_FEET];
-const WHALE_SIDES: Sides = {
-    front: WHALE_BODY,
-    back: edit(WHALE_BODY, {
-        4: ".dbbbbbbbbbbbbd.",
-        5: ".dbbbbbbbbbbbbd.",
-        6: ".dbbddbbbbddbbd.",
-        7: ".dbdlldbbdlldbd.",
-        8: "ddbdlbbddbbldbdd",
-        9: "dbdbdbbbbbbdbdbd",
-        10: "dBdBBddbbddBBdBd",
-        11: ".ddBBBdbbdBBBdd.",
-        12: "..dBBBdBBdBBBd..",
-    }),
-    side: [
-        "................",
-        "dd.dd..ddddd....",
-        "dbdbd.dbbbbbdd..",
-        "dbbbddbllbbbbbd.",
-        ".dbbdbllbbbbbbbd",
-        ".dbbbbbbbbbbwnbd",
-        ".dbbbbbbbbbbnnbd",
-        "..dbbbbbbbbbccbd",
-        "..dBbbbbbbdbbbbd",
-        "..dBbbdddbvddddd",
-        "...dBdbbbdvvvvvd",
-        "...dBdBBdvuvuvd.",
-        "....dBddvvuvvvd.",
-        ".....ddddddddd..",
-    ],
-};
-const WHALE_LEGS: Legs = {
-    front: [
-        ["...dBBd..dBBd...", "...dddd...dd...."],
-        ["...dBBd...dd....", "...dBBd.........", "....dd.........."],
-        ["...dBBd..dBBd...", "....dd...dddd..."],
-        ["....dd...dBBd...", ".........dBBd...", "..........dd...."],
-    ],
-    side: [
-        ["....dffd..dBBd..", ".....dd...dddd.."],
-        [".....dffddBBd...", "......ddddBBd...", "..........dd...."],
-        ["....dBBd..dffd..", "....dddd...dd..."],
-        [".....dBBddffd...", "......ddddffd...", "..........dd...."],
-    ],
-};
-/** Out of the blowhole: a drop, the jet, the splash, and the drops coming down. All as tall, so nothing over it jumps. */
-const SPOUT: readonly PixelMap[] = [
-    ["................", "................", "................", ".......cc......."],
-    ["................", ".......ww.......", ".......cc.......", ".......cc......."],
-    [".....cwwwwc.....", "....cw.cc.wc....", ".......cc.......", ".......cc......."],
-    ["....c.wwww.c....", "...c...cc...c...", "...w........w...", ".......cc......."],
-];
-const deepseek: Chibi = {
-    head: {
-        front: { top: [7, 0], tuft: [4, 1], ears: [[3, 1], [12, 1]], pin: [12, 1], eyes: { x: [4, 11], y: 4 } },
-        side: { top: [9, 0], tuft: [8, 0], ears: [[6, 1], [13, 2]], pin: [7, 1], eyes: { x: [12], y: 4 } },
-    },
-    brightRims: true,
-    chin: 8,
-    walkMs: 125,
-    above: SPOUT[0]!.length,
-    palette: { d: "#16266e", b: "#3f66f2", l: "#8fabff", B: "#2c4bc9", f: "#22389b", v: "#e8f1ff", u: "#b4c9f5", w: "#ffffff", n: "#0f1a45", c: "#6fe0f7" },
-    frame(pose, step, facing = "down") {
-        if (pose === "walk") return fourStep(WHALE_SIDES, WHALE_LEGS, step, facing);
-        if (pose === "sleep") return edit(WHALE, { 4: ".dbbbbbbbbbbbbd.", 5: ".dbbbbbbbbbbbbd.", 6: ".dnnnbbbbbbnnnd.", 7: ".dbbbbbbbbbbbbd." });
-        if (pose === "work") {
-            // the fins paddle
-            const body = step % 2 ? edit(WHALE, { 7: "ddbbdbbbbbbdbbdd", 8: "dbdbvddddddvbdbd", 9: "dBdvvvvvvvvvvdBd", 10: ".ddvuvvuuvvuvdd." }) : WHALE;
-            return [...SPOUT[step % 4]!, ...body];
-        }
-        if (pose === "idle" && step % 8 === 7) return edit(WHALE, { 4: ".dbbbbbbbbbbbbd.", 5: ".dbnnbbbbbbnnbd.", 6: ".dbbbbbbbbbbbbd." }); // blink
-        return WHALE;
     },
 };
 
