@@ -4,7 +4,7 @@
 
 import { blockedGrid, doorTile, isFloorTile, sizeOf, tileAt, walkPath, type Item, type ItemKind, type Layout, type Seat } from "./officeModel";
 
-export type Act = "eat" | "drink" | "tv" | "ping" | "run" | "lift" | "arcade" | "window" | "toaster" | "water" | "fish" | "read" | "dance" | "hop" | "wander" | "chat" | "deliver" | "nap" | "sketch" | "break";
+export type Act = "eat" | "drink" | "tv" | "ping" | "run" | "lift" | "arcade" | "window" | "toaster" | "water" | "fish" | "read" | "dance" | "hop" | "wander" | "chat" | "deliver" | "nap" | "sketch" | "repair" | "break";
 /** What one agent is doing: where (a seat-like spot), and what it holds. */
 export type Activity = { act: Act; itemId: string; seat: Seat; holding: "food" | "boba" | "coffee" | null; to?: string };
 /** An agent at its desk, working or dozing, who may get something brought over. */
@@ -82,6 +82,8 @@ export function spotsOf(l: Layout, it: Item): Seat[] {
     const s = sizeOf(it);
     const below = it.row + s.h + 0.7;
     switch (it.kind) {
+        case "rack":
+        case "printer":
         case "fridge":
         case "vending":
         case "boba":
@@ -127,6 +129,8 @@ export function spotsOf(l: Layout, it: Item): Seat[] {
 }
 
 const FUN: { kind: ItemKind; act: Act; players: number; holding?: Activity["holding"] }[] = [
+    { kind: "rack", act: "repair", players: 1 },
+    { kind: "printer", act: "repair", players: 1 },
     { kind: "board", act: "sketch", players: 1 },
     ...TREATS.map(({ kind, holding }) => ({ kind, holding, act: "break" as const, players: 1 })),
     { kind: "vending", act: "break", players: 1, holding: "food" },
