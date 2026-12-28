@@ -1806,6 +1806,23 @@ a {
     flex: none;
 }
 
+.menu-item-icon[aria-checked="true"] svg:last-child {
+    margin-left: auto;
+}
+
+.menu-divider {
+    height: 1px;
+    margin: 5px 10px;
+    background: var(--border);
+}
+
+/* a panel opened from the ⋯ menu (Files, Logs) lights the ⋯ button like a selected tab */
+.menu-wrap > .icon-btn[data-current="true"],
+.tab-row .menu-wrap > .icon-btn[data-current="true"] {
+    background: var(--hover);
+    color: var(--text);
+}
+
 .menu-item[data-danger="true"] {
     color: var(--red);
 }
@@ -2597,6 +2614,7 @@ select.input {
     border-top: 1px solid var(--border);
     background: var(--bg);
     position: relative;
+    max-height: 80%;
 }
 
 .dock-grip {
@@ -2633,9 +2651,25 @@ select.input {
     font-size: 13px;
 }
 
-.dock-title {
+/* what the terminal is showing: the live agent, or a shell */
+.dock-badge {
+    flex: none;
+    max-width: 60%;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: var(--hover);
     color: var(--text);
+    font-size: 12px;
     font-weight: 600;
+    white-space: nowrap;
+}
+
+.dock-badge[data-live="true"] .dot {
+    background: var(--green);
 }
 
 .dock-note {
@@ -2672,8 +2706,37 @@ select.input {
 }
 
 @media (max-width: 640px) {
-    .terminal-dock {
-        max-height: 55vh;
+    /* a tab of its own on phones: it takes the place of the chat, above the tab bar */
+    .session-col[data-terminal="true"] > :not(.session-head, .terminal-dock, .dock-missing, .tab-row) {
+        display: none;
+    }
+
+    .session-col[data-terminal="true"] > :is(.terminal-dock, .dock-missing) {
+        flex: 1;
+        height: auto !important;
+        max-height: none;
+        /* clear of the floating session header */
+        margin: 64px 0 8px;
+        border-top: 0;
+    }
+
+    /* room to read why it is a shell: the reason gets its own line */
+    .terminal-dock .dock-head {
+        height: auto;
+        min-height: 36px;
+        flex-wrap: wrap;
+        row-gap: 2px;
+    }
+
+    .terminal-dock [data-testid="terminal-reason"] {
+        order: 1;
+        flex-basis: 100%;
+        white-space: normal;
+    }
+
+    .terminal-dock .dock-grip,
+    .terminal-dock [data-testid="terminal-hide"] {
+        display: none;
     }
 }
 
@@ -5168,7 +5231,7 @@ textarea,
     }
 }
 
-/* ---- desktop panel rail: Git / Files / Agents / Log / Terminal stacked on the right edge ---- */
+/* ---- desktop panel rail: Chat / Live CLI / Git stacked on the right edge ---- */
 /* the same bubble as the Sessions/Projects switch and the phone tab bar, stood upright */
 /* the column under the bubble: the bubble on top, the transcript rail centered in the space below it */
 .session-side {

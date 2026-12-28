@@ -18,7 +18,7 @@ import {
 } from "@/sessions/workspaceModel";
 import { rpcProblem } from "@/sessions/rpcProblemModel";
 import { sessionRpc } from "@/store/store";
-import { IconAgents, IconLog, IconBack, IconChevron, IconFile, IconFiles, IconGit, IconRetry } from "./icons";
+import { IconAgents, IconLog, IconBack, IconChevron, IconClose, IconFile, IconFiles, IconGit, IconRetry } from "./icons";
 import { CommitDialog, CommitPage, type LogEntry } from "./CommitView";
 import { ChangeItem, DiffView } from "./DiffView";
 import { LogPanel } from "./LogPanel";
@@ -32,6 +32,11 @@ export const PANELS: { id: PanelId; label: MessageKey; Icon: typeof IconFiles }[
     { id: "agents", label: "panelAgents", Icon: IconAgents },
     { id: "log", label: "panelLog", Icon: IconLog },
 ];
+const pickPanels = (...ids: PanelId[]) => PANELS.filter((p) => ids.includes(p.id));
+/** Panels with their own button beside Chat and Live CLI. */
+export const TAB_PANELS = pickPanels("git");
+/** Panels in the session's ⋯ menu. Agents is in neither: only a machine's run list links to it. */
+export const MENU_PANELS = pickPanels("files", "log");
 
 const errText = (e: unknown) => {
     const problem = rpcProblem(e);
@@ -48,6 +53,7 @@ export function WorkspacePanel({
     logPath,
     panel,
     initialFile,
+    onClose,
 }: {
     sid: string;
     root: string;
@@ -56,8 +62,8 @@ export function WorkspacePanel({
     logPath: string | null;
     panel: PanelId;
     initialFile?: string;
+    onClose?: () => void;
 }) {
-    // the rail (desktop) or the tab bar (phone) picks and closes the panel, so the head only names it
     const current = PANELS.find((p) => p.id === panel) ?? PANELS[0]!;
     return (
         <aside className="side-panel" data-testid={`panel-${panel}`}>
@@ -66,6 +72,11 @@ export function WorkspacePanel({
                     <current.Icon size={16} />
                     {t(current.label)}
                 </h2>
+                {onClose && (
+                    <button className="icon-btn icon-btn-small" onClick={onClose} aria-label={t("backToChat")} title={t("backToChat")} data-testid="panel-close">
+                        <IconClose size={16} />
+                    </button>
+                )}
             </div>
             {panel === "log" ? (
                 <LogPanel machineId={machineId} logPath={logPath} />

@@ -84,7 +84,9 @@ export function registerMachineTerminalRpcHandlers(params: Readonly<{
           launch: {
             file: launchSpec.filePath,
             args: launchSpec.args,
-            ...(launchSpec.env ? { env: launchSpec.env } : {}),
+            // A daemon started inside tmux would make `hh attach` only select the window there and exit,
+            // instead of streaming the agent into this PTY.
+            env: { ...launchSpec.env, TMUX: '', TMUX_PANE: '' },
           },
         };
       } catch {

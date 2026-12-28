@@ -13,6 +13,7 @@ import { ProjectMenuItem } from "./ProjectsList";
 import { ShareDialog } from "./ShareDialog";
 import { IconArchive, IconCopy, IconCheck, IconFolder, IconInfo, IconLink, IconMore, IconPencil, IconPin, IconStop, IconTag, IconTrash } from "./icons";
 import { useDismiss } from "./useDismiss";
+import { MENU_PANELS, type PanelId } from "./WorkspacePanel";
 
 const ACTION_ICON: Record<SessionAction | "copyId", typeof IconMore> = {
     copyId: IconCopy,
@@ -60,8 +61,8 @@ type Open = null | "menu" | "rename" | "tags" | "folder" | "info" | "share" | "a
 
 type Context = { x: number; y: number; close: () => void };
 
-/** Shared actions and dialogs for the header and sidebar. */
-export function SessionMenu({ row, meta, title, project, className, context }: { context?: Context; row: SessionRow; meta: Record<string, unknown>; title: string; project?: { machineId: string; path: string }; className?: string }) {
+/** Shared actions and dialogs for the header and sidebar. In a session it also opens the panels without a tab (`panels`). */
+export function SessionMenu({ row, meta, title, project, className, context, panels }: { context?: Context; panels?: { current: PanelId | null; onPick: (id: PanelId | null) => void }; row: SessionRow; meta: Record<string, unknown>; title: string; project?: { machineId: string; path: string }; className?: string }) {
     const [open, setOpen] = useState<Open>(context ? "menu" : null);
     const [copied, setCopied] = useState(false);
     const { pathname } = useLocation();
@@ -128,6 +129,9 @@ export function SessionMenu({ row, meta, title, project, className, context }: {
         }
     };
 
+    const openPanel = MENU_PANELS.find((p) => p.id === panels?.current);
+    const label = openPanel ? `${t("sessionActions")} · ${t(openPanel.label)}` : t("sessionActions");
+
     const actions: (SessionAction | "copyId")[] = context
         ? [pinned ? "unpin" : "pin", "rename", "copyId", row.archivedAt == null ? "archive" : "unarchive"]
         : sessionActions(row, pinned);
@@ -160,8 +164,9 @@ export function SessionMenu({ row, meta, title, project, className, context }: {
                 data-testid="session-menu"
                 aria-haspopup="menu"
                 aria-expanded={open === "menu"}
-                aria-label={t("sessionActions")}
-                title={t("sessionActions")}
+                data-current={openPanel ? true : undefined}
+                aria-label={label}
+                title={label}
                 onClick={() => setOpen(open === "menu" ? null : "menu")}
             >
                 <IconMore />
@@ -177,6 +182,31 @@ export function SessionMenu({ row, meta, title, project, className, context }: {
                         const next = e.key === "ArrowDown" ? index + 1 : (index < 0 ? items.length : index) - 1;
                         items[(next + items.length) % items.length]?.focus();
                     } : undefined}>
+                    {panels && (
+                        <>
+                            {MENU_PANELS.map(({ id, label, Icon }) => {
+                                const current = panels.current === id;
+                                return (
+                                    <button
+                                        key={id}
+                                        role="menuitemcheckbox"
+                                        aria-checked={current}
+                                        className="menu-item menu-item-icon"
+                                        data-testid={`menu-${id}`}
+                                        onClick={() => {
+                                            dismissMenu();
+                                            panels.onPick(current ? null : id);
+                                        }}
+                                    >
+                                        <Icon size={17} />
+                                        {t(label)}
+                                        {current && <IconCheck size={15} />}
+                                    </button>
+                                );
+                            })}
+                            <div className="menu-divider" role="separator" />
+                        </>
+                    )}
                     {actions.map((a) => {
                         const done = a === "copyId" && copied;
                         const Icon = done ? IconCheck : ACTION_ICON[a];

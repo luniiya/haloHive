@@ -38,7 +38,9 @@ export function createTmuxSingleWindowAttachPlan(params: Readonly<{
     ],
     linkWindowArgs: ['link-window', '-s', params.target, '-t', `${tempSessionName}:`],
     killPlaceholderWindowArgs: ['kill-window', '-t', `${tempSessionName}:${PLACEHOLDER_WINDOW_NAME}`],
-    attachSessionArgs: ['attach-session', '-t', tempSessionName],
+    // A closed terminal (browser tab left, SIGHUP) ends us before cleanupSessionArgs can run, so tmux drops the
+    // temporary session itself once its client is gone. The linked agent window stays in its own session.
+    attachSessionArgs: ['attach-session', '-t', tempSessionName, ';', 'set-option', '-t', tempSessionName, 'destroy-unattached', 'on'],
     cleanupSessionArgs: ['kill-session', '-t', tempSessionName],
   };
 }
