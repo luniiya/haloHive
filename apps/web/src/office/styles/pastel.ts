@@ -101,6 +101,7 @@ function wall(mask: number, face: boolean): Sprite {
     // the face we look at: a lilac cap, striped wallpaper, a white wainscot and a pink baseboard
     const p = new Painter(16, 32);
     p.rect(0, 0, 16, 5, C.wallCap).rect(0, 4, 16, 1, C.wallCapLine);
+    if (!n) p.rect(0, 0, 16, 1, C.wallCapLine);
     p.rect(0, 5, 16, 17, C.wall);
     for (let x = 1; x < 16; x += 4) p.rect(x, 5, 2, 17, C.wallStripe);
     p.rect(0, 22, 16, 6, C.wainscot).rect(0, 22, 16, 1, C.trim);
