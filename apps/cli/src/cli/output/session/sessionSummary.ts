@@ -1,3 +1,4 @@
+import { readSessionRuntimeActivityProjectionBoundary } from '@/api/session/runtimeActivityProjection';
 import { requireEncryptionCredentials, type Credentials } from '@/persistence';
 import { tryDecryptSessionMetadata } from '@/session/transport/encryption/sessionEncryptionContext';
 import type { RawSessionListRow, RawSessionRecord } from '@/session/transport/http/sessionsHttp';
@@ -49,6 +50,7 @@ export function summarizeSessionRow(params: Readonly<{
     updatedAt: params.row.updatedAt,
     active: params.row.active,
     activeAt: params.row.activeAt,
+    ...(params.row.active ? readSessionRuntimeActivityProjectionBoundary(params.row) : {}),
     ...(archivedAtValue !== undefined ? { archivedAt: archivedAtValue } : {}),
     ...(typeof params.row.pendingCount === 'number' ? { pendingCount: params.row.pendingCount } : {}),
     ...(typeof (params.row as any).pendingBlockedCount === 'number' ? { pendingBlockedCount: (params.row as any).pendingBlockedCount } : {}),

@@ -324,7 +324,7 @@ async function createReplaySeededSpawnedSession(args: Readonly<{
   replaySeededCreation: ReplaySeededSessionCreationV1;
   spawnRequestInput: Readonly<Record<string, unknown>>;
   dispatchSpawnRequest: (request: SpawnDaemonSessionRequest) => Promise<unknown>;
-}>): Promise<Readonly<{ created: true; sessionId: string; session: SessionSummary }>> {
+}>): Promise<Readonly<{ created: boolean; sessionId: string; session: SessionSummary }>> {
   const { params, replaySeededCreation } = args;
   throwIfActionOperationAborted(params.signal);
   const tag = replaySeededCreation.tag.trim();
@@ -461,7 +461,7 @@ async function createReplaySeededSpawnedSession(args: Readonly<{
   }
 
   return {
-    created: true,
+    created: created.created,
     sessionId,
     session: summarizeSessionRecord({ credentials: params.credentials, session: created.session }),
   };
@@ -476,7 +476,7 @@ function isAcceptedPendingSpawn(spawnResponse: unknown): boolean {
 
 export async function createSpawnedSession(
   params: CreateSpawnedSessionParams,
-): Promise<Readonly<{ created: true; sessionId: string; session: SessionSummary }>> {
+): Promise<Readonly<{ created: boolean; sessionId: string; session: SessionSummary }>> {
   throwIfActionOperationAborted(params.signal);
   const callerOwnedSpawnNonce = typeof params.spawnNonce === 'string' && params.spawnNonce.trim().length > 0
     ? params.spawnNonce.trim()
@@ -736,7 +736,9 @@ export async function createSpawnedSession(
   }
 
   return {
-    created: true,
+    created: params.resumeOnly !== true
+      && spawnResponseRecord?.runnerAcceptance !== 'same_request_runner'
+      && spawnResponseRecord?.runnerAcceptance !== 'preexisting_or_adopted',
     sessionId,
     session: summarizeSessionRecord({ credentials: params.credentials, session: rawSession }),
   };

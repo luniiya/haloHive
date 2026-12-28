@@ -1,5 +1,6 @@
 import type { ManagedConnectionSupervisor } from '@halohive/connection-supervisor';
 
+import { planReconnect } from './reconnectPlanModel';
 import { fetchChanges } from '../changes';
 import { serializeAxiosErrorForLog } from '../client/serializeAxiosErrorForLog';
 import { handleRequestAuthenticationFailure } from '@/api/connection/requestSupervision/reportRequestOutcomeToSupervisor';
@@ -25,19 +26,6 @@ function reportReconnectCatchUpFailure(params: { onDebug: (message: string, data
     params.onDebug('[API] Failed to catch up session messages after reconnect', {
         error: serializeAxiosErrorForLog(error),
     });
-}
-
-function readSessionMessageChangeHint(hint: unknown): { seq: number } | null {
-    if (!hint || typeof hint !== 'object') return null;
-    const record = hint as Record<string, unknown>;
-    const seq =
-        typeof record.lastMessageSeq === 'number'
-            ? record.lastMessageSeq
-            : typeof record.updatedMessageSeq === 'number'
-                ? record.updatedMessageSeq
-                : null;
-    if (seq === null || !Number.isSafeInteger(seq) || seq < 0) return null;
-    return { seq };
 }
 
 export async function runSessionChangesSyncOnConnect(params: {
@@ -132,77 +120,30 @@ export async function runSessionChangesSyncOnConnect(params: {
         await params.refreshAccountSettingsForMinimumVersion?.(null);
     }
 
-    let transcriptCatchUpFailed = false;
-    let snapshotSyncFailed = false;
-    const catchUpSessionMessages = async (request: SessionCatchUpRequest): Promise<void> => {
+    let relevant = false;
+    for (const change of changes) {
+        if (change.entityId !== params.sessionId || (change.kind !== 'session' && change.kind !== 'share')) continue;
+        relevant = true;
+        if (change.kind === 'session') {
+            const state = readKnownPendingQueueState(change.hint);
+            if (state) params.applyPendingQueueState?.(state);
+        }
+    }
+
+    const plan = planReconnect(params.reason, relevant, changes.length >= CHANGES_PAGE_LIMIT);
+    let caughtUp = true;
+    if (plan.catchUp) {
         try {
-            await params.catchUpSessionMessages(request);
+            await params.catchUpSessionMessages({ afterSeq: params.lastObservedMessageSeq });
         } catch (error) {
-            transcriptCatchUpFailed = true;
+            caughtUp = false;
             reportReconnectCatchUpFailure(params, error);
         }
-    };
-
-    let hasRelevantSessionChange = false;
-    let shouldCatchUpSessionMessages = false;
-    let shouldSyncSnapshotFallback = false;
-    for (const change of changes) {
-        const isRelevant = (change.kind === 'session' || change.kind === 'share') && change.entityId === params.sessionId;
-        if (!isRelevant) continue;
-        hasRelevantSessionChange = true;
-        if (change.kind === 'share') {
-            shouldSyncSnapshotFallback = params.reason !== 'connect';
-            continue;
-        }
-        if (change.kind === 'session') {
-            const pendingQueueState = readKnownPendingQueueState(change.hint);
-            if (pendingQueueState) {
-                params.applyPendingQueueState?.(pendingQueueState);
-                continue;
-            }
-            const messageChange = readSessionMessageChangeHint(change.hint);
-            if (messageChange) {
-                if (params.reason !== 'connect' && messageChange.seq > params.lastObservedMessageSeq) {
-                    shouldCatchUpSessionMessages = true;
-                }
-                continue;
-            }
-            shouldSyncSnapshotFallback = params.reason !== 'connect';
-        }
     }
-    if (changes.length >= CHANGES_PAGE_LIMIT) {
-        // Slow-path: too many coalesced changes. Snapshot sync gets us back to a known-good state;
-        // session transcript catch-up is only needed after reconnect.
-        if (params.reason === 'reconnect') {
-            await catchUpSessionMessages({
-                afterSeq: params.lastObservedMessageSeq,
-            });
-        }
-        const snapshotSucceeded = await params.syncSessionSnapshotFromServer({ reason: snapshotReasonForChangesFallback(params.reason) });
-        if (!transcriptCatchUpFailed && snapshotSucceeded) {
-            await params.writeChangesCursor(accountId, nextCursor);
-        }
-        return;
-    }
-
-    if (hasRelevantSessionChange && params.reason === 'reconnect') {
-        await catchUpSessionMessages({
-            afterSeq: params.lastObservedMessageSeq,
-        });
-        const snapshotSucceeded = await params.syncSessionSnapshotFromServer({ reason: snapshotReasonForChangesFallback(params.reason) });
-        snapshotSyncFailed = !snapshotSucceeded;
-    }
-    if (shouldCatchUpSessionMessages && params.reason !== 'reconnect') {
-        await catchUpSessionMessages({
-            afterSeq: params.lastObservedMessageSeq,
-        });
-    }
-    if (shouldSyncSnapshotFallback) {
-        const snapshotSucceeded = await params.syncSessionSnapshotFromServer({ reason: snapshotReasonForChangesFallback(params.reason) });
-        snapshotSyncFailed = snapshotSyncFailed || !snapshotSucceeded;
-    }
-
-    if (!transcriptCatchUpFailed && !snapshotSyncFailed) {
+    const refreshed = !plan.snapshot || await params.syncSessionSnapshotFromServer({
+        reason: snapshotReasonForChangesFallback(params.reason),
+    });
+    if (caughtUp && refreshed) {
         await params.writeChangesCursor(accountId, nextCursor);
     }
 }

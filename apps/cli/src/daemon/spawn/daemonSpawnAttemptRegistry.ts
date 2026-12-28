@@ -10,7 +10,7 @@ type TerminalSpawnResult =
 type SpawnAttemptRecord = Readonly<{
   result: AcceptedSpawnResult | TerminalSpawnResult;
   terminal: boolean;
-  expiresAtMs: number;
+  expiresAtMs: number | null;
 }>;
 
 export function normalizeSpawnNonce(value: unknown): string {
@@ -54,7 +54,7 @@ export function createDaemonSpawnAttemptRegistry(params: Readonly<{
 
   const prune = (nowMs: number): void => {
     for (const [spawnNonce, record] of records) {
-      if (record.expiresAtMs <= nowMs) records.delete(spawnNonce);
+      if (record.expiresAtMs !== null && record.expiresAtMs <= nowMs) records.delete(spawnNonce);
     }
   };
 
@@ -77,7 +77,8 @@ export function createDaemonSpawnAttemptRegistry(params: Readonly<{
       records.set(normalizedSpawnNonce, {
         result,
         terminal: false,
-        expiresAtMs: current?.expiresAtMs ?? nowMs + ttlMs,
+        // The webhook waiter owns pending timeouts. Receipt retention starts at settlement.
+        expiresAtMs: null,
       });
     },
     settle: (spawnNonce, result) => {
