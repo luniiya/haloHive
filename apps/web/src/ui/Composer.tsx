@@ -17,7 +17,22 @@ import { IconBolt, IconMic, IconTrash, IconSend, IconStop, IconToBackground } fr
 const DRAFT_KEY = (sid: string) => `halohive.draft.${sid}`;
 
 /** An attached file and, for a pasted image or long text, its `[Image #n]` / `[Pasted text #n]` marker in the text. */
-type Attached = { file: File; token?: string; voice?: boolean };
+type Attached = { file: File; token?: string; voice?: boolean; silent?: boolean };
+
+function SilentNotePreview({ file }: { file: File }) {
+    const player = useRef<HTMLAudioElement>(null);
+    useLayoutEffect(() => {
+        const url = URL.createObjectURL(file);
+        player.current!.src = url;
+        return () => URL.revokeObjectURL(url);
+    }, [file]);
+    return (
+        <div className="note-preview">
+            <span role="alert">{t("noVoiceDetected")}</span>
+            <audio controls ref={player} aria-label={file.name} />
+        </div>
+    );
+}
 
 type Props = {
     sessionId: string;
@@ -152,6 +167,7 @@ export function Composer({ sessionId, note, onSend, onSendNow, controls, aside, 
 
     const recorder = useRef<ReturnType<typeof recordNote> | null>(null);
     const [elapsed, setElapsed] = useState<number | null>(null);
+    const [bars, setBars] = useState(0);
     const [recordFailed, setRecordFailed] = useState(false);
     const cancelRecording = () => {
         recorder.current?.close();
@@ -170,11 +186,12 @@ export function Composer({ sessionId, note, onSend, onSendNow, controls, aside, 
     const startRecording = () => {
         if (recorder.current) return;
         setRecordFailed(false);
+        setBars(0);
         setElapsed(-1);
         recorder.current = recordNote(setElapsed, () => {
             cancelRecording();
             setRecordFailed(true);
-        });
+        }, level => setBars(Math.ceil(level * 7)));
     };
 
     useLayoutEffect(() => {
@@ -198,7 +215,8 @@ export function Composer({ sessionId, note, onSend, onSendNow, controls, aside, 
                 const file = held.finish();
                 recorder.current = null;
                 setElapsed(null);
-                if (file) setFiles(prev => [...prev, { file, voice: true }]);
+                const silent = held.silent;
+                if (file) setFiles(prev => [...prev, { file, voice: true, silent }]);
             }
             held = null;
         };
@@ -285,8 +303,13 @@ export function Composer({ sessionId, note, onSend, onSendNow, controls, aside, 
 
     const deliver = (fn: (text: string, files: File[]) => void) => {
         if (elapsed === -1) return;
-        const voice = recorder.current?.finish();
+        const active = recorder.current;
+        const voice = active?.finish();
         if (recorder.current) cancelRecording();
+        if (voice && active?.silent) {
+            setFiles(prev => [...prev, { file: voice, voice: true, silent: true }]);
+            return;
+        }
         const value = text.trim() || (voice || files.some(a => a.voice) ? t("voiceMessage") : "");
         const attachments = files.map(a => a.file);
         if (voice) attachments.push(voice);
@@ -386,6 +409,7 @@ export function Composer({ sessionId, note, onSend, onSendNow, controls, aside, 
                     </div>
                 )}
                 {files.length > 0 && <FileChips files={files.map(({ file }) => ({ name: file.name, sizeBytes: file.size }))} onRemove={removeFile} />}
+                {files.map(({ file, silent }, index) => silent && <SilentNotePreview key={index} file={file} />)}
                 <textarea
                     ref={ref}
                     rows={1}
@@ -408,6 +432,11 @@ export function Composer({ sessionId, note, onSend, onSendNow, controls, aside, 
                         </button>
                         <span role="timer" data-recording={elapsed >= 0 && elapsed < NOTE_SECONDS}>
                             {elapsed < 0 ? t("loading") : Math.floor(elapsed / 60) + ":" + String(elapsed % 60).padStart(2, "0")}
+                            <span className="note-meter" aria-hidden="true">
+                                {[1, 2, 3, 4, 5, 6, 7].map(n => (
+                                    <i key={n} style={{ height: 4 + 2 * n }} data-lit={elapsed < NOTE_SECONDS && n <= bars} />
+                                ))}
+                            </span>
                         </span>
                         <button className="btn btn-primary send" type="submit" disabled={elapsed < 0} aria-label={t("send")} title={t("send")}>
                             <IconSend />

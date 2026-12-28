@@ -228,3 +228,19 @@ it("survives the first repeat at 540 ms and clears a pending release on hide", (
     act(() => vi.advanceTimersByTime(300));
     expect(mocks.start).toHaveBeenCalledTimes(2);
 });
+
+it("lights the meter and holds a silent note for local review or removal", () => {
+    const revoke = vi.fn();
+    vi.stubGlobal("URL", { createObjectURL: () => "blob:preview", revokeObjectURL: revoke });
+    mocks.start.mockReturnValue({ close: mocks.close, finish: () => file, silent: true });
+    record();
+    act(() => mocks.start.mock.calls[0]![2](0.5));
+    expect(el.querySelectorAll('.note-meter [data-lit="true"]')).toHaveLength(4);
+    click(".note-bar .send");
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(el.querySelector('[role="alert"]')?.textContent).toBe("No voice detected — check your mic");
+    expect(el.querySelector("audio")?.src).toBe("blob:preview");
+    click(".file-chip-remove");
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    expect(revoke).toHaveBeenCalledWith("blob:preview");
+});

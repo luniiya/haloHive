@@ -3,6 +3,7 @@ import type { Messages } from "./en";
 export const de: Messages = {
     recordAudio: "Audio aufnehmen",
     voiceMessage: "Sprachnachricht",
+    noVoiceDetected: "Keine Stimme erkannt — prüfe dein Mikrofon",
     recordAudioFailed: "Aufnahme fehlgeschlagen. Prüfe den Mikrofonzugriff.",
     username: "Benutzername",
     password: "Passwort",

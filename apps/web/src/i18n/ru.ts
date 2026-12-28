@@ -3,6 +3,7 @@ import type { Messages } from "./en";
 export const ru: Messages = {
     recordAudio: "Записать аудио",
     voiceMessage: "Голосовое сообщение",
+    noVoiceDetected: "Голос не обнаружен — проверьте микрофон",
     recordAudioFailed: "Не удалось записать звук. Проверьте доступ к микрофону.",
     username: "Имя пользователя",
     password: "Пароль",

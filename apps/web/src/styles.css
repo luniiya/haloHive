@@ -6528,6 +6528,11 @@ body[data-office-editing] .phone-nav {
     height: 44px;
     flex: none;
 }
+.note-preview { display: grid; gap: 4px; color: var(--red); font-size: 13px; }
+.note-preview audio { width: min(100%, 300px); height: 36px; }
+.note-meter { display: flex; align-items: center; gap: 3px; }
+.note-meter i { width: 3px; border-radius: 2px; background: currentColor; opacity: 0.18; }
+.note-meter [data-lit="true"] { opacity: 1; background: var(--green); }
 .note-bar [role="timer"] {
     flex: 1;
     display: flex;

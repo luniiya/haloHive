@@ -3,6 +3,7 @@ import type { Messages } from "./en";
 export const ca: Messages = {
     recordAudio: "Enregistra àudio",
     voiceMessage: "Missatge de veu",
+    noVoiceDetected: "No s’ha detectat cap veu — comprova el micròfon",
     recordAudioFailed: "No es pot enregistrar. Comprova l’accés al micròfon.",
     username: "Usuari",
     password: "Contrasenya",

@@ -3,6 +3,7 @@ import type { Messages } from "./en";
 export const zhHans: Messages = {
     recordAudio: "录制音频",
     voiceMessage: "语音消息",
+    noVoiceDetected: "未检测到人声，请检查麦克风",
     recordAudioFailed: "无法录音。请检查麦克风权限。",
     username: "用户名",
     password: "密码",

@@ -1,6 +1,7 @@
 export const en = {
     recordAudio: "Record audio",
     voiceMessage: "Voice message",
+    noVoiceDetected: "No voice detected — check your mic",
     recordAudioFailed: "Can't record audio. Check microphone access.",
     username: "Username",
     password: "Password",
