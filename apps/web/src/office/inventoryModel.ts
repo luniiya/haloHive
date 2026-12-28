@@ -3,7 +3,7 @@
 
 import type { MessageKey } from "@/i18n";
 import type { Activity } from "./activityModel";
-import type { Agent, OfficeSession } from "./agentsModel";
+import { lookOf, type Agent, type OfficeSession } from "./agentsModel";
 import type { ItemKind } from "./officeModel";
 
 /** Slot order in the card. */
@@ -29,7 +29,7 @@ export type Bag = { counts: Partial<Record<Collectible, number>>; held: Collecti
 export type Bags = Readonly<Record<string, Bag>>;
 /** What gave the item: a finished turn, or a visit to wherever that item comes from. */
 export type Trigger = "turn" | Collectible;
-export type Owner = Pick<OfficeSession, "id" | "harness" | "pinned">;
+export type Owner = Pick<OfficeSession, "id" | "harness" | "look" | "pinned">;
 
 export const MAX_COUNT = 99;
 /** Bags kept in storage; the ones untouched for longest go first. */
@@ -50,6 +50,8 @@ const STARTERS: Record<string, readonly Collectible[]> = {
     grok: ["energy", "duck"],
     copilot: ["headphones", "espresso"],
     qwen: ["boba", "duck"],
+    opencode: ["floppy", "energy"],
+    deepseek: ["succulent", "boba"],
 };
 const PINNED_STARTERS: readonly Collectible[] = ["crown", "star"];
 
@@ -59,7 +61,7 @@ const plus = (counts: Bag["counts"], items: readonly Collectible[]): Bag["counts
     return out;
 };
 
-export const starterBag = ({ harness, pinned }: Owner, now: number): Bag => ({ counts: plus({}, pinned ? PINNED_STARTERS : (STARTERS[harness] ?? ["duck"])), held: null, got: {}, at: now });
+export const starterBag = (owner: Owner, now: number): Bag => ({ counts: plus({}, owner.pinned ? PINNED_STARTERS : (STARTERS[lookOf(owner)] ?? ["duck"])), held: null, got: {}, at: now });
 
 /** Gives everyone in the office a bag, and a session that got pinned later its crown. Same object when nothing changed. */
 export function ensureBags(bags: Bags, owners: readonly Owner[], now: number): Bags {

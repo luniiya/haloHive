@@ -13,11 +13,17 @@ describe("starter items", () => {
     it("match the harness, with a duck for the ones it doesn't know", () => {
         expect(starterBag(claude, NOW).counts).toEqual({ espresso: 1, duck: 1 });
         expect(starterBag({ id: "x", harness: "other" }, NOW).counts).toEqual({ duck: 1 });
-        for (const harness of ["claude", "codex", "agy", "grok", "copilot", "qwen", "other"]) {
+        for (const harness of ["claude", "codex", "agy", "grok", "copilot", "qwen", "opencode", "deepseek", "other"]) {
             const n = Object.keys(starterBag({ id: "x", harness }, NOW).counts).length;
             expect(n).toBeGreaterThanOrEqual(1);
             expect(n).toBeLessThanOrEqual(2);
         }
+    });
+
+    it("go by the mascot of its model", () => {
+        const plain = { id: "x", harness: "opencode" };
+        expect(starterBag({ ...plain, look: "deepseek" }, NOW)).toEqual(starterBag({ id: "x", harness: "deepseek" }, NOW));
+        expect(starterBag({ ...plain, look: "deepseek" }, NOW)).not.toEqual(starterBag(plain, NOW));
     });
 
     it("are a crown and a star for a pinned session", () => {

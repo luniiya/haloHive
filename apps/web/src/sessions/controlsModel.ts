@@ -177,16 +177,21 @@ function readConfigOptions(meta: Meta, modelState: Meta | null, modelId: string 
     return list.sort((a, b) => (isEffortConfigOption(a) ? -1 : isEffortConfigOption(b) ? 1 : 0));
 }
 
-export function readControls(meta: Meta): SessionControls {
-    const mode = typeof meta.permissionMode === "string" && KNOWN.has(meta.permissionMode) ? (meta.permissionMode as PermissionMode) : "default";
+/** The model a session runs, or is about to: a newer pick wins over what the agent last reported. */
+export function sessionModel(meta: Meta): Pick<SessionControls, "modelId" | "pendingModel"> {
     const state = modelsState(meta);
-    const models = choices(state?.availableModels);
     const override = isObject(meta.modelOverrideV1) ? meta.modelOverrideV1 : null;
     const current = typeof state?.currentModelId === "string" ? state.currentModelId : null;
     const overrideId = typeof override?.modelId === "string" && override.modelId ? override.modelId : null;
     const overrideNewer = overrideId !== null && num(override?.updatedAt) > num(state?.updatedAt);
-    const modelId = overrideNewer ? overrideId : (current ?? overrideId);
-    const pendingModel = overrideNewer && overrideId !== current ? overrideId : null;
+    return { modelId: overrideNewer ? overrideId : (current ?? overrideId), pendingModel: overrideNewer && overrideId !== current ? overrideId : null };
+}
+
+export function readControls(meta: Meta): SessionControls {
+    const mode = typeof meta.permissionMode === "string" && KNOWN.has(meta.permissionMode) ? (meta.permissionMode as PermissionMode) : "default";
+    const state = modelsState(meta);
+    const models = choices(state?.availableModels);
+    const { modelId, pendingModel } = sessionModel(meta);
     const modes = agentMode(meta);
     return {
         permissionMode: mode,

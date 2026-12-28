@@ -7,12 +7,16 @@ import type { Seat } from "./officeModel";
 /** A session as the office sees it. `busy` = it holds a desk (the session is open); `working` = typing away right now;
  *  `pinned` = it gets the VIP desks first. */
 export type OfficeSession = { id: string; harness: string; project: string | null; busy: boolean; working: boolean; needsYou: boolean; title: string; pinned?: boolean;
+    /** The mascot of its model, when that is not the harness's own (`resolveChibiFlavor`). */
+    look?: string;
     /** When something last happened in it, if known: it falls asleep a while after (sleepModel). */
     quietSince?: number };
 
 export type Agent = {
     id: string;
     harness: string;
+    /** Whose mascot it wears if not its harness's: that of the model its session runs. Kept while resting. */
+    look?: string;
     /** The session it works on right now; null = resting. */
     sessionId: string | null;
     /** The session it worked on last (kept while resting, so the same agent comes back for it). */
@@ -24,6 +28,9 @@ export type Agent = {
 
 /** How many resting agents may stand around without a sofa before the oldest go home. */
 export const EXTRA_RESTERS = 3;
+
+/** The mascot id an agent (or whoever works on a session) is drawn as. */
+export const lookOf = (a: Pick<Agent, "harness" | "look">): string => a.look ?? a.harness;
 
 const byRecent = (a: Agent, b: Agent) => b.lastWorkedAt - a.lastWorkedAt || a.id.localeCompare(b.id);
 
@@ -57,8 +64,8 @@ const vipPool = (seats: readonly Seat[], project: string | null): Seat[] => seat
 
 /**
  * Next office state from the previous agents and the live sessions. Pure: same input, same output.
- * A new task goes to the agent that last worked on that session, else the most recently busy rester of the harness,
- * else a newcomer.
+ * A new task goes to the agent that last worked on that session, else the most recently busy rester of the
+ * same harness and look, else a newcomer. Everyone at work looks like the model their session runs now.
  */
 export function assignAgents(prev: readonly Agent[], sessions: readonly OfficeSession[], seats: readonly Seat[], now: number): Agent[] {
     const busy = sessions.filter((s) => s.busy).sort((a, b) => a.id.localeCompare(b.id));
@@ -71,13 +78,21 @@ export function assignAgents(prev: readonly Agent[], sessions: readonly OfficeSe
     for (const s of busy) {
         if (held.has(s.id)) continue;
         const resting = agents.filter((a) => !a.sessionId && a.harness === s.harness);
-        const free = resting.find((a) => a.lastSessionId === s.id) ?? resting.sort(byRecent)[0];
+        const free = resting.find((a) => a.lastSessionId === s.id) ?? resting.filter((a) => lookOf(a) === lookOf(s)).sort(byRecent)[0];
         if (free) {
             free.sessionId = s.id;
             free.lastSessionId = s.id;
         } else {
             agents.push({ id: newId(s.harness, new Set(agents.map((a) => a.id))), harness: s.harness, sessionId: s.id, lastSessionId: s.id, seatId: null, lastWorkedAt: now });
         }
+    }
+
+    const looks = new Map(busy.map((s) => [s.id, s.look]));
+    for (const a of agents) {
+        if (!a.sessionId) continue;
+        const look = looks.get(a.sessionId);
+        if (look) a.look = look;
+        else delete a.look;
     }
 
     // seats: workers first (desks), then resters (sofas); stable order so nobody swaps places for no reason
@@ -139,7 +154,7 @@ export function parseAgents(raw: string | null): Agent[] {
     try {
         const v = JSON.parse(raw ?? "[]");
         if (!Array.isArray(v)) return [];
-        return v.filter((a): a is Agent => a && typeof a.id === "string" && typeof a.harness === "string" && typeof a.lastWorkedAt === "number").map((a) => ({ id: a.id, harness: a.harness, sessionId: typeof a.sessionId === "string" ? a.sessionId : null, lastSessionId: typeof a.lastSessionId === "string" ? a.lastSessionId : null, seatId: typeof a.seatId === "string" ? a.seatId : null, lastWorkedAt: a.lastWorkedAt }));
+        return v.filter((a): a is Agent => a && typeof a.id === "string" && typeof a.harness === "string" && typeof a.lastWorkedAt === "number").map((a) => ({ id: a.id, harness: a.harness, ...(typeof a.look === "string" ? { look: a.look } : {}), sessionId: typeof a.sessionId === "string" ? a.sessionId : null, lastSessionId: typeof a.lastSessionId === "string" ? a.lastSessionId : null, seatId: typeof a.seatId === "string" ? a.seatId : null, lastWorkedAt: a.lastWorkedAt }));
     } catch {
         return [];
     }
@@ -148,11 +163,11 @@ export function parseAgents(raw: string | null): Agent[] {
 /** The office view of the live sessions: archived ones are left out, the harness comes from the flavor. Every open session
  *  keeps its desk, idle ones too; only ended sessions give it up. */
 export function toOfficeSessions(
-    rows: readonly { id: string; status: "needs-you" | "working" | "online" | "offline"; harness: string | null; project: string | null; title: string; archived: boolean; pinned?: boolean; quietSince?: number }[],
+    rows: readonly { id: string; status: "needs-you" | "working" | "online" | "offline"; harness: string | null; project: string | null; title: string; archived: boolean; look?: string; pinned?: boolean; quietSince?: number }[],
 ): OfficeSession[] {
     return rows
         .filter((r) => !r.archived)
-        .map((r) => ({ id: r.id, harness: r.harness ?? "other", project: r.project, busy: r.status !== "offline", working: r.status === "working", needsYou: r.status === "needs-you", title: r.title, ...(r.pinned ? { pinned: true } : {}), ...(r.quietSince === undefined ? {} : { quietSince: r.quietSince }) }));
+        .map((r) => ({ id: r.id, harness: r.harness ?? "other", project: r.project, busy: r.status !== "offline", working: r.status === "working", needsYou: r.status === "needs-you", title: r.title, ...(r.look && r.look !== (r.harness ?? "other") ? { look: r.look } : {}), ...(r.pinned ? { pinned: true } : {}), ...(r.quietSince === undefined ? {} : { quietSince: r.quietSince }) }));
 }
 
 /** What floats over an agent: only when something needs a look (or on hover: what it works on). */

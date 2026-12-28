@@ -12,6 +12,8 @@ export type Goal = { kind: "seat"; seat: Seat } | { kind: "stand"; x: number; y:
 export type Walker = {
     id: string;
     harness: string;
+    /** See `Agent.look`; still worn on the way out. */
+    look?: string;
     /** Feet position in tile units. */
     x: number;
     y: number;
@@ -94,13 +96,14 @@ export function retarget(l: Layout, blocked: readonly boolean[], walkers: readon
         if (!w) {
             // on first load everyone is already in place; later arrivals come in through the entry door/elevator
             if (firstLoad) {
-                out.push({ id: a.id, harness: a.harness, ...placeAt(goal), path: [], goal, arrived: true, gone: false, facing: "down" });
+                out.push({ id: a.id, harness: a.harness, look: a.look, ...placeAt(goal), path: [], goal, arrived: true, gone: false, facing: "down" });
             } else if (viaElevator && door) {
                 const cab = elevatorCabPoint(door);
                 const threshold = doorFloorPoint(l);
                 out.push({
                     id: a.id,
                     harness: a.harness,
+                    look: a.look,
                     ...cab,
                     path: [threshold, ...route(l, blocked, threshold, goal)],
                     goal,
@@ -111,11 +114,11 @@ export function retarget(l: Layout, blocked: readonly boolean[], walkers: readon
                 });
             } else {
                 const start = center(doorTile(l));
-                out.push({ id: a.id, harness: a.harness, ...start, path: route(l, blocked, start, goal), goal, arrived: false, gone: false, facing: "down" });
+                out.push({ id: a.id, harness: a.harness, look: a.look, ...start, path: route(l, blocked, start, goal), goal, arrived: false, gone: false, facing: "down" });
             }
             continue;
         }
-        out.push(same(w.goal, goal) ? w : { ...w, goal, path: route(l, blocked, w, goal, chairOf(w)), arrived: false, closing: false });
+        out.push(same(w.goal, goal) ? (w.look === a.look ? w : { ...w, look: a.look }) : { ...w, look: a.look, goal, path: route(l, blocked, w, goal, chairOf(w)), arrived: false, closing: false });
     }
     for (const w of walkers) {
         if (!goals.has(w.id) && !w.gone) {

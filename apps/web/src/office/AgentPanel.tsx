@@ -16,27 +16,16 @@ import { showsConversation, type Mood } from "./agentCardModel";
 import { chibiFor } from "./chibis";
 import { InventoryGrid } from "./InventoryGrid";
 import type { Bag, Collectible } from "./inventoryModel";
-import { canvas } from "./paint";
+import { mapSprite } from "./paint";
 
 const MOOD_LABEL: Record<Mood, MessageKey> = { needsYou: "statusNeedsYou", working: "statusWorking", idle: "agentResting", asleep: "agentIdle", resting: "agentResting" };
 const MOOD_DOT: Record<Mood, string> = { needsYou: "needs-you", working: "working", idle: "online", asleep: "online", resting: "offline" };
 
-function Portrait({ harness }: { harness: string }) {
+function Portrait({ look }: { look: string }) {
     const src = useMemo(() => {
-        const chibi = chibiFor(harness);
-        const frame = chibi.frame("idle", 0);
-        const w = Math.max(...frame.map((r) => r.length));
-        const { c, g } = canvas(w, frame.length);
-        frame.forEach((row, y) =>
-            [...row].forEach((ch, x) => {
-                const ink = chibi.palette[ch];
-                if (typeof ink !== "string") return;
-                g.fillStyle = ink;
-                g.fillRect(x, y, 1, 1);
-            }),
-        );
-        return c.toDataURL();
-    }, [harness]);
+        const { frame, palette } = chibiFor(look);
+        return mapSprite(frame("idle", 0), palette).img.toDataURL();
+    }, [look]);
     return <img className="agent-portrait" src={src} alt="" />;
 }
 
@@ -55,9 +44,9 @@ function Needs({ agentId }: { agentId: string }) {
     );
 }
 
-type Props = { agentId: string; sessionId: string | null; harness: string; mood: Mood; phone: boolean; bag?: Bag; onToggleItem: (item: Collectible) => void; onClose: () => void };
+type Props = { agentId: string; sessionId: string | null; harness: string; look: string; mood: Mood; phone: boolean; bag?: Bag; onToggleItem: (item: Collectible) => void; onClose: () => void };
 
-export function AgentPanel({ agentId, sessionId, harness, mood, phone, bag, onToggleItem, onClose }: Props) {
+export function AgentPanel({ agentId, sessionId, harness, look, mood, phone, bag, onToggleItem, onClose }: Props) {
     const row = useStore((s) => sessionId ? s.sessions[sessionId] : undefined);
     const messages = useStore((s) => sessionId ? s.transcripts[sessionId]?.messages : undefined);
     const meta = useMemo(() => parseMetadata(row?.metadata), [row?.metadata]);
@@ -88,7 +77,7 @@ export function AgentPanel({ agentId, sessionId, harness, mood, phone, bag, onTo
     const inventory = bag && <InventoryGrid bag={bag} onToggle={onToggleItem} />;
     const card = (
         <div className="agent-card" data-testid="agent-card">
-            <Portrait harness={harness} />
+            <Portrait look={look} />
             <strong className="agent-name">{name}</strong>
             {status}
             {(mood === "idle" || mood === "asleep" || mood === "resting") && <Needs agentId={agentId} />}
