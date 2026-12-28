@@ -50,6 +50,12 @@ describe("chibis", () => {
             expect(new Set(frames.map((f) => f.length)).size).toBe(1);
             for (const f of frames) expect(f[chibi.above ?? 0]).toBe(chibi.frame("idle", 0)[0]);
         });
+
+        it("keeps its face hidden when standing with its back turned", () => {
+            const back = chibi.frame("idle", 0, "up");
+            expect(back).not.toEqual(chibi.frame("idle", 0, "down"));
+            expect(back.flat().join("")).not.toMatch(id === "deepseek" ? /[EeM]/ : /[KweE]/);
+        });
     });
 
     describe("codex walk", () => {
@@ -102,6 +108,37 @@ describe("chibis", () => {
             expect(walk("left")).toEqual(walk("right").map((f) => f.map((row) => [...row].reverse().join(""))));
             // the screen face is not visible from behind
             expect(walk("up").flat().join("")).not.toMatch(/[Kcs]/);
+        });
+    });
+
+    describe("codex idle facing", () => {
+        const codex = chibiFor("codex");
+        const idle = (facing: Facing) => codex.frame("idle", 0, facing);
+        const all = ["left", "right", "up", "down"] as const;
+
+        it.each(all)("draws clean, palette-only %s idle frames", (facing) => {
+            for (const row of idle(facing)) {
+                expect(row).toHaveLength(16);
+                for (const ch of row) if (ch !== ".") expect(codex.palette[ch], ch).toBeDefined();
+            }
+        });
+
+        it("turns its back when standing headed up, with no face screen or chest mark", () => {
+            const back = idle("up");
+            expect(back).not.toEqual(idle("down"));
+            expect(back.flat().join("")).not.toMatch(/[Kcs]/);
+        });
+
+        it("shows its side when standing left or right", () => {
+            const right = idle("right");
+            const left = idle("left");
+            expect(right).not.toEqual(idle("down"));
+            expect(left).toEqual(right.map((row) => [...row].reverse().join("")));
+            expect(right.flat().join("")).toMatch(/[Kc]/);
+        });
+
+        it("keeps its face hidden when working headed up", () => {
+            for (const step of [0, 1]) expect(codex.frame("work", step, "up").flat().join("")).not.toMatch(/[Kcs]/);
         });
     });
 });
