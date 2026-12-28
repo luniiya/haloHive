@@ -141,6 +141,8 @@ export const ru: Messages = {
     used: "использовано",
     usagePaceOver: "Слишком быстро: закончится до сброса",
     usagePaceOn: "В темпе",
+    usageAtLimit: "Лимит исчерпан или почти исчерпан",
+    usageWeeklySpare: "Есть запас на эту неделю",
     usagePaceUnder: "Есть запас",
     usageLimits: "Лимиты использования",
     contextUsed: "Контекст занят",
