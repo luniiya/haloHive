@@ -13,3 +13,10 @@ export function agentAtPoint(bounds: readonly AgentBounds[], point: Point, rect:
 export function pastDragThreshold(start: Point, now: Point, touch: boolean) {
     return Math.hypot(now.x - start.x, now.y - start.y) > (touch ? 10 : 5);
 }
+
+/** Use the displayed bounds, including any fractional transform still in flight. */
+export function clientToTile(e: { clientX: number; clientY: number }, rect: Pick<DOMRect, "left" | "top" | "width" | "height">, cols: number, rows: number) {
+    const x = ((e.clientX - rect.left) / rect.width) * cols;
+    const y = ((e.clientY - rect.top) / rect.height) * rows;
+    return { col: Math.floor(x), row: Math.floor(y), x, y };
+}

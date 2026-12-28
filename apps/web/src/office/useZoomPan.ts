@@ -29,8 +29,16 @@ export function useZoomPan(wrap: RefObject<HTMLElement | null>, camRef: RefObjec
     useEffect(() => {
         const el = wrap.current;
         if (!el) return;
+        // The wrapper stays put while the room moves. Read layout once per input
+        // frame while still accumulating every delta around its own pointer.
+        let bounds: DOMRect | null = null;
+        let boundsFrame = 0;
         const local = (e: { clientX: number; clientY: number }): Pt => {
-            const r = el.getBoundingClientRect();
+            if (!bounds) {
+                bounds = el.getBoundingClientRect();
+                boundsFrame = requestAnimationFrame(() => { bounds = null; });
+            }
+            const r = bounds;
             return { x: e.clientX - r.left, y: e.clientY - r.top };
         };
         const current = () => live.current.cam ?? camRef.current.cam;
@@ -228,6 +236,7 @@ export function useZoomPan(wrap: RefObject<HTMLElement | null>, camRef: RefObjec
         return () => {
             stopAnim();
             clearTimeout(wheelIdle);
+            cancelAnimationFrame(boundsFrame);
             window.removeEventListener("keydown", onKey);
             for (const type of gestures) el.removeEventListener(type, onGesture);
             el.removeEventListener("wheel", onWheel);

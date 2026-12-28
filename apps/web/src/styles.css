@@ -6149,7 +6149,21 @@ button.chip-select[aria-expanded="true"] {
     visibility: hidden;
 }
 
-.office-room canvas {
+.office-zoom-ground {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: -1;
+    pointer-events: none;
+    transform-origin: 0 0;
+    image-rendering: pixelated;
+}
+
+.office-room[data-zooming] > canvas {
+    filter: none;
+}
+
+.office-room > canvas {
     display: block;
     image-rendering: pixelated;
     filter: drop-shadow(0 12px 22px rgb(20 10 40 / 0.16));
