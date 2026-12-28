@@ -145,3 +145,14 @@ describe("idle agents", () => {
         expect(naps).toBeGreaterThan(0);
     });
 });
+
+it("rotates through kitchen stops, whiteboard and lounge with a fixed agent seed", () => {
+    const kinds: ItemKind[] = ["espresso", "boba", "coffee", "fridge", "vending", "board", "shelf", "aquarium", "arcade", "treadmill"];
+    const layout = room(...kinds.map((kind, i) => item(kind, 2 + i * 3)));
+    const visits = new Set<string>();
+    for (let slot = 0; slot < 100; slot++) {
+        const activity = planActivities(layout, ["idle"], slot * SLOT_MS).get("idle");
+        if (activity) visits.add(activity.itemId);
+    }
+    expect(visits).toEqual(new Set(layout.items.map((it) => it.id)));
+});

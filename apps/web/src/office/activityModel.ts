@@ -4,7 +4,7 @@
 
 import { blockedGrid, doorTile, isFloorTile, sizeOf, tileAt, walkPath, type Item, type ItemKind, type Layout, type Seat } from "./officeModel";
 
-export type Act = "eat" | "drink" | "tv" | "ping" | "run" | "lift" | "arcade" | "window" | "toaster" | "water" | "fish" | "read" | "dance" | "hop" | "wander" | "chat" | "deliver" | "nap";
+export type Act = "eat" | "drink" | "tv" | "ping" | "run" | "lift" | "arcade" | "window" | "toaster" | "water" | "fish" | "read" | "dance" | "hop" | "wander" | "chat" | "deliver" | "nap" | "sketch" | "break";
 /** What one agent is doing: where (a seat-like spot), and what it holds. */
 export type Activity = { act: Act; itemId: string; seat: Seat; holding: "food" | "boba" | "coffee" | null; to?: string };
 /** An agent at its desk, working or dozing, who may get something brought over. */
@@ -22,7 +22,7 @@ const FETCH_MS = 18_000;
 const HANDED_OVER_MS = 10_000;
 
 /** How long an agent sticks to one idea. */
-export const SLOT_MS = 45_000;
+export const SLOT_MS = 28_000;
 /**
  * Each need comes round once per `period` and is seen to in the last `window` of it. `from` = how far into the window
  * the agent actually eats, drinks or falls asleep, which fills the bar at once.
@@ -117,6 +117,7 @@ export function spotsOf(l: Layout, it: Item): Seat[] {
         case "plant":
         case "tallPlant":
         case "aquarium":
+        case "board":
         case "shelf":
         case "window":
             return [spot(it, 0, it.col + s.w / 2, below)];
@@ -125,7 +126,10 @@ export function spotsOf(l: Layout, it: Item): Seat[] {
     }
 }
 
-const FUN: { kind: ItemKind; act: Act; players: number }[] = [
+const FUN: { kind: ItemKind; act: Act; players: number; holding?: Activity["holding"] }[] = [
+    { kind: "board", act: "sketch", players: 1 },
+    ...TREATS.map(({ kind, holding }) => ({ kind, holding, act: "break" as const, players: 1 })),
+    { kind: "vending", act: "break", players: 1, holding: "food" },
     { kind: "tv", act: "tv", players: 1 },
     { kind: "pingpong", act: "ping", players: 2 },
     { kind: "treadmill", act: "run", players: 1 },
@@ -247,7 +251,7 @@ export function planActivities(l: Layout, free: readonly string[], now: number, 
             const tile = floor[(n + i) % floor.length]!;
             const seat: Seat = { id: `act:floor:${tile.col + side},${tile.row}`, kind: "rest", itemId: "", x: tile.col + side + 0.5, y: tile.row + 0.8, layer: "front", project: null };
             // a chat needs the tile beside it too
-            const fits = floor.some((o) => o.col === tile.col + side && o.row === tile.row) && (act !== "chat" || floor.some((o) => o.col === tile.col + 1 && o.row === tile.row));
+            const fits = floor.some((o) => o.col === tile.col + side && o.row === tile.row) && (act !== "chat" || floor.some((o) => o.col === tile.col + 1 && o.row === tile.row && !used.has(`floor:${o.col},${o.row}`)));
             if (fits && !used.has(seatKey(seat))) return seat;
         }
         return null;
@@ -256,10 +260,10 @@ export function planActivities(l: Layout, free: readonly string[], now: number, 
         if (out.has(id)) continue;
         const slot = slotOf(id);
         const roll = hash(`${id}:${slot}`);
-        if (roll % 100 < 20) continue; // naps
+        if (roll % 100 < 12) continue; // naps
         const options = FUN.flatMap((f) => itemsOf(f.kind).map((it) => ({ ...f, it }))).filter((o) => open(o.it).length >= o.players);
         // furniture most of the time; otherwise (or with none) just goofing around
-        if (!options.length || (floor.length > 0 && (roll >>> 4) % 100 < 35)) {
+        if (!options.length || (floor.length > 0 && (roll >>> 4) % 100 < 22)) {
             const act = ANTICS[(roll >>> 8) % ANTICS.length]!;
             const mate = act === "chat" ? ids.find((other) => other !== id && !out.has(other)) : undefined;
             if (act === "chat" && !mate) continue;
@@ -276,7 +280,7 @@ export function planActivities(l: Layout, free: readonly string[], now: number, 
         }
         const choice = options[(roll >>> 8) % options.length]!;
         if (choice.players === 1) {
-            give(id, choice.act, choice.it, open(choice.it)[(roll >>> 16) % open(choice.it).length]!);
+            give(id, choice.act, choice.it, open(choice.it)[(roll >>> 16) % open(choice.it).length]!, choice.holding);
             continue;
         }
         // two to play: take along the next one with nothing planned

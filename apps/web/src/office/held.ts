@@ -26,6 +26,7 @@ export function drawHeld(g: CanvasRenderingContext2D, doing: Activity, x: number
         g.fillRect(Math.round(x) + dx, Math.round(y) + dy, w, h);
     };
     const line = "#3a2c4f";
+    if (!there && doing.act === "break") return;
     const sip = tick % 12 < 3 ? -2 : 0;
     if (doing.holding === "boba") {
         box(4, -9 + sip, 5, 7, line);

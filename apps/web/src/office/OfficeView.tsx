@@ -19,6 +19,8 @@ import { loadPool, poolSignature, savePool } from "./agentPool";
 import { atDesk, type Activity } from "./activityModel";
 import { BEAT_MS, beatOf, goalsAt, replay, walk } from "./lifeModel";
 import { counterEdges } from "./counterModel";
+import { CHAT_MS, conversation, lineAt, topicFor, type Speaker } from "./chatterModel";
+import { compactAt } from "./compactModel";
 import { toasterLine } from "./toasterTalk";
 import { antic, drawHeld, drawServed } from "./held";
 import { seasonPiece } from "./centerpiece";
@@ -138,6 +140,9 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     const pageScheme = useScheme();
     const sessions = useOfficeSessions(publicSessions);
     const sessionsLoaded = useStore((s) => s.sessionsLoaded);
+    const compactTimes = useStore((s) => s.compactTimes);
+    const labels = useRef<{ x: number; y: number; w: number; h: number }[]>([]);
+    const chatter = useRef<{ slot: number; talk: ReturnType<typeof conversation> }>({ slot: -1, talk: null });
     const toolPuffs = useStore((s) => s.toolPuffs);
     const machineRows = useStore((s) => s.machines);
     const machines = useMemo(() => machineList(machineRows ?? []), [machineRows]);
@@ -480,8 +485,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     const ghost = useRef<Ghost | null>(null);
     const chairGhost = useRef<ChairGhost | null>(null);
     const elevatorOpen = useRef(0);
-    const stateRef = useRef({ agents, sessionOf, layout, editing, selected, problems, office, kit, toolPuffs, tokens, dark: scheme === "dark" });
-    stateRef.current = { agents, sessionOf, layout, editing, selected, problems, office, kit, toolPuffs, tokens, dark: scheme === "dark" };
+    const stateRef = useRef({ agents, sessionOf, layout, editing, selected, problems, office, kit, toolPuffs, compactTimes, tokens, dark: scheme === "dark" });
+    stateRef.current = { agents, sessionOf, layout, editing, selected, problems, office, kit, toolPuffs, compactTimes, tokens, dark: scheme === "dark" };
 
     // the outside: sky, clouds and the tower under the room, on a canvas behind the whole page (nav included)
     const outsideCv = useRef<HTMLCanvasElement>(null);
@@ -612,7 +617,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         paintTiles(g, layout, k, hold);
 
         // from the wall clock, so a rally or a TV show looks the same on every screen
-        const tick = Math.floor(Date.now() / 250);
+        const wall = Date.now();
+        const tick = Math.floor(wall / 250);
         const gh = editing ? ghost.current : null;
         const entry = entryDoor(layout);
         const deskActivity = new Map<string, DeskActivity>();
@@ -733,20 +739,61 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         if (!editing) {
             const { agents: as, sessionOf: so, toolPuffs: puffs } = stateRef.current;
             const byId = new Map(as.map((a) => [a.id, a]));
+            const slot = Math.floor(wall / CHAT_MS);
+            const age = wall % CHAT_MS;
+            // Freeze the cast for the whole exchange. A late arrival shouldn't steal a reply.
+            if (chatter.current.slot !== slot) {
+                const people: Speaker[] = [];
+                for (const w of walkers.current) {
+                    if (!w.arrived || w.closing) continue;
+                    const agent = byId.get(w.id);
+                    if (!agent) continue;
+                    const session = agent.sessionId ? so.get(agent.sessionId) : undefined;
+                    const act = activities.current.get(w.id);
+                    const source = act?.holding ?? layout.items.find((i) => i.id === act?.itemId)?.kind;
+                    const topic = agent.sessionId ? session?.working && !session.needsYou ? "work" : null
+                        : act ? topicFor(act.act, source) : w.goal.kind === "seat" ? "nap" : "wander";
+                    if (topic) people.push({ id: w.id, topic, x: w.x, y: w.y });
+                }
+                chatter.current = { slot, talk: conversation(people, slot) };
+            }
+            const talk = chatter.current.talk;
+            const line = lineAt(talk, age);
+            let comment: (() => void) | undefined;
+            let liveCompact = false;
             for (const w of walkers.current) {
                 const a = byId.get(w.id);
                 const s = a?.sessionId ? so.get(a.sessionId) : undefined;
                 const seated = w.arrived && w.goal.kind === "seat";
                 const doing = w.goal.kind === "seat" && w.goal.seat.id.startsWith("act:") ? activities.current.get(w.id) : undefined;
                 const moving = !w.arrived && !(w.wait ?? 0) && !w.closing;
-                const pose: Pose = moving ? "walk" : doing ? (doing.act === "run" ? "walk" : doing.act === "lift" || doing.act === "ping" ? "work" : doing.act === "nap" && w.arrived ? "sleep" : "idle") : seated && s?.working ? "work" : seated && !s?.needsYou ? "sleep" : "idle";
+                const handsBusy = doing?.act === "lift" || doing?.act === "ping" || doing?.act === "arcade" || doing?.act === "sketch";
+                const pose: Pose = moving || doing?.act === "run" ? "walk"
+                    : handsBusy || (seated && s?.working) ? "work"
+                    : seated && !s?.needsYou && (!doing || doing.act === "nap") ? "sleep" : "idle";
                 const own = k.character?.(w.harness, pose, tick) ?? null;
                 const sp = chibiSprite(w.harness, pose, tick, stateRef.current.dark, own);
                 const head = { x: w.x * TILE, y: w.y * TILE - sp.h };
                 const sid = a?.sessionId;
+                const present = w.arrived && !w.closing && !s?.needsYou;
+                const spontaneous = talk?.compact && talk.first.id === w.id && present && (talk.first.topic === "work" ? s?.working : !sid);
+                const completed = sid && stateRef.current.compactTimes[sid];
+                const live = completed ? compactAt(wall - completed) : null;
+                const squash = reducedMotion.current ? null : live ?? (spontaneous ? compactAt(age) : null);
+                const speaking = present && line?.speaker.id === w.id && (line.speaker.topic === "work" ? s?.working : !sid);
+                if (live && !liveCompact) {
+                    liveCompact = true;
+                    comment = undefined;
+                }
+                if (live?.label || (!liveCompact && speaking)) {
+                    const text = live ? "/compact" : line!.text;
+                    const size = Math.max(11 * dpr, Math.min(16 * dpr, scale * 3.5));
+                    const y = head.y - Math.max(8, (size + 5 * dpr) / scale);
+                    comment = () => overText(g, text, head.x, y, size, 1, true, w.id);
+                }
                 // eating or drinking right there, working or dozing
                 const having = seated && !doing && a?.sessionId ? atDesk(layout, w.id, Date.now()) : null;
-                if (having) overhead.push(() => drawServed(g, having, head.x, w.y * TILE, tick));
+                if (having && !squash) overhead.push(() => drawServed(g, having, head.x, w.y * TILE, tick));
                 if (doing?.act === "toaster" && w.arrived) {
                     const line = toasterLine(Date.now());
                     const it = layout.items.find((i) => i.id === doing.itemId);
@@ -755,7 +802,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                     overhead.push(() => overText(g, t(line.text), at.x, at.y - 6, size, 1, true));
                 }
                 if (pose === "work" && sid && puffs[sid]?.length) overhead.push(() => drawPuffs(g, puffs[sid]!, head.x, head.y));
-                else if (pose === "sleep" && !reducedMotion.current) overhead.push(() => drawZzz(g, head.x, head.y, Date.now() + (w.id.length * 397 + w.id.charCodeAt(w.id.length - 1) * 131)));
+                else if (pose === "sleep" && !speaking && !live && !reducedMotion.current) overhead.push(() => drawZzz(g, head.x, head.y, Date.now() + (w.id.length * 397 + w.id.charCodeAt(w.id.length - 1) * 131)));
                 // sitting or standing on top of furniture is drawn over it; standing beside it sorts by feet
                 const onTop = !doing || doing.act === "tv" || doing.act === "run" || doing.act === "nap";
                 const aim = onTop && w.goal.kind === "seat" && w.goal.seat.layer === "front" ? w.goal.seat : undefined;
@@ -773,16 +820,38 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                         }
                         const left = w.x * TILE - sp.w / 2;
                         const top = w.y * TILE - sp.h + (doing && w.arrived ? antic(doing.act, tick) : 0);
+                        if (squash) {
+                            g.save();
+                            g.translate(head.x, w.y * TILE);
+                            g.scale(squash.x, squash.y);
+                            g.translate(-head.x, -w.y * TILE);
+                        }
                         blit(sp, left, top);
                         targets.current.push({ id: w.id, left: Math.round(left), top: Math.round(top), width: sp.w, height: sp.h });
                         if (hat) {
                             const bounds = drawHat(g, hat, chibiFor(w.harness).frame(pose, tick % 8), Math.round(left), Math.round(top), stateRef.current.dark);
                             targets.current.push({ id: w.id, ...bounds });
                         }
-                        if (doing) drawHeld(g, doing, w.x * TILE, w.y * TILE, tick, w.arrived);
+                        if (squash) {
+                            g.restore();
+                            if (squash.burst) {
+                                const r = Math.round(squash.burst * 7);
+                                g.fillStyle = "#ffdc62";
+                                for (const side of [-1, 1]) {
+                                    const x = Math.round(head.x) + side * (6 + r);
+                                    const y = Math.round(head.y) - r + side * 2;
+                                    g.fillRect(x, y, 1, 1);
+                                    if (r < 6) {
+                                        g.fillRect(x - 1, y, 3, 1);
+                                        g.fillRect(x, y - 1, 1, 3);
+                                    }
+                                }
+                            }
+                        } else if (doing) drawHeld(g, doing, w.x * TILE, w.y * TILE, tick, w.arrived);
                     },
                 });
             }
+            if (comment) overhead.push(comment);
         }
         things.sort((a, b) => a.y - b.y).forEach((th) => th.draw());
         const lighting = stateRef.current.office.lighting[stateRef.current.dark ? "dark" : "light"];
@@ -794,6 +863,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
             g.globalCompositeOperation = "source-over";
         }
         if (!editing && stateRef.current.dark) drawLights(g, layout, lightsOf(layout, deskActivity, season));
+        labels.current.length = 0;
         // overhead text is drawn crisp for the settled scale; a pinch in between would balloon it, so it waits
         if (!roomEl.current?.hasAttribute("data-zooming")) overhead.forEach((d) => d());
         if (editing) {
@@ -802,7 +872,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     }
 
     /** Overhead text in device pixels (crisp at any zoom), centered on art point (x, y). */
-    function overText(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, alpha: number, pill: boolean) {
+    function overText(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, alpha: number, pill: boolean, speakerId?: string) {
         const { tokens: tk } = stateRef.current;
         const shown = tk.textCase === "uppercase" ? text.toUpperCase() : text;
         g.save();
@@ -813,9 +883,22 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         g.textBaseline = "middle";
         const dx = Math.round(x * scale);
         const dy = Math.round(y * scale);
+        const w = pill ? Math.ceil(g.measureText(shown).width) + Math.round(size * 0.9) : size;
+        const h = Math.round(size * 1.5);
+        if (speakerId) {
+            // Reserve the CSS maximum for session bubbles without reading DOM layout every frame.
+            const blocked = (x: number, y: number, width: number, height: number) =>
+                Math.abs(x - dx) < (width + w) / 2 + 4 * dpr && Math.abs(y - dy) < (height + h) / 2 + 4 * dpr;
+            if (dx < w / 2 || dx + w / 2 > g.canvas.width || dy < h / 2 ||
+                labels.current.some((l) => blocked(l.x, l.y, l.w, l.h)) ||
+                targets.current.some((a) => a.id !== speakerId && blocked((a.left + a.width / 2) * scale, (a.top + a.height / 2) * scale, a.width * scale, a.height * scale)) ||
+                walkers.current.some((a) => bubbleEls.current.has(a.id) && blocked(a.x * TILE * scale, (a.y * TILE - 20) * scale - 12 * dpr, 190 * dpr, 32 * dpr + 12 * scale))) {
+                g.restore();
+                return;
+            }
+        }
+        labels.current.push({ x: dx, y: dy, w, h });
         if (pill) {
-            const w = Math.ceil(g.measureText(shown).width) + Math.round(size * 0.9);
-            const h = Math.round(size * 1.5);
             const b = Math.max(1, Math.round(scale / 2));
             g.fillStyle = tk.bubbleEdge;
             g.fillRect(dx - w / 2 - b, dy - h / 2, w + 2 * b, h);
