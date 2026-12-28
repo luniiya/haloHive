@@ -42,7 +42,7 @@ import { dimSprite } from "./styles/night";
 import type { ItemSprite } from "./styles/types";
 import { agentMood } from "./agentCardModel";
 import { AgentPanel } from "./AgentPanel";
-import { assignAgents, bubbleOf, lookOf, parseAgents, toOfficeSessions, type Agent, type BubbleKind, type OfficeSession } from "./agentsModel";
+import { assignAgents, bubbleOf, departureAt, lookOf, parseAgents, toOfficeSessions, type Agent, type BubbleKind, type OfficeSession } from "./agentsModel";
 import { BODY, coverOf, focusOn, focusTarget, stepFocus, unfocus, type Focus } from "./cameraFocusModel";
 import { clampCam, fitCam, type Cam, type Cover, type View } from "./cameraModel";
 import { chibiFor, resolveChibiFlavor, type Facing, type Pose } from "./chibis";
@@ -418,13 +418,20 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         return () => void (live = false);
     }, [publicView]);
     // a visitor takes the owner's pool each time it changes; the owner's other screens do the same with each other's
-    const [remotePool, setRemotePool] = useState("[]");
+    const [remotePool, setRemotePool] = useState<string | null>(null);
     const poolJson = publicView ? JSON.stringify(publicAgents ?? []) : remotePool;
-    const takenPool = useRef("[]");
+    const takenPool = useRef<string | null>(null);
     const savedPool = useRef<string | null>(null);
     const activities = useRef(new Map<string, Activity>());
     // ticks on the shared beats (lifeModel), so every screen decides at the same moment
     const [clock, setClock] = useState(() => Date.now());
+    // A deadline can fall between office beats, even when no session changes.
+    useEffect(() => {
+        const deadline = agents.reduce((next, agent) => Math.min(next, departureAt(agent)), Infinity);
+        if (!Number.isFinite(deadline)) return;
+        const timer = window.setTimeout(() => setClock(Date.now()), Math.max(0, deadline - Date.now()));
+        return () => window.clearTimeout(timer);
+    }, [agents]);
     const quota = useQuotaMood(publicView, clock);
     const preview = useRef(previewSeason(window.location.search));
     const accessoryPreview = useRef(previewAccessory(window.location.search));
@@ -478,7 +485,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         });
     }, [sessions, sessionsLoaded, seats, saved, layoutKey, blocked, clock, publicView, poolReady, poolJson]);
     useEffect(() => {
-        if (publicView || !poolReady || !sessionsLoaded || !agents.length) return;
+        if (publicView || !poolReady || !sessionsLoaded || (!agents.length && savedPool.current === null)) return;
         const signature = poolSignature(agents);
         if (signature === savedPool.current) return;
         savedPool.current = signature;
@@ -1682,7 +1689,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                         const at = Math.random();
                         inventory.change((bags) => rerollAccessory(bags, bagKey(shown), at, Date.now()));
                     }}
-                    stay={() => stayOf(shown, shownSession, agents, seats, walkers.current.find((w) => w.id === shown.id))}
+                    stay={() => stayOf(shown, shownSession, departed.current.has(shown.id), Date.now())}
                     onClose={closeAgent}
                 />
             )}

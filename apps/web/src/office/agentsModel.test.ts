@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { assignAgents, bubbleOf, EXTRA_RESTERS, lookOf, parseAgents, toOfficeSessions, type OfficeSession } from "./agentsModel";
-import type { Seat } from "./officeModel";
+import { assignAgents, bubbleOf, EXTRA_RESTERS, IDLE_LEAVE_MS, lookOf, parseAgents, toOfficeSessions, type OfficeSession } from "./agentsModel";
+import { blockedGrid, defaultLayout, seatsOf, type Seat } from "./officeModel";
+import { goalsFor, retarget, step } from "./walkModel";
 
 const seat = (id: string, kind: Seat["kind"], project: string | null = null): Seat => ({ id, kind, itemId: id, x: 0, y: 0, layer: "behind", project });
 const desks = [seat("d1", "desk"), seat("d2", "desk"), seat("p1", "desk", "proj")];
@@ -10,6 +11,43 @@ const seats = [...desks, ...sofas];
 const sess = (id: string, harness: string, busy = true, project: string | null = null): OfficeSession => ({ id, harness, project, busy, working: busy, needsYou: false, title: id });
 
 describe("assignAgents", () => {
+    it("keeps the saved rest start across reloads and leaves at exactly 24 hours", () => {
+        const working = assignAgents([], [sess("a", "codex")], seats, 0);
+        const idle = parseAgents(JSON.stringify(assignAgents(working, [], seats, 100)));
+        const deadline = 100 + 24 * 60 * 60 * 1000;
+        expect(assignAgents(idle, [], seats, deadline - 1)).toEqual(idle);
+        expect(assignAgents(idle, [], seats, deadline)).toEqual([]);
+        expect(assignAgents(idle, [], seats, deadline + 1)).toEqual([]);
+    });
+
+    it("walks an expired agent out through the door", () => {
+        const layout = defaultLayout();
+        const blocked = blockedGrid(layout);
+        const places = seatsOf(layout);
+        const idle = assignAgents(assignAgents([], [sess("a", "codex")], places, 0), [], places, 1);
+        const placed = retarget(layout, blocked, [], idle, goalsFor(layout, blocked, idle, places), true);
+        const next = assignAgents(idle, [], places, IDLE_LEAVE_MS + 1);
+        let walker = retarget(layout, blocked, placed, next, new Map(), false)[0]!;
+        expect(walker.goal.kind).toBe("leave");
+        for (let i = 0; i < 1200 && !walker.gone; i++) walker = step(walker, 0.05);
+        expect(walker.gone).toBe(true);
+    });
+
+    it("cancels departure for a new task and starts a full day when it ends", () => {
+        const working = assignAgents([], [sess("a", "codex")], seats, 0);
+        const idle = assignAgents(working, [], seats, 10);
+        const next = [sess("b", "codex")];
+        const resumed = assignAgents(idle, next, seats, IDLE_LEAVE_MS);
+        expect(resumed[0]).toMatchObject({ id: idle[0]!.id, sessionId: "b" });
+        const later = assignAgents(resumed, next, seats, 3 * IDLE_LEAVE_MS);
+        expect(later).toHaveLength(1);
+        const end = 3 * IDLE_LEAVE_MS + 1;
+        const resting = assignAgents(later, [], seats, end);
+        expect(resting[0]!.lastWorkedAt).toBe(end);
+        expect(assignAgents(resting, [], seats, end + IDLE_LEAVE_MS - 1)).toEqual(resting);
+        expect(assignAgents(resting, [], seats, end + IDLE_LEAVE_MS)).toEqual([]);
+    });
+
     it("brings in one agent per busy session, at a desk", () => {
         const a = assignAgents([], [sess("a", "claude"), sess("b", "codex")], seats, 0);
         expect(a.map((x) => [x.id, x.sessionId])).toEqual([

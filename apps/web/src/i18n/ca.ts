@@ -1087,8 +1087,9 @@ export const ca: Messages = {
     accessoryReroll: "Treure'n un altre",
     agentStaysActive: "Es queda mentre està actiu",
     agentStaysOpen: "Es queda mentre la sessió és oberta",
-    agentStaysResting: "Marxarà quan n'arribin {n} més a descansar",
-    agentStaysNext: "Serà el següent a marxar, quan n'arribi un altre a descansar",
+    agentHours: "{n} h",
+    agentMinutes: "{n} min",
+    agentSeconds: "{n} s",
     agentLeavesIn: "Marxa d'aquí a {time}",
     agentLeavingNow: "Ja marxa…",
 };
