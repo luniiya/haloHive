@@ -30,8 +30,10 @@ export const IconSettings = (p: P) => (
 );
 export const IconHourglass = (p: P) => (
     <svg {...base(p)}>
-        <path d="M6 3.5h12M6 20.5h12" />
-        <path d="M7.5 3.5v3.4a2 2 0 0 0 .6 1.4L12 12l3.9-3.7a2 2 0 0 0 .6-1.4V3.5M7.5 20.5v-3.4a2 2 0 0 1 .6-1.4L12 12l3.9 3.7a2 2 0 0 1 .6 1.4v3.4" />
+        <path d="M3 13a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -6" />
+        <path d="M9 9a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -10" />
+        <path d="M15 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -14" />
+        <path d="M4 20h14" />
     </svg>
 );
 export const IconSignOut = (p: P) => (
