@@ -7,6 +7,8 @@ import type { Disposable, PtyProvider, PtyProcess } from '@/integrations/pty/pty
 import { createTerminalUrlDetector } from './terminalUrlDetection';
 import { resolveTerminalShell } from './terminalShellCandidates';
 
+export const SESSION_ATTACH_KEY_PREFIX = 'session-attach:';
+
 type ErrorResult = Readonly<{
   ok: false;
   errorCode: DaemonTerminalErrorCode;
@@ -200,9 +202,10 @@ export function createTerminalPtySessionManager(params: Readonly<{
     if (!timeoutMs) return;
 
     for (const [terminalId, session] of sessionsById) {
+      if (!session.ended && session.terminalKey.startsWith(SESSION_ATTACH_KEY_PREFIX)) continue;
       if (current - session.lastActivityAtMs < timeoutMs) continue;
       try {
-        session.pty.kill();
+        if (!session.ended) session.pty.kill();
       } catch {
         // best-effort
       }
@@ -225,7 +228,7 @@ export function createTerminalPtySessionManager(params: Readonly<{
     const session = sessionsById.get(terminalId);
     if (!session) return okDisabled('terminal_not_found');
     try {
-      session.pty.kill();
+      if (!session.ended) session.pty.kill();
     } catch {
       // best-effort
     }
@@ -265,18 +268,18 @@ export function createTerminalPtySessionManager(params: Readonly<{
       }
     }
 
-    // Enforce maxSessions by evicting the oldest idle session first.
+    // Reclaim exit buffers only. Silence is not evidence that a PTY has exited.
     const maxSessions = Math.max(1, Math.trunc(config.maxSessions));
     if (sessionsById.size >= maxSessions) {
       let oldest: PtySession | null = null;
       for (const session of sessionsById.values()) {
+        if (!session.ended) continue;
         if (!oldest || session.lastActivityAtMs < oldest.lastActivityAtMs) {
           oldest = session;
         }
       }
-      if (oldest) {
-        closeById(oldest.terminalId);
-      }
+      if (!oldest) return okDisabled('terminal_busy');
+      closeById(oldest.terminalId);
     }
 
     const terminalId = randomUUID();

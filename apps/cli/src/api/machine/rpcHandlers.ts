@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { logger } from '@/ui/logger';
+import { sourceContextLookupError } from './sourceContextErrorModel';
 import { readNonBlankOpaqueIdentifier } from '@/utils/opaqueIdentifiers';
 import { readBugReportLogTail } from '@/diagnostics/bugReportMachineDiagnostics';
 import { collectBugReportMachineDiagnosticsSnapshotForBugReport } from '@/diagnostics/bugReportMachineDiagnosticsRecipe';
@@ -523,29 +524,15 @@ export function registerMachineRpcHandlers(params: Readonly<{
         child = await fetchSessionByIdCompat({ token: credentials.token, sessionId });
       } catch (error) {
         if (isAuthenticationError(error)) throw error;
-        return {
-          type: 'error',
-          errorCode: SPAWN_SESSION_ERROR_CODES.SESSION_WEBHOOK_TIMEOUT,
-          errorMessage: 'The earlier source-context Session could not be authenticated yet',
-        };
+        return sourceContextLookupError('source_lookup_pending');
       }
-      if (!child) {
-        return {
-          type: 'error',
-          errorCode: SPAWN_SESSION_ERROR_CODES.SESSION_WEBHOOK_TIMEOUT,
-          errorMessage: 'The earlier source-context Session could not be authenticated yet',
-        };
-      }
+      if (!child) return sourceContextLookupError('source_lookup_pending');
       const ownerMetadata = tryDecryptSessionMetadata({ credentials, rawSession: child });
       const persistedSourceRecipe = readPersistedReplaySeedSourceRecipe(
         ownerMetadata as Readonly<Record<string, unknown>> | null,
       );
       if (!persistedSourceRecipe) {
-        return {
-          type: 'error',
-          errorCode: SPAWN_SESSION_ERROR_CODES.SESSION_WEBHOOK_TIMEOUT,
-          errorMessage: 'The earlier source-context Session could not be authenticated yet',
-        };
+        return sourceContextLookupError('source_recipe_missing');
       }
       if (replaySeedSourceRecipeConflicts(persistedSourceRecipe, args.sourceContext)) {
         // The predecessor SpawnSessionResult has no creation_conflict arm. Keep
@@ -557,7 +544,7 @@ export function registerMachineRpcHandlers(params: Readonly<{
           errorMessage: 'Existing Session was created from a different source recipe',
         };
       }
-      return { type: 'success', sessionId };
+      return { type: 'success', sessionId, runnerAcceptance: 'same_request_runner' };
     };
 
     // The caller-owned nonce is the existing creation identity. Resolve it

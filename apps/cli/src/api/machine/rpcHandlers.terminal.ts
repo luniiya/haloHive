@@ -22,7 +22,7 @@ import {
 } from '@/rpc/handlers/fileSystem/accessPolicy/filesystemAccessPolicy';
 import { resolveMachineRpcWorkingDirectory } from './resolveMachineRpcWorkingDirectory';
 import { readDaemonTerminalPtyConfig } from '@/daemon/terminalPty/terminalPtyConfig';
-import { createTerminalPtySessionManager, type TerminalPtySessionManager } from '@/daemon/terminalPty/terminalPtySessionManager';
+import { SESSION_ATTACH_KEY_PREFIX, createTerminalPtySessionManager, type TerminalPtySessionManager } from '@/daemon/terminalPty/terminalPtySessionManager';
 import { createNodePtyProvider } from '@/integrations/pty/ptyProvider';
 import { buildHappyCliSubprocessLaunchSpec } from '@/utils/spawnHappyCLI';
 
@@ -80,7 +80,7 @@ export function registerMachineTerminalRpcHandlers(params: Readonly<{
       try {
         const launchSpec = buildHappyCliSubprocessLaunchSpecFn(['attach', sessionId]);
         return {
-          terminalKey: `session-attach:${sessionId}`,
+          terminalKey: SESSION_ATTACH_KEY_PREFIX + sessionId,
           launch: {
             file: launchSpec.filePath,
             args: launchSpec.args,
@@ -91,6 +91,7 @@ export function registerMachineTerminalRpcHandlers(params: Readonly<{
         return null;
       }
     }
+    if (input.terminalKey?.startsWith(SESSION_ATTACH_KEY_PREFIX)) return null;
     if (input.launch?.kind === 'halohive_cli') {
       try {
         const launchSpec = buildHappyCliSubprocessLaunchSpecFn(input.launch.args);

@@ -1,3 +1,4 @@
+import { SessionStopResultSchema } from '@halohive/protocol';
 import chalk from 'chalk';
 
 import type { Credentials } from '@/persistence';
@@ -47,10 +48,10 @@ export async function cmdSessionStop(
     throw new Error(normalized.errorCode);
   }
 
-  const result = normalized.data as any;
-  if (await tryHandleApprovalRequestCreated({ envelopeKind: 'session_stop', json, result })) {
+  if (await tryHandleApprovalRequestCreated({ envelopeKind: 'session_stop', json, result: normalized.data })) {
     return;
   }
+  const result = SessionStopResultSchema.parse(normalized.data);
   if (json) {
     await printJsonEnvelope({
       ok: true,

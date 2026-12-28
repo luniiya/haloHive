@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { AGENTS_CORE, resolveAgentIdFromFlavor, type AgentId } from '@halohive/agents';
 import { buildBackendTargetKey, parseBackendTargetKey } from '@halohive/protocol';
 
+import { sessionCreateOutput } from './createOutputModel';
 import { hasFlag } from '@/cli/commands/shared/argvFlags';
 import { wantsJson, printJsonEnvelope, writeJsonStdout } from '@/cli/output/jsonEnvelope';
 import { mapUnknownErrorToControlError } from '@/cli/control/controlErrorMapping';
@@ -199,11 +200,12 @@ export async function cmdSessionCreate(
     throw Object.assign(new Error(code), { code });
   }
 
+  const { data, message } = sessionCreateOutput(created);
   if (json) {
-    await printJsonEnvelope({ ok: true, kind: 'session_create', data: { session: created.session, created: created.created } });
+    await printJsonEnvelope({ ok: true, kind: 'session_create', data });
     return;
   }
 
-  console.log(chalk.green('✓'), 'session created');
-  await writeJsonStdout({ created: true, session: created.session }, { pretty: true });
+  console.log(chalk.green('✓'), message);
+  await writeJsonStdout(data, { pretty: true });
 }

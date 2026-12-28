@@ -1,3 +1,4 @@
+import { SessionWaitResultSchema } from '@halohive/protocol';
 import chalk from 'chalk';
 
 import type { Credentials } from '@/persistence';
@@ -60,15 +61,15 @@ export async function cmdSessionWait(
     throw new Error(normalized.errorCode);
   }
 
-  const result = normalized.data as any;
-  if (await tryHandleApprovalRequestCreated({ envelopeKind: 'session_wait', json, result })) {
+  if (await tryHandleApprovalRequestCreated({ envelopeKind: 'session_wait', json, result: normalized.data })) {
     return;
   }
 
+  const result = SessionWaitResultSchema.parse(normalized.data);
   if (json) {
-    await printJsonEnvelope({ ok: true, kind: 'session_wait', data: { sessionId: result.sessionId, idle: true, observedAt: result.observedAt } });
+    await printJsonEnvelope({ ok: true, kind: 'session_wait', data: { sessionId: result.sessionId, idle: result.idle, observedAt: result.observedAt } });
     return;
   }
   console.log(chalk.green('✓'), 'session idle');
-  await writeJsonStdout({ sessionId: result.sessionId, idle: true, observedAt: result.observedAt }, { pretty: true });
+  await writeJsonStdout({ sessionId: result.sessionId, idle: result.idle, observedAt: result.observedAt }, { pretty: true });
 }

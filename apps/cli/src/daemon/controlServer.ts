@@ -1824,6 +1824,7 @@ export function createDaemonControlApp({
           status: z.enum(['success', 'pending']).optional(),
           spawnNonce: z.string().optional(),
           sessionIdStatus: z.enum(['available', 'pending']).optional(),
+          runnerAcceptance: z.enum(['newly_accepted', 'same_request_runner', 'preexisting_or_adopted']).optional(),
           approvedNewDirectoryCreation: z.boolean().optional(),
         }),
         202: z.object({
@@ -1888,6 +1889,7 @@ export function createDaemonControlApp({
             return {
               success: true,
               status: 'pending' as const,
+              ...(result.runnerAcceptance ? { runnerAcceptance: result.runnerAcceptance } : {}),
               ...(resultSpawnNonce ? { spawnNonce: resultSpawnNonce } : {}),
               sessionIdStatus: 'pending' as const,
               approvedNewDirectoryCreation: true,
@@ -1903,6 +1905,7 @@ export function createDaemonControlApp({
           success: true,
           sessionId: result.sessionId,
           ...(result.spawnNonce ? { spawnNonce: result.spawnNonce } : {}),
+          ...(result.runnerAcceptance ? { runnerAcceptance: result.runnerAcceptance } : {}),
           ...(result.sessionIdStatus ? { sessionIdStatus: result.sessionIdStatus } : {}),
           approvedNewDirectoryCreation: true,
         };
