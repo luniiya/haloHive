@@ -1085,8 +1085,9 @@ export const en = {
     accessoryReroll: "Roll another",
     agentStaysActive: "Staying while active",
     agentStaysOpen: "Stays while its session is open",
-    agentStaysResting: "Heads out once {n} more come to rest",
-    agentStaysNext: "Next to head out, once another comes to rest",
+    agentHours: "{n}h",
+    agentMinutes: "{n}m",
+    agentSeconds: "{n}s",
     agentLeavesIn: "Leaves in {time}",
     agentLeavingNow: "Leaving now…",
 };

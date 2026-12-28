@@ -1087,8 +1087,9 @@ export const ru: Messages = {
     accessoryReroll: "Выбрать другой наугад",
     agentStaysActive: "Остаётся, пока активен",
     agentStaysOpen: "Остаётся, пока сессия открыта",
-    agentStaysResting: "Уйдёт, когда отдыхающих станет больше на {n}",
-    agentStaysNext: "Уйдёт следующим, когда ещё кто-то придёт отдыхать",
+    agentHours: "{n} ч",
+    agentMinutes: "{n} мин",
+    agentSeconds: "{n} с",
     agentLeavesIn: "Уйдёт через {time}",
     agentLeavingNow: "Уже уходит…",
 };

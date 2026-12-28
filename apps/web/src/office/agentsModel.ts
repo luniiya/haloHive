@@ -1,6 +1,6 @@
 // Who is in the office and where they go: an agent sits at a desk as long as its session is open (typing while it
 // works, asleep at the desk once it has waited a while for a new message). When the session ends, the agent walks to the rest area and stays there (on a sofa, else standing around)
-// until a new task picks it up. Only the most recent resters stay; the rest leave through the door.
+// for up to a day. If the lounge fills up, the longest idle agents leave first.
 
 import type { Seat } from "./officeModel";
 
@@ -23,11 +23,15 @@ export type Agent = {
     lastSessionId: string | null;
     /** Desk while working, sofa spot while resting; null = no free seat (stands in the area). */
     seatId: string | null;
+    /** Updated while working, then fixed at session end for the entire rest. */
     lastWorkedAt: number;
 };
 
 /** How many resting agents may stand around without a sofa before the oldest go home. */
 export const EXTRA_RESTERS = 3;
+export const IDLE_LEAVE_MS = 24 * 60 * 60 * 1000;
+
+export const departureAt = (agent: Agent) => agent.sessionId ? Infinity : agent.lastWorkedAt + IDLE_LEAVE_MS;
 
 /** The mascot id an agent (or whoever works on a session) is drawn as. */
 export const lookOf = (a: Pick<Agent, "harness" | "look">): string => a.look ?? a.harness;
@@ -36,12 +40,6 @@ export const lookOf = (a: Pick<Agent, "harness" | "look">): string => a.look ?? 
 const restersInOrder = (agents: readonly Agent[]) => agents.filter((a) => !a.sessionId).sort(byRecent);
 /** How many of them may stay: as many as the sofas hold plus a few standing. */
 const restRoom = (seats: readonly Seat[]) => seats.filter((s) => s.kind === "rest").length + EXTRA_RESTERS;
-
-/** How many more agents have to come to rest before this one goes home; null when it is not resting here. */
-export function restersUntilOut(agents: readonly Agent[], seats: readonly Seat[], id: string): number | null {
-    const place = restersInOrder(agents).findIndex((a) => a.id === id);
-    return place < 0 ? null : Math.max(0, restRoom(seats) - place);
-}
 
 const byRecent = (a: Agent, b: Agent) => b.lastWorkedAt - a.lastWorkedAt || a.id.localeCompare(b.id);
 
@@ -83,7 +81,7 @@ export function assignAgents(prev: readonly Agent[], sessions: readonly OfficeSe
     const busyIds = new Set(busy.map((s) => s.id));
 
     // agents whose task is done (or whose session ended) go rest, remembering when and what they last worked on
-    const agents = prev.map((a) => (a.sessionId && !busyIds.has(a.sessionId) ? { ...a, sessionId: null, lastSessionId: a.sessionId, lastWorkedAt: now } : { ...a }));
+    const agents = prev.filter((a) => departureAt(a) > now).map((a) => (a.sessionId && !busyIds.has(a.sessionId) ? { ...a, sessionId: null, lastSessionId: a.sessionId, lastWorkedAt: now } : { ...a }));
 
     const held = new Set(agents.map((a) => a.sessionId).filter(Boolean));
     for (const s of busy) {

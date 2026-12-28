@@ -26,8 +26,15 @@ describe("agent pool", () => {
         expect(await loadPool()).toBeNull();
     });
 
-    it("ignores the passing of time", () => {
-        expect(poolSignature([{ ...rester, lastWorkedAt: 99 }])).toBe(poolSignature([rester]));
+    it("recognizes an explicitly emptied office", async () => {
+        api.mockResolvedValueOnce({ value: btoa("[]"), version: 5 });
+        expect(await loadPool()).toEqual([]);
+    });
+
+    it("syncs rest deadlines but ignores ticks while working", () => {
+        const worker = { ...rester, sessionId: "s" };
+        expect(poolSignature([{ ...worker, lastWorkedAt: 99 }])).toBe(poolSignature([worker]));
+        expect(poolSignature([{ ...rester, lastWorkedAt: 99 }])).not.toBe(poolSignature([rester]));
         expect(poolSignature([{ ...rester, look: "deepseek" }])).not.toBe(poolSignature([rester]));
         expect(poolSignature([{ ...rester, sessionId: "s" }])).not.toBe(poolSignature([rester]));
     });

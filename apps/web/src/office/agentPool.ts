@@ -17,13 +17,15 @@ const read = () =>
     });
 
 /** Changes when someone arrives, leaves, moves or switches task; not just because time passed. */
-export const poolSignature = (agents: readonly Agent[]) => JSON.stringify(agents.map((a) => [a.id, a.harness, a.sessionId, a.lastSessionId, a.seatId, a.look]));
+export const poolSignature = (agents: readonly Agent[]) => JSON.stringify(agents.map((a) => [a.id, a.harness, a.sessionId, a.lastSessionId, a.seatId, a.look, a.sessionId ? null : a.lastWorkedAt]));
 
 /** Null when nothing is saved yet or it cannot be read: the caller keeps what it has. */
 export async function loadPool(): Promise<Agent[] | null> {
     const row = await read().catch(() => null);
-    const agents = row ? parseAgents(decode(row.value)) : [];
-    return agents.length ? agents : null;
+    if (!row?.value) return null;
+    const raw = decode(row.value);
+    const agents = parseAgents(raw);
+    return agents.length || raw === "[]" ? agents : null;
 }
 
 let queue: Promise<unknown> = Promise.resolve();

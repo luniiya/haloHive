@@ -1087,8 +1087,9 @@ export const zhHant: Messages = {
     accessoryReroll: "再抽一個",
     agentStaysActive: "工作期間會留在這裡",
     agentStaysOpen: "工作階段開啟期間會留在這裡",
-    agentStaysResting: "再有 {n} 位來休息後離開",
-    agentStaysNext: "再有一位來休息，就輪到它離開",
+    agentHours: "{n}小時",
+    agentMinutes: "{n}分",
+    agentSeconds: "{n}秒",
     agentLeavesIn: "{time} 後離開",
     agentLeavingNow: "正在離開…",
 };

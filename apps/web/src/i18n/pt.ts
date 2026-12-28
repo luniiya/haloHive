@@ -1087,8 +1087,9 @@ export const pt: Messages = {
     accessoryReroll: "Sortear outro",
     agentStaysActive: "Fica enquanto estiver ativo",
     agentStaysOpen: "Fica enquanto a sessão estiver aberta",
-    agentStaysResting: "Sai quando chegarem mais {n} para descansar",
-    agentStaysNext: "É o próximo a sair, quando chegar outro para descansar",
+    agentHours: "{n} h",
+    agentMinutes: "{n} min",
+    agentSeconds: "{n} s",
     agentLeavesIn: "Sai em {time}",
     agentLeavingNow: "A sair agora…",
 };
