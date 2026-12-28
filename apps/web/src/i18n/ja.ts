@@ -969,6 +969,7 @@ export const ja: Messages = {
     officeItemTradingDesk: "トレーディングデスク",
     officeItemVideoDesk: "動画編集デスク",
     officeItemExecutiveDesk: "エグゼクティブデスク",
+    officeItemCeoDesk: "CEOコマンドデスク",
     officeCatChairs: "チェア",
     officeDeskChair: "チェア",
     officeChairNone: "なし",

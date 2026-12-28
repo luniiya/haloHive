@@ -29,6 +29,7 @@ export function litTiles(l: Layout, light: Light): { col: number; row: number }[
 
 const WARM = "255, 168, 92";
 const SCREEN = "120, 200, 255";
+const NEON = "70, 225, 255";
 
 export function lightsOf(l: Layout, inUse: ReadonlyMap<string, DeskActivity>, season: Season): Light[] {
     const out: Light[] = [];
@@ -44,7 +45,9 @@ export function lightsOf(l: Layout, inUse: ReadonlyMap<string, DeskActivity>, se
         else if (it.kind === "lantern") light(20, 38, "255, 140, 90", 0.075);
         else if (it.kind === "starLamp") light(18, 30, "255, 214, 110", 0.07);
         else if (isDeskKind(it.kind)) {
-            if (on) light(18, 22, SCREEN, inUse.get(it.id) === "working" ? 0.085 : 0.05);
+            // the CEO desk's underglow never goes out; it falls on the floor in front, so the dark desk itself stays dark
+            if (it.kind === "ceo_desk") light(-5, 24, NEON, on ? 0.075 : 0.05);
+            else if (on) light(18, 22, SCREEN, inUse.get(it.id) === "working" ? 0.085 : 0.05);
         } else if (it.kind === "centerpiece") {
             if (season === "xmas" || season === "halloween" || season === "newyear") light(16, 40, WARM, 0.05);
         } else if (it.kind === "aquarium") light(12, 20, SCREEN, 0.05);

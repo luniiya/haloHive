@@ -83,6 +83,44 @@ describe("assignAgents", () => {
         expect(assignAgents([], [sess("s3", "claude")], ten, 0)[0]!.seatId).toBe(picks[3]);
     });
 
+    describe("VIP desks", () => {
+        const vip = (id: string, project: string | null = null): Seat => ({ ...seat(id, "desk", project), vip: true });
+        const pin = (id: string, project: string | null = null) => ({ ...sess(id, "claude", true, project), pinned: true });
+        const seatOf = (agents: ReturnType<typeof assignAgents>, id: string) => agents.find((a) => a.sessionId === id)?.seatId;
+
+        it("go to pinned sessions first, whatever the order they come in", () => {
+            for (const id of ["a", "z"]) expect(seatOf(assignAgents([], [sess("m", "claude"), pin(id), sess("n", "claude")], [...desks, vip("v")], 0), id)).toBe("v");
+        });
+
+        it("are claimed from an ordinary desk or an unpinned sitter, who gets another desk", () => {
+            const before = assignAgents([], [sess("a", "claude"), sess("b", "claude")], [seat("d1", "desk"), vip("v")], 0);
+            const guest = before.find((x) => x.seatId === "v")!.sessionId!;
+            const other = guest === "a" ? "b" : "a";
+            const after = assignAgents(before, [sess(guest, "claude"), pin(other)], [seat("d1", "desk"), vip("v")], 1);
+            expect([seatOf(after, other), seatOf(after, guest)]).toEqual(["v", "d1"]);
+        });
+
+        it("stay with the pinned session that has one; the next pinned one takes an ordinary desk", () => {
+            const room = [seat("d1", "desk"), vip("v")];
+            const first = assignAgents([], [pin("b")], room, 0);
+            const both = assignAgents(first, [pin("a"), pin("b")], room, 1);
+            expect([seatOf(both, "b"), seatOf(both, "a")]).toEqual(["v", "d1"]);
+            expect(assignAgents(both, [pin("a"), pin("b")], room, 2).map((x) => x.seatId)).toEqual(both.map((x) => x.seatId));
+        });
+
+        it("draw a pinned session away from its project's desks, but never to another project's VIP desk", () => {
+            expect(seatOf(assignAgents([], [pin("a", "proj")], [...desks, vip("v")], 0), "a")).toBe("v");
+            expect(seatOf(assignAgents([], [pin("a", "proj")], [...desks, vip("v", "other")], 0), "a")).toBe("p1");
+        });
+
+        it("are the last ones unpinned sessions sit at", () => {
+            const room = [vip("v"), seat("d1", "desk")];
+            const one = assignAgents([], [sess("a", "claude")], room, 0);
+            expect(seatOf(one, "a")).toBe("d1");
+            expect(seatOf(assignAgents(one, [sess("a", "claude"), sess("b", "claude")], room, 1), "b")).toBe("v");
+        });
+    });
+
     it("parses stored agents and drops junk", () => {
         expect(parseAgents("nope")).toEqual([]);
         expect(parseAgents(JSON.stringify([{ id: "claude-1", harness: "claude", sessionId: null, seatId: null, lastWorkedAt: 5 }, { id: 3 }]))).toHaveLength(1);
@@ -90,6 +128,11 @@ describe("assignAgents", () => {
 });
 
 describe("toOfficeSessions", () => {
+    it("carries the pin along", () => {
+        const row = { id: "a", status: "online" as const, harness: "claude", project: null, title: "A", archived: false };
+        expect(toOfficeSessions([{ ...row, pinned: true }, { ...row, pinned: false }]).map((s) => Boolean(s.pinned))).toEqual([true, false]);
+    });
+
     it("drops archived sessions; every open session keeps a desk, only working ones type", () => {
         const rows = [
             { id: "a", status: "working" as const, harness: "claude", project: null, title: "A", archived: false },

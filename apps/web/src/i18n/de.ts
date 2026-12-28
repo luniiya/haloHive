@@ -969,6 +969,7 @@ export const de: Messages = {
     officeItemTradingDesk: "Trading-Pult",
     officeItemVideoDesk: "Videoschnitt-Pult",
     officeItemExecutiveDesk: "Chefschreibtisch",
+    officeItemCeoDesk: "CEO-Kommandotisch",
     officeCatChairs: "Stühle",
     officeDeskChair: "Stuhl",
     officeChairNone: "Keiner",

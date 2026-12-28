@@ -17,7 +17,7 @@ export const TILE_MAX = GLASS_WALL;
 export const isWallTile = (t: Tile): boolean => t === WALL || t === GLASS_WALL;
 export const isFloorTile = (t: Tile): boolean => t >= FLOOR_WORK && t <= FLOOR_KITCHEN;
 
-export type DeskKind = "desk" | "itDesk" | "studyDesk" | "researchDesk" | "commsDesk" | "analystDesk" | "securityDesk" | "tradingDesk" | "videoDesk" | "executiveDesk";
+export type DeskKind = "desk" | "itDesk" | "studyDesk" | "researchDesk" | "commsDesk" | "analystDesk" | "securityDesk" | "tradingDesk" | "videoDesk" | "executiveDesk" | "ceo_desk";
 
 export type ChairKind = "swivel" | "wooden" | "library" | "task" | "mesh" | "command" | "racing" | "throne";
 
@@ -29,7 +29,7 @@ export const COUNTER_FINISHES: readonly CounterFinish[] = ["white", "slate", "oa
 export const isCounterFinish = (v: unknown): v is CounterFinish => (COUNTER_FINISHES as readonly unknown[]).includes(v);
 export const finishOf = (it: Pick<Item, "finish">): CounterFinish => it.finish ?? "white";
 
-export const DESK_KINDS: readonly DeskKind[] = ["desk", "itDesk", "studyDesk", "researchDesk", "commsDesk", "analystDesk", "securityDesk", "tradingDesk", "videoDesk", "executiveDesk"];
+export const DESK_KINDS: readonly DeskKind[] = ["desk", "itDesk", "studyDesk", "researchDesk", "commsDesk", "analystDesk", "securityDesk", "tradingDesk", "videoDesk", "executiveDesk", "ceo_desk"];
 
 export const CHAIR_KINDS: readonly ChairKind[] = ["swivel", "wooden", "library", "task", "mesh", "command", "racing", "throne"];
 
@@ -49,7 +49,11 @@ export const DEFAULT_CHAIR: Record<DeskKind, ChairKind> = {
     tradingDesk: "racing",
     videoDesk: "racing",
     executiveDesk: "throne",
+    ceo_desk: "throne",
 };
+
+/** The chair a freshly placed desk comes with: the CEO desk is one set with its throne, every other desk starts bare. */
+export const placedChair = (kind: ItemKind): ChairKind | null => (kind === "ceo_desk" ? DEFAULT_CHAIR.ceo_desk : null);
 
 /** The chair attached to a desk, or null when the desk has no chair yet. */
 export const chairOf = (it: Pick<Item, "kind" | "chair">): ChairKind | null => (isDeskKind(it.kind) ? (it.chair ?? null) : null);
@@ -68,6 +72,7 @@ export const FOOTPRINT: Record<ItemKind, { w: number; h: number; onWall?: boolea
     tradingDesk: { w: 3, h: 2 },
     videoDesk: { w: 4, h: 2 },
     executiveDesk: { w: 4, h: 2 },
+    ceo_desk: { w: 3, h: 2 },
     sofa: { w: 2, h: 1 },
     table: { w: 2, h: 2 },
     plant: { w: 1, h: 1 },
@@ -138,6 +143,7 @@ export const DESK_SEAT: Record<DeskKind, { x: number; y: number }> = {
     tradingDesk: { x: 24, y: 18 },
     videoDesk: { x: 32, y: 18 },
     executiveDesk: { x: 32, y: 18 },
+    ceo_desk: { x: 24, y: 18 },
 };
 
 /** A placed piece of furniture. `finish` = a counter's cabinets. A desk can belong to a project and override its chair; a door/elevator can be marked `entry`; `rot` = which way a turnable item faces; `skin` = an office pack's own piece (`pack/item`), drawn as its kind elsewhere. */
@@ -153,8 +159,9 @@ export type Layout = { cols: number; rows: number; tiles: Tile[]; items: Item[] 
 export const tileAt = (l: Layout, col: number, row: number): Tile => (col < 0 || row < 0 || col >= l.cols || row >= l.rows ? VOID : (l.tiles[row * l.cols + col] ?? VOID));
 
 /** Where an agent sits, in tile units (fractions allowed: a desk seat is in its middle). `front` = drawn over its
- *  furniture, `behind` = the furniture hides it. `project` = the desk's project (null: anyone's). */
-export type Seat = { id: string; kind: "desk" | "rest"; itemId: string; x: number; y: number; layer: "front" | "behind"; project: string | null };
+ *  furniture, `behind` = the furniture hides it. `project` = the desk's project (null: anyone's).
+ *  `vip` = pinned sessions get it first. */
+export type Seat = { id: string; kind: "desk" | "rest"; itemId: string; x: number; y: number; layer: "front" | "behind"; project: string | null; vip?: boolean };
 
 /** Seats from the furniture: one chair behind each desk that has a chair attached, and two spots on each sofa. */
 export function seatsOf(l: Layout): Seat[] {
@@ -163,7 +170,7 @@ export function seatsOf(l: Layout): Seat[] {
         const base = { itemId: it.id, project: isDeskKind(it.kind) ? (it.project ?? null) : null };
         if (isDeskKind(it.kind) && chairOf(it)) {
             const pos = DESK_SEAT[it.kind];
-            out.push({ ...base, id: `${it.id}:0`, kind: "desk", x: it.col + pos.x / TILE, y: it.row + pos.y / TILE, layer: "behind" });
+            out.push({ ...base, id: `${it.id}:0`, kind: "desk", x: it.col + pos.x / TILE, y: it.row + pos.y / TILE, layer: "behind", ...(it.kind === "ceo_desk" ? { vip: true } : {}) });
         }
         if (it.kind === "sofa") {
             // 0 faces down, 1 faces right, 2 faces up (you see its back), 3 faces left

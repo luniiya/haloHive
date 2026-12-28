@@ -2,7 +2,7 @@
 // move and remove furniture, give desks a project, and check that everyone can still walk from the door to every seat. Pure, so it can
 // be tested; every edit returns a new layout, or the same one when the edit isn't allowed.
 
-import { FLOOR_KITCHEN, isFloorTile, isWallTile, TILE_MAX, approachTile, blockedGrid, DEFAULT_CHAIR, doorTile, entryDoor, findPath, FLOOR_WORK, FOOTPRINT, sizeOf, isChairKind, isCounterFinish, isDeskKind, isSkin, isDoorKind, layerOf, seatsOf, tileAt, TURNS, rotOf, VOID, WALL, type ChairKind, type CounterFinish, type Item, type ItemKind, type ItemLayer, type Layout, type Tile } from "./officeModel";
+import { FLOOR_KITCHEN, isFloorTile, isWallTile, TILE_MAX, approachTile, blockedGrid, DEFAULT_CHAIR, doorTile, entryDoor, findPath, FLOOR_WORK, FOOTPRINT, sizeOf, isChairKind, isCounterFinish, isDeskKind, isSkin, isDoorKind, layerOf, placedChair, seatsOf, tileAt, TURNS, rotOf, VOID, WALL, type ChairKind, type CounterFinish, type Item, type ItemKind, type ItemLayer, type Layout, type Tile } from "./officeModel";
 
 export const MIN_SIZE = 6;
 
@@ -84,7 +84,7 @@ export function placeItem(l: Layout, kind: ItemKind, col: number, row: number, f
                 kind,
                 col,
                 row,
-                ...(isDeskKind(kind) ? { chair: null } : {}),
+                ...(isDeskKind(kind) ? { chair: placedChair(kind) } : {}),
                 ...(firstDoor ? { entry: true } : {}),
                 ...(kind === "counter" && finish ? { finish } : {}),
                 ...(skin ? { skin } : {}),

@@ -6,6 +6,7 @@ import { chairOf, DESK_SEAT, finishOf, FLOOR_KITCHEN, FLOOR_REST, isDeskKind, ro
 import { glassTop, glassWall, glaze, PASTEL_GLASS } from "../glass";
 import { couchArt, type CouchInk } from "../couch";
 import { aquariumArt, cushionArt, GEAR_PASTEL, printerArt, rackArt } from "../gear";
+import { CEO_PASTEL, ceoDeskArt } from "../ceoDesk";
 import { counterArt, KITCHEN_PASTEL, kitchenArt, kitchenTile, PASTEL_TILES } from "../kitchen";
 import { LEISURE_PASTEL, leisureArt } from "../leisure";
 import { lampArt } from "../lamps";
@@ -848,6 +849,7 @@ export async function loadPastelKit(scheme: Scheme): Promise<StyleKit> {
         tradingDesk: tradingDesk(dark),
         videoDesk: videoDesk(dark),
         executiveDesk: executiveDesk(dark),
+        ceo_desk: ceoDeskArt(CEO_PASTEL, scheme === "dark"),
         sofa: couchArt(0, couchInk),
         table: table(),
         plant: plant(),

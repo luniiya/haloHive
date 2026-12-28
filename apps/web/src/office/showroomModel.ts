@@ -22,7 +22,7 @@ const FURNITURE: readonly [ItemKind, number, number, (ChairKind | CounterFinish 
     ["window", 2, 0], ["painting", 5, 0], ["clock", 8, 0], ["board", 10, 0], ["elevator", 13, 0], ["door", 17, 0], ["window", 20, 0], ["window", 28, 0], ["painting", 33, 0],
     // every desk, every chair and one desk without
     ["desk", 2, 3, "swivel"], ["itDesk", 6, 3, "wooden"], ["studyDesk", 10, 3, "library"], ["researchDesk", 14, 3, "task"], ["commsDesk", 19, 3, "mesh"],
-    ["analystDesk", 2, 7, "command"], ["securityDesk", 7, 7, "command"], ["tradingDesk", 12, 7, "racing"], ["videoDesk", 17, 7, "throne"], ["executiveDesk", 2, 11, "throne"], ["desk", 8, 11],
+    ["analystDesk", 2, 7, "command"], ["securityDesk", 7, 7, "command"], ["tradingDesk", 12, 7, "racing"], ["videoDesk", 17, 7, "throne"], ["executiveDesk", 2, 11, "throne"], ["desk", 8, 11], ["ceo_desk", 20, 13, "throne"],
     ["shelf", 22, 0], ["bin", 23, 5], ["plant", 1, 2], ["tallPlant", 23, 10], ["printer", 14, 11], ["rack", 17, 11], ["partition", 20, 12], ["partition", 12, 11, 1],
     // lounge
     ["sofa", 27, 3, 0], ["sofa", 31, 3, 1], ["sofa", 34, 3, 2], ["sofa", 37, 3, 3], ["cushion", 28, 6], ["cushion", 29, 6], ["table", 31, 7], ["aquarium", 36, 7],

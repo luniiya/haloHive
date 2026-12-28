@@ -10,7 +10,7 @@ import { CHAIR_LABEL, FINISH_LABEL, ITEM_LABEL } from "./deskConfigModel";
 import { cardThumbKey, pickNextPreview, previewableCards, previewZoom, renderStylePreview, type BuildCard } from "./editBarModel";
 import { canRemoveItem, removeItem, type Problem } from "./editorModel";
 import { downloadJson, layoutFileName, layoutFileText, readLayoutFile } from "./layoutFileModel";
-import { CHAIR_KINDS, COUNTER_FINISHES, defaultLayout, FLOOR_KITCHEN, FLOOR_REST, FLOOR_WORK, GLASS_WALL, layerOf, VOID, WALL, type ChairKind, type CounterFinish, type Item, type ItemKind, type Layout, type Tile } from "./officeModel";
+import { CHAIR_KINDS, COUNTER_FINISHES, defaultLayout, FLOOR_KITCHEN, FLOOR_REST, FLOOR_WORK, GLASS_WALL, layerOf, placedChair, VOID, WALL, type ChairKind, type CounterFinish, type Item, type ItemKind, type Layout, type Tile } from "./officeModel";
 import { Painter } from "./paint";
 import { OfficePacksDialog } from "./OfficePacksDialog";
 import { getOfficePack, officeFor, packName, useOfficePacks } from "./packs";
@@ -39,6 +39,7 @@ const CATEGORIES: Category[] = [
             { item: "tradingDesk" },
             { item: "videoDesk" },
             { item: "executiveDesk" },
+            { item: "ceo_desk" },
             { item: "board" },
             { item: "shelf" },
             { item: "bin" },
@@ -98,7 +99,7 @@ function useThumbs(kit: StyleKit | null, catalog: ResolvedOffice["catalog"]) {
         add(`t${WALL}`, kit.wall(10, true));
         add(`t${GLASS_WALL}`, kit.glassWall(10, true));
         for (const kind of Object.keys(ITEM_LABEL) as ItemKind[]) {
-            const sp = kit.item({ id: "thumb", kind, col: 0, row: 0, chair: null });
+            const sp = kit.item({ id: "thumb", kind, col: 0, row: 0, chair: placedChair(kind) });
             if (!sp) continue;
             if (sp.back) {
                 const w = Math.max(sp.w, sp.back.w);

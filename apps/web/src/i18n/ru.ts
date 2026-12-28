@@ -969,6 +969,7 @@ export const ru: Messages = {
     officeItemTradingDesk: "Трейдинг-стол",
     officeItemVideoDesk: "Монтажный стол",
     officeItemExecutiveDesk: "Стол руководителя",
+    officeItemCeoDesk: "Командный стол CEO",
     officeCatChairs: "Кресла",
     officeDeskChair: "Кресло",
     officeChairNone: "Нет",

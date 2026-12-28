@@ -19,6 +19,13 @@ describe("office lights", () => {
         expect(lightsOf(l, new Map([["d", "working"]]), "none")).toHaveLength(2);
     });
 
+    it("keeps the CEO desk's underglow on, stronger with somebody at it", () => {
+        const room: Layout = { ...l, items: [{ id: "ceo", kind: "ceo_desk", col: 1, row: 1, chair: "throne" }] };
+        const [idle] = lightsOf(room, new Map(), "none");
+        const [used] = lightsOf(room, new Map([["ceo", "working"]]), "none");
+        expect(used!.strength).toBeGreaterThan(idle!.strength);
+    });
+
     it("lets the tree and the pumpkin glow", () => {
         expect(lightsOf(l, new Map(), "xmas")).toHaveLength(2);
         expect(lightsOf(l, new Map(), "halloween")).toHaveLength(2);

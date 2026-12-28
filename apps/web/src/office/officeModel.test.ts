@@ -56,7 +56,7 @@ describe("officeModel", () => {
     });
 
     it("requires a chair before a desk provides a seat and reaches a 4-wide desk against a wall", () => {
-        expect(DESK_KINDS).toHaveLength(10);
+        expect(DESK_KINDS).toHaveLength(11);
         for (const kind of DESK_KINDS) expect(isDeskKind(kind)).toBe(true);
         expect(isDeskKind("sofa")).toBe(false);
         expect(isDeskKind("door")).toBe(false);
@@ -64,6 +64,7 @@ describe("officeModel", () => {
         expect(FOOTPRINT.videoDesk).toEqual({ w: 4, h: 2 });
         expect(FOOTPRINT.analystDesk).toEqual({ w: 3, h: 2 });
         expect(FOOTPRINT.executiveDesk).toEqual({ w: 4, h: 2 });
+        expect(FOOTPRINT.ceo_desk).toEqual({ w: 3, h: 2 });
 
         // bare desk (chair: null) provides no seat until a chair is attached
         const bare = {
