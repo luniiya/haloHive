@@ -51,6 +51,9 @@ export async function recordUsageReportForAccount(params: Readonly<{
     userId: string;
     key: string;
     sessionId?: string | null;
+    agent?: unknown;
+    model?: unknown;
+    turnId?: unknown;
     tokens: PrismaJson.UsageReportData["tokens"];
     cost: PrismaJson.UsageReportData["cost"];
 }>): Promise<RecordUsageReportResult> {
@@ -68,6 +71,9 @@ export async function recordUsageReportForAccount(params: Readonly<{
         }
 
         const usageData: PrismaJson.UsageReportData = {
+            ...(typeof params.model === 'string' && params.model.trim() ? { model: params.model.trim().slice(0, 256) } : {}),
+            ...(typeof params.agent === 'string' && params.agent.trim() ? { agent: params.agent.trim().slice(0, 64) } : {}),
+            ...(typeof params.turnId === 'string' && params.turnId ? { turnId: params.turnId.slice(0, 256) } : {}),
             tokens: params.tokens,
             cost: params.cost,
         };

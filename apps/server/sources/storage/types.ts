@@ -17,6 +17,9 @@ declare global {
 
         // Usage report data structure
         type UsageReportData = {
+            agent?: string;
+            model?: string;
+            turnId?: string;
             tokens: {
                 total: number;
                 [key: string]: number;

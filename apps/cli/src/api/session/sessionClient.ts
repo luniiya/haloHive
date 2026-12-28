@@ -4184,7 +4184,8 @@ export class ApiSessionClient extends EventEmitter {
         // Track usage from assistant messages
         if (body.type === 'assistant' && body.message?.usage) {
             try {
-                this.sendUsageData(body.message.usage, body.message.model);
+                this.sendUsageData(body.message.usage, body.message.model,
+                    typeof body.message.id === 'string' ? body.message.id : body.uuid);
             } catch (error) {
                 logger.debug('[SOCKET] Failed to send usage data:', serializeAxiosErrorForLog(error));
             }
@@ -4372,10 +4373,12 @@ export class ApiSessionClient extends EventEmitter {
                     provider: 'codex',
                     sessionId: this.sessionId,
                     body: normalizedBody,
+                    turnId: this.sessionTurnLifecycle.getActiveTurnId(),
+                    fallbackModel: this.metadata?.sessionModelsV1?.currentModelId,
                 });
-                if (report && this.socket.connected) {
+                if (report) {
                     this.socket.emit('usage-report', report);
-            }
+                }
             } catch (error) {
                 logger.debug('[SOCKET] Failed to send token_count usage report (non-fatal)', serializeAxiosErrorForLog(error));
             }
@@ -4522,10 +4525,12 @@ export class ApiSessionClient extends EventEmitter {
                     provider,
                     sessionId: this.sessionId,
                     body: normalizedBody,
+                    turnId: this.sessionTurnLifecycle.getActiveTurnId(),
+                    fallbackModel: this.metadata?.sessionModelsV1?.currentModelId,
                 });
-                if (report && this.socket.connected) {
+                if (report) {
                     this.socket.emit('usage-report', report);
-            }
+                }
             } catch (error) {
                 logger.debug('[SOCKET] Failed to send token_count usage report (non-fatal)', serializeAxiosErrorForLog(error));
             }
@@ -5394,7 +5399,7 @@ export class ApiSessionClient extends EventEmitter {
     /**
      * Send usage data to the server
      */
-    sendUsageData(usage: Usage, model?: string) {
+    sendUsageData(usage: Usage, model?: string, messageId: string = randomUUID()) {
         // Calculate total tokens
         const totalTokens = usage.input_tokens + usage.output_tokens + (usage.cache_creation_input_tokens || 0) + (usage.cache_read_input_tokens || 0);
 
@@ -5402,7 +5407,10 @@ export class ApiSessionClient extends EventEmitter {
 
         // Transform Claude usage format to backend expected format
         const usageReport = {
-            key: 'claude-session',
+            key: `claude:${messageId}`,
+            agent: 'claude',
+            model,
+            turnId: this.sessionTurnLifecycle.getActiveTurnId() ?? messageId,
             sessionId: this.sessionId,
             tokens: {
                 total: totalTokens,
@@ -5418,9 +5426,6 @@ export class ApiSessionClient extends EventEmitter {
             }
         }
         logger.debugLargeJson('[SOCKET] Sending usage data:', usageReport)
-        if (!this.socket.connected) {
-            return;
-        }
         this.socket.emit('usage-report', usageReport);
     }
 

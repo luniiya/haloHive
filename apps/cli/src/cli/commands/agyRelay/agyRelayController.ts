@@ -1,6 +1,6 @@
 import { relayImageMeta } from './agyRelayMedia';
 import { open } from 'node:fs/promises';
-import { consumeDuplicate, extractUserRequest, parseStep, plannerCalls, type RelayToolCall, textHash, type RelayState } from './agyRelayModel';
+import { consumeDuplicate, extractUserRequest, parseStep, plannerCalls, relayUsage, type RelayToolCall, textHash, type RelayState } from './agyRelayModel';
 
 export type RelayControllerOptions = {
   transcriptPath: string;
@@ -8,6 +8,7 @@ export type RelayControllerOptions = {
   saveState: (state: RelayState) => Promise<void>;
   sendUser: (text: string, localId: string) => Promise<void>;
   sendTool: (call: RelayToolCall, meta?: Record<string, unknown>) => Promise<void>;
+  sendUsage?: (usage: NonNullable<ReturnType<typeof relayUsage>>) => void;
   sendAssistant: (text: string, localId: string) => Promise<void>;
   setThinking: (thinking: boolean) => void;
   inject: (text: string) => Promise<void>;
@@ -57,6 +58,8 @@ export function createAgyRelayController(options: RelayControllerOptions) {
             if (text) await options.sendUser(text, localId);
             options.setThinking(true);
           } else if (step.type === 'PLANNER_RESPONSE' && step.source === 'MODEL') {
+            const usage = relayUsage(step, localId);
+            if (usage) options.sendUsage?.(usage);
             const text = typeof step.content === 'string' ? step.content.trim() : '';
             if (text) await options.sendAssistant(text, localId);
             for (const call of plannerCalls(step, localId)) {

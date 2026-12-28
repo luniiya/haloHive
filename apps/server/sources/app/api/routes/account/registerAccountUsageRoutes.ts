@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { usageStats } from "@/app/usage/usageStatsModel";
 import { db } from "@/storage/db";
 import { buildUsageEphemeral, eventRouter } from "@/app/events/eventRouter";
 import { log } from "@/utils/logging/log";
@@ -6,6 +7,32 @@ import { recordUsageReportForAccount } from "@/app/usage/usageReportWriteService
 import { type Fastify } from "../../types";
 
 export function registerAccountUsageRoutes(app: Fastify): void {
+    app.get('/v1/usage/stats', {
+        schema: { querystring: z.object({ range: z.enum(['7d', '30d', '90d', 'all']).default('30d') }) },
+        preHandler: app.authenticate,
+    }, async (request) => {
+        const { range } = request.query;
+        const now = new Date();
+        const start = new Date(now);
+        start.setUTCHours(0, 0, 0, 0);
+        if (range !== 'all') start.setUTCDate(start.getUTCDate() - parseInt(range, 10) + 1);
+        const accountId = request.userId;
+        const reports = await db.usageReport.findMany({
+            where: { accountId, createdAt: { gte: range === 'all' ? undefined : start, lte: now } },
+            select: { sessionId: true, key: true, createdAt: true, data: true },
+        });
+        // Load metadata once per session, within SQLite's bind parameter limit.
+        const ids = [...new Set(reports.flatMap(row => row.sessionId ? [row.sessionId] : []))];
+        const sessions = [];
+        for (let i = 0; i < ids.length; i += 500) {
+            sessions.push(...await db.session.findMany({
+                where: { accountId, id: { in: ids.slice(i, i + 500) } },
+                select: { id: true, updatedAt: true, encryptionMode: true, metadata: true },
+            }));
+        }
+        return usageStats(reports, sessions);
+    });
+
     app.post('/v1/usage/query', {
         schema: {
             body: z.object({
@@ -145,6 +172,10 @@ export function registerAccountUsageRoutes(app: Fastify): void {
         schema: {
             body: z.object({
                 key: z.string(),
+                model: z.string().optional(),
+                agent: z.string().optional(),
+                provider: z.string().optional(),
+                turnId: z.string().optional(),
                 sessionId: z.string(),
                 tokens: z.object({ total: z.number() }).catchall(z.number()),
                 cost: z.object({ total: z.number() }).catchall(z.number()),
@@ -175,6 +206,9 @@ export function registerAccountUsageRoutes(app: Fastify): void {
                 userId,
                 key,
                 sessionId,
+                agent: request.body.agent ?? request.body.provider,
+                model: request.body.model,
+                turnId: request.body.turnId,
                 tokens,
                 cost,
             });

@@ -997,7 +997,7 @@ function readCodexTokenUsageBreakdown(value: unknown): Record<string, number> | 
     if (!hasAnyPart) return null;
 
     const tokens = Object.create(null) as Record<string, number>;
-    tokens.total = total ?? ((input ?? 0) + (cacheRead ?? 0) + (output ?? 0) + (thought ?? 0));
+    tokens.total = total ?? ((input ?? cacheRead ?? 0) + (output ?? thought ?? 0));
     if (input !== null) tokens.input = input;
     if (cacheRead !== null) tokens.cache_read = cacheRead;
     if (output !== null) tokens.output = output;
@@ -3888,7 +3888,7 @@ export function createCodexAppServerRuntime(params: Readonly<{
                                 type: 'token_count',
                                 tokens: totalBreakdown,
                                 ...(contextWindowTokens !== null ? { size: contextWindowTokens } : {}),
-                                ...(lastBreakdown ? { used: lastBreakdown.total } : {}),
+                                ...(lastBreakdown ? { used: lastBreakdown.total, lastUsage: lastBreakdown } : {}),
                                 ...(currentModelId ? { model: currentModelId } : {}),
                                 ...(threadId ? { key: `codex-app-server:${threadId}` } : {}),
                                 id: randomUUID(),

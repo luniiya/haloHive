@@ -52,6 +52,20 @@ export function extractTokensFromAcpTokenCountMessage(body: unknown): TokenCount
   const key = asNonEmptyString(record.key);
   const modelId = asNonEmptyString(record.model ?? record.modelId);
 
+  // Legacy Codex MCP wraps the most recent inference in info.last_token_usage.
+  const info = record.info as Record<string, unknown> | undefined;
+  const last = info?.last_token_usage as Record<string, unknown> | undefined;
+  if (last && typeof last === 'object') {
+    const position = (info?.total_token_usage as Record<string, unknown>)?.total_tokens;
+    const tokens = normalizeTokenMap({
+      input: last.input_tokens, output: last.output_tokens, cache_read: last.cached_input_tokens,
+      thought: last.reasoning_output_tokens, total: last.total_tokens,
+    });
+    tokens.total ??= (tokens.input ?? 0) + (tokens.output ?? 0);
+    if (!tokens.total) return null;
+    return { key: `codex-mcp:${position ?? record.id}`, modelId, tokens };
+  }
+
   // Preferred: a nested tokens map.
   const nested = normalizeTokenMap(record.tokens);
   if (Object.keys(nested).length > 0) {

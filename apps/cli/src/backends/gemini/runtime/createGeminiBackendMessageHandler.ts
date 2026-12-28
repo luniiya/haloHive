@@ -351,11 +351,7 @@ export function createGeminiBackendMessageHandler(params: {
 
       default:
         if ((msg as any).type === 'token-count') {
-          params.session.sendAgentMessage('gemini', {
-            type: 'token_count',
-            ...(msg as any),
-            id: randomUUID(),
-          });
+          forwarder.forward(msg);
         }
         break;
     }
