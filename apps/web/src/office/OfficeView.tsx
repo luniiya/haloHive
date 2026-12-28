@@ -9,6 +9,7 @@ import { machineList } from "@/sessions/newSessionModel";
 import { orgIndex } from "@/sessions/organizationModel";
 import { sessionProjectKey } from "@/sessions/projectsModel";
 import { parseMetadata, sessionStatus, sessionTitle } from "@/sessions/sessionModel";
+import { usageSignals } from "@/sessions/usagePaceModel";
 import { useAccountSettings } from "@/store/accountSettings";
 import { getState, loadMachines, useStore } from "@/store/store";
 import { onThemeChange } from "@/theme";
@@ -30,6 +31,8 @@ import { bagKey, ensureBags, finishedTurns, pickUp, servedItem, toggleHeld, turn
 import { useInventory } from "./useInventory";
 import { seasonPiece } from "./centerpiece";
 import { drawAuras, drawLights, lightsOf } from "./lightsModel";
+import { drawAlarm, drawBeacon, drawGauge, drawMotes, drawRedAlert } from "./quotaArt";
+import { CALM, previewQuota, quotaLights, quotaSpots, type QuotaMood } from "./quotaModel";
 import { drawGarlands, drawHat, NIGHT_SHADE } from "./seasonArt";
 import { hatFor, previewSeason, seasonFor } from "./seasonModel";
 import { dimSprite } from "./styles/night";
@@ -89,6 +92,15 @@ function useOfficeSessions(publicSessions?: readonly OfficeSession[]): OfficeSes
             ),
         [sessions, publicSessions, pinned],
     );
+}
+
+/** What the plans are like right now. A visitor never learns the owner's. `?quota=` shows a state to look at it. */
+function useQuotaMood(publicView: boolean, now: number): QuotaMood {
+    const tiles = useStore((s) => s.subscriptions);
+    const rows = useStore((s) => s.sessions);
+    const [asked] = useState(() => previewQuota(window.location.search));
+    const { exhausted, underused7d } = useMemo(() => asked ?? (publicView ? CALM : usageSignals(tiles ?? [], Object.values(rows), now)), [asked, publicView, tiles, rows, now]);
+    return useMemo(() => ({ exhausted, underused7d }), [exhausted, underused7d]);
 }
 
 const chibiCache = new Map<string, Sprite>();
@@ -395,6 +407,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     const activities = useRef(new Map<string, Activity>());
     // ticks on the shared beats (lifeModel), so every screen decides at the same moment
     const [clock, setClock] = useState(() => Date.now());
+    const quota = useQuotaMood(publicView, clock);
     const preview = useRef(previewSeason(window.location.search));
     const pieces = useRef<{ key: string; sprite: ItemSprite | null } | null>(null);
     useEffect(() => {
@@ -574,10 +587,11 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     const dragged = useZoomPan(wrap, camRef, setCam, live);
 
     const ghost = useRef<Ghost | null>(null);
+    const quotaAt = useMemo(() => quotaSpots(layout, editing ? CALM : quota), [layout, editing, quota]);
     const chairGhost = useRef<ChairGhost | null>(null);
     const elevatorOpen = useRef(0);
-    const stateRef = useRef({ agents, sessionOf, layout, editing, selected, problems, office, kit, toolPuffs, officeLive, compactTimes, tokens, dark: scheme === "dark" });
-    stateRef.current = { agents, sessionOf, layout, editing, selected, problems, office, kit, toolPuffs, officeLive, compactTimes, tokens, dark: scheme === "dark" };
+    const stateRef = useRef({ agents, sessionOf, layout, editing, selected, problems, office, kit, toolPuffs, officeLive, compactTimes, tokens, quota, quotaAt, dark: scheme === "dark" });
+    stateRef.current = { agents, sessionOf, layout, editing, selected, problems, office, kit, toolPuffs, officeLive, compactTimes, tokens, quota, quotaAt, dark: scheme === "dark" };
 
     // the outside: sky, clouds and the tower under the room, on a canvas behind the whole page (nav included)
     const outsideCv = useRef<HTMLCanvasElement>(null);
@@ -693,7 +707,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     }
 
     function draw(g: CanvasRenderingContext2D, k: StyleKit, now: number) {
-        const { layout, editing, selected, problems } = stateRef.current;
+        const { layout, editing, selected, problems, quota, quotaAt } = stateRef.current;
         g.setTransform(1, 0, 0, 1, 0, 0);
         g.imageSmoothingEnabled = false;
         g.clearRect(0, 0, g.canvas.width, g.canvas.height);
@@ -747,7 +761,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         }
         // dressed up for whatever is being celebrated (not while furnishing)
         const season = editing ? "none" : seasonNow();
-        const lights = editing ? [] : lightsOf(layout, deskActivity, season, reducedMotion.current ? 0 : tick);
+        const still = reducedMotion.current;
+        const lights = editing ? [] : [...lightsOf(layout, deskActivity, season, still ? 0 : tick), ...quotaLights(quotaAt, wall, still)];
         drawAuras(g, layout, lights, stateRef.current.dark);
         const drawItem = (it: Item, alpha = 1, bringCounter = true) => {
             const onTop = layerOf(it.kind) === "counter";
@@ -819,6 +834,11 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         const riding = moving ? itemsOn(layout, moving) : [];
         for (const it of layout.items) drawItem(it, it === moving || riding.includes(it) ? 0.35 : 1);
         drawGarlands(g, layout, season, tick, hold);
+        const hangUp = (row: number, draw: () => void) => (hold ? hold(row, draw) : draw());
+        const { alarm, gauge, beacons } = quotaAt;
+        if (alarm) hangUp(alarm.row, () => drawAlarm(g, alarm, wall, still));
+        if (gauge) hangUp(gauge.row, () => drawGauge(g, gauge, wall, still));
+        beacons.forEach((b, i) => hangUp(b.row, () => drawBeacon(g, b, wall, i, still)));
         if (gh) drawItem({ id: "ghost", kind: gh.kind, col: gh.col, row: gh.row, chair: placedChair(gh.kind), finish: gh.finish, skin: gh.skin }, 0.75);
         // a counter on the move carries what stands on it
         if (gh) for (const it of riding) drawItem({ ...it, id: `${it.id}:ghost`, col: gh.col, row: gh.row }, 0.75, false);
@@ -863,7 +883,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                     if (topic) people.push({ id: w.id, topic, source, x: w.x, y: w.y });
                 }
                 const show = reducedMotion.current ? null : showAt(people, slot);
-                chatter.current = { slot, show, talk: show ? null : conversation(people, slot) };
+                chatter.current = { slot, show, talk: show ? null : conversation(people, slot, quota.underused7d && !quota.exhausted) };
             }
             const { talk, show } = chatter.current;
             const line = lineAt(talk, age);
@@ -1009,6 +1029,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
             g.globalCompositeOperation = "source-over";
         }
         if (!editing && stateRef.current.dark) drawLights(g, layout, lights);
+        if (gauge) drawMotes(g, gauge, wall, still);
+        if (beacons.length) drawRedAlert(g, layout, quotaAt, wall, still, stateRef.current.dark);
         labels.current.length = 0;
         if (!editing) drawFlights(g, layout, heads, wall, overhead);
         // overhead text is drawn crisp for the settled scale; a pinch in between would balloon it, so it waits
@@ -1334,6 +1356,9 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         "--office-case": tokens.textCase,
     } as CSSProperties;
 
+    // the canvas can't be read out, so its name says what the sirens or the gauge show
+    const quotaText = [quota.exhausted && t("usageAtLimit"), quota.underused7d && t("usageWeeklySpare")].filter(Boolean);
+
     return (
         <div className={`office-shell ${fill ? "office-fill" : ""}`} style={{ "--office-dock-h": `${dockH}px` } as CSSProperties}>
             <div
@@ -1372,7 +1397,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                         onMouseMove={(e) => setHovered(agentAt(e))}
                         onMouseLeave={() => setHovered(null)}
                         data-hover={hovered && !editing && !publicView ? "" : undefined}
-                        aria-label={t("officeTitle")}
+                        aria-label={[t("officeTitle"), ...quotaText].join(" · ")}
                         role="img"
                     />
                     {bubbles.map((b) => (

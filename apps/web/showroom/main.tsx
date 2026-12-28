@@ -1,4 +1,4 @@
-// Dev only (never built into the app): the Hive test room. `?style=pastel|pixel-agents&event=xmas`; `&live=0` stops the made-up messages.
+// Dev only (never built into the app): the Hive test room. `?style=pastel|pixel-agents&event=xmas`; `&live=0` stops the made-up messages, `&quota=exhausted|underused` shows a quota state.
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";

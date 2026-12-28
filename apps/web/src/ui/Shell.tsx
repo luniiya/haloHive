@@ -18,7 +18,6 @@ import { PillIndicator } from "./PillIndicator";
 import { SidebarLink } from "./SidebarLink";
 import { SearchField } from "./SearchField";
 import { SubscriptionUsage } from "./SubscriptionUsage";
-import { UsageSignals } from "./UsageSignals";
 import { PhoneNav, useHasAutomations, useInboxCount } from "./PhoneNav";
 import { hasPageNav } from "@/sessions/phoneNavModel";
 import { useKeyboardOpen } from "./useKeyboardOpen";
@@ -53,7 +52,6 @@ export function Shell() {
         setSaved(!saved);
     };
 
-    const usage = <UsageSignals now={useNow(60_000)} />;
     const shell = useRef<HTMLDivElement>(null);
     useRouteMotion(shell, pathname);
     useKeyboardOpen();
@@ -61,7 +59,6 @@ export function Shell() {
 
     return (
         <div className="shell" data-detail={pathname !== "/"} ref={shell}>
-            {phone && usage}
             <aside className="sidebar" data-collapsed={collapsed}>
                 <div className="sidebar-head">
                     <Link to="/" aria-label="haloHive" className="sidebar-logo">
@@ -85,7 +82,6 @@ export function Shell() {
                     )}
                     {phone && <SubscriptionUsage place="head" />}
                 </div>
-                {!phone && usage}
                 <SessionList collapsed={collapsed} />
                 {!phone && <SidebarFoot collapsed={collapsed} onToggle={toggle} />}
             </aside>

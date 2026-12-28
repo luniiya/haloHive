@@ -35,7 +35,37 @@ describe("office lights", () => {
         // floor, a wall, floor
         const room: Layout = { cols: 5, rows: 1, tiles: [FLOOR_WORK, FLOOR_WORK, WALL, FLOOR_WORK, FLOOR_WORK], items: [{ id: "l", kind: "lamp", col: 1, row: 0, chair: null }] };
         const [lamp] = lightsOf(room, new Map(), "none");
-        expect(litTiles(room, lamp!).map((tile) => tile.col)).toEqual([0, 1]);
+        expect(litTiles(room, lamp!).map((tile) => tile.col).sort()).toEqual([0, 1]);
+    });
+});
+
+describe("a pool of light at a doorway", () => {
+    // a room under a wide doorway, the lamp tucked in behind the wall stub on its left
+    const map = ["#########", "#.......#", "##...####", "##...####", "#...#...#", "#...#...#", "#...#...#", "#########"];
+    const room: Layout = { cols: 9, rows: 8, tiles: map.flatMap((row) => [...row].map((c) => (c === "#" ? WALL : FLOOR_WORK))), items: [{ id: "j", kind: "jellyfish_lamp", col: 1, row: 4 }] };
+    const light = lightsOf(room, new Map(), "none")[0]!;
+    const lit = new Set(litTiles(room, light).map((t) => `${t.col},${t.row}`));
+
+    it("washes over the doorway tiles the stub hides from the lamp", () => {
+        for (const tile of ["2,2", "2,3", "3,2", "3,3"]) expect(lit).toContain(tile);
+    });
+
+    it("never stops at the side of a tile: next to lit floor there is lit floor, a wall or the end of the pool", () => {
+        for (const key of lit) {
+            const [col, row] = key.split(",").map(Number) as [number, number];
+            for (const [c, r] of [[col + 1, row], [col - 1, row], [col, row + 1], [col, row - 1]] as const) {
+                if (lit.has(`${c},${r}`) || room.tiles[r * room.cols + c] !== FLOOR_WORK) continue;
+                const dx = Math.max(0, c * 16 - light.x, light.x - (c + 1) * 16);
+                const dy = Math.max(0, r * 16 - light.y, light.y - (r + 1) * 16) / 0.82;
+                expect(Math.hypot(dx, dy)).toBeGreaterThan(light.r);
+            }
+        }
+    });
+
+    it("stays out of the room next door, but shines through a pane", () => {
+        expect([...lit].filter((key) => Number(key.split(",")[0]) > 4 && Number(key.split(",")[1]) > 3)).toEqual([]);
+        const glazed = { ...room, tiles: room.tiles.with(5 * 9 + 4, GLASS_WALL) };
+        expect(litTiles(glazed, light)).toContainEqual({ col: 5, row: 5 });
     });
 });
 

@@ -1,7 +1,7 @@
 // What shines in the dark office: lamps, the screens of desks somebody sits at, whatever else is switched on.
 
 import { NEON_LOOP, neonRgb, type AuraLampKind } from "./auraLamps";
-import { isDeskKind, isFloorTile, itemBottom, sizeOf, tileAt, TILE, WALL, type Layout } from "./officeModel";
+import { GLASS_WALL, isDeskKind, isFloorTile, itemBottom, sizeOf, tileAt, TILE, WALL, type Layout } from "./officeModel";
 import type { Season } from "./seasonModel";
 import type { DeskActivity } from "./styles/types";
 
@@ -12,22 +12,37 @@ export type AuraRing = { share: number; rgb: string; strength: number; dx?: numb
  *  instead, climbs the walls behind it and tints the room by day too. */
 export type Light = { x: number; y: number; r: number; rgb: string; strength: number; floor: number; aura?: readonly AuraRing[] };
 
-/** The floor tiles a light reaches: those it can see in a straight line (glass lets it through, walls do not). */
+/** How much wider than tall a pool is: light lying on a floor seen from above. */
+const SQUASH = 0.82;
+
+/** The floor tiles a light reaches: it washes over the floor from the foot of the thing, round corners and through doorways,
+ *  as far as its pool goes. Glass lets it through, walls do not. So a pool only ever ends at its own round edge or at a wall,
+ *  never at the side of a tile. */
 export function litTiles(l: Layout, light: Light): { col: number; row: number }[] {
+    const spread = Math.max(0, ...(light.aura ?? []).map((ring) => Math.abs(ring.dx ?? 0)));
+    const inPool = (col: number, row: number) => {
+        const dx = Math.max(0, col * TILE - light.x, light.x - (col + 1) * TILE) - spread;
+        const dy = Math.max(0, row * TILE - light.y, light.y - (row + 1) * TILE) / SQUASH;
+        return Math.hypot(Math.max(0, dx), dy) <= light.r + 1;
+    };
     // seen from the foot of the thing: its shade may well hang in front of the back wall
-    const fx = light.x / TILE;
-    const fy = light.floor / TILE - 0.5;
-    const out: { col: number; row: number }[] = [];
-    const reach = light.r / TILE + 1;
-    for (let row = Math.floor(fy - reach); row <= fy + reach; row++)
-        for (let col = Math.floor(fx - reach); col <= fx + reach; col++) {
-            if (!isFloorTile(tileAt(l, col, row))) continue;
-            const dx = col + 0.5 - fx;
-            const dy = row + 0.5 - fy;
-            const steps = Math.ceil(Math.hypot(dx, dy) * 4);
-            let clear = true;
-            for (let i = 1; i < steps && clear; i++) clear = tileAt(l, Math.floor(fx + (dx * i) / steps), Math.floor(fy + (dy * i) / steps)) !== WALL;
-            if (clear) out.push({ col, row });
+    const start = { col: Math.floor(light.x / TILE), row: Math.floor(light.floor / TILE - 0.5) };
+    if (!isFloorTile(tileAt(l, start.col, start.row))) return [];
+    const seen = new Set([start.row * l.cols + start.col]);
+    const out = [start];
+    for (const at of out)
+        for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+            let col = at.col + dc;
+            let row = at.row + dr;
+            // straight through a pane, not along it
+            while (tileAt(l, col, row) === GLASS_WALL) {
+                col += dc;
+                row += dr;
+            }
+            const key = row * l.cols + col;
+            if (!isFloorTile(tileAt(l, col, row)) || seen.has(key) || !inPool(col, row)) continue;
+            seen.add(key);
+            out.push({ col, row });
         }
     return out;
 }
@@ -136,20 +151,24 @@ const POOL = [1, 0.74, 0.5, 0.28];
 const LAID = { dark: 1.5, light: 0.8 };
 const BLOOM = 0.5;
 
+/** Keeps what is drawn next to the floor a light reaches (and the `walls` behind it), until `g` is restored. */
+export function clipToLit(g: CanvasRenderingContext2D, l: Layout, light: Light, walls = true) {
+    const lit = litTiles(l, light);
+    g.beginPath();
+    for (const t of walls ? [...lit, ...litWalls(l, lit)] : lit) g.rect(t.col * TILE, t.row * TILE, TILE, TILE);
+    g.clip();
+}
+
 /** Fills a light's rings over the tiles it reaches. */
 function fillRings(g: CanvasRenderingContext2D, l: Layout, light: Light, rings: readonly AuraRing[], blend: GlobalCompositeOperation, power: number) {
     g.save();
     g.globalCompositeOperation = blend;
-    g.beginPath();
-    const lit = litTiles(l, light);
-    for (const t of light.aura ? [...lit, ...litWalls(l, lit)] : lit) g.rect(t.col * TILE, t.row * TILE, TILE, TILE);
-    g.clip();
+    clipToLit(g, l, light, !!light.aura);
     for (const ring of rings) {
         g.fillStyle = `rgba(${ring.rgb}, ${ring.strength * power})`;
         const x = Math.round(light.x + (ring.dx ?? 0));
         const r = Math.round(light.r * ring.share);
-        // a bit wider than tall: light lying on a floor seen from above
-        const tall = Math.round(r * 0.82);
+        const tall = Math.round(r * SQUASH);
         for (let y = -tall; y <= tall; y++) {
             const half = Math.floor(r * Math.sqrt(1 - (y / (tall + 0.5)) ** 2));
             g.fillRect(x - half, Math.round(light.y) + y, half * 2, 1);
