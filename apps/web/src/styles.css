@@ -1477,7 +1477,7 @@ a {
     display: none;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 640px) {
     .shell {
         padding: 0;
         gap: 0;
@@ -1568,7 +1568,7 @@ a {
     border-color: var(--text-2);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 640px) {
     /* iOS zooms into inputs under 16px */
     .input,
     .composer textarea {
@@ -1685,7 +1685,7 @@ a {
     gap: 8px;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 640px) {
     .permission-wrap {
         padding: 0 12px 8px;
     }
@@ -1946,7 +1946,7 @@ a {
     overflow-wrap: anywhere;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 640px) {
     .dialog {
         margin: auto auto 0;
         width: 100vw;
@@ -2574,7 +2574,7 @@ select.input {
     border: 1px solid var(--border);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 640px) {
     .side-panel {
         position: fixed;
         inset: 0;
@@ -2671,7 +2671,7 @@ select.input {
     margin: 0;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 640px) {
     .terminal-dock {
         max-height: 55vh;
     }
@@ -3504,7 +3504,7 @@ button.session-item.direct-item:hover:not(:disabled) {
 }
 
 /* phone bubble buttons beside a pill bar: back and ⋯ in a session, + on the session list */
-@media (max-width: 760px) {
+@media (max-width: 640px) {
     .tab-back,
     .tab-row .menu-wrap > .icon-btn,
     .sidebar-switch > .icon-btn {
@@ -3561,7 +3561,7 @@ button.session-item.direct-item:hover:not(:disabled) {
     padding: 0;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 640px) {
     .tab-row.mobile-only {
         display: flex;
     }
@@ -3886,7 +3886,7 @@ button.session-item.direct-item:hover:not(:disabled) {
     font-weight: 500;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 640px) {
     /* a dropdown setting puts its control under the text on phones */
     .setting:has(> .setting-select),
     .setting-head {
@@ -4910,7 +4910,7 @@ textarea,
     display: none;
 }
 
-@media (min-width: 761px) {
+@media (min-width: 641px) {
     .sidebar-tabs {
         flex: 1;
         display: grid;
@@ -4938,7 +4938,7 @@ textarea,
 
 /* phone: the Sessions/Projects switch sits at the bottom like the session tab bar, with the
    + as a bubble on the right (mirrors the back bubble in a session) */
-@media (max-width: 760px) {
+@media (max-width: 640px) {
     .sidebar-switch {
         order: 10;
         padding: 0 12px;
@@ -5412,7 +5412,7 @@ button.chip-select[aria-expanded="true"] {
     text-align: center;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 640px) {
     /* full composer width, right above it */
     .model-picker {
         left: 0;
@@ -5555,7 +5555,7 @@ button.chip-select[aria-expanded="true"] {
     animation: panel-in-side 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 640px) {
     .side-panel {
         animation-name: panel-in-up;
         animation-duration: 0.26s;
@@ -5588,7 +5588,7 @@ button.chip-select[aria-expanded="true"] {
 }
 
 /* phone: while the on-screen keyboard is up the bottom tab row steps aside and the composer sits on the keyboard */
-@media (max-width: 760px) {
+@media (max-width: 640px) {
     .kb-open .tab-row.mobile-only {
         display: none;
     }
@@ -5599,7 +5599,7 @@ button.chip-select[aria-expanded="true"] {
     text-decoration: none;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 640px) {
     .sidebar-switch,
     .sidebar-actions {
         display: none;
@@ -5624,7 +5624,7 @@ button.chip-select[aria-expanded="true"] {
 }
 
 /* phone: the bar floats over the bottom of the screen and pages scroll right under it */
-@media (max-width: 760px) {
+@media (max-width: 640px) {
     .shell {
         position: relative;
     }
@@ -5674,7 +5674,7 @@ button.chip-select[aria-expanded="true"] {
 }
 
 /* phone: search sits at the bottom, right above the bar, on every screen (home and pages) */
-@media (max-width: 760px) {
+@media (max-width: 640px) {
     .search-field.sidebar-search-bottom,
     .search-field.search-bottom {
         height: 46px;
@@ -5716,6 +5716,7 @@ button.chip-select[aria-expanded="true"] {
 }
 
 .office-shell {
+    position: relative;
     flex: 1;
     min-width: 0;
     min-height: 0;
@@ -5907,6 +5908,7 @@ button.chip-select[aria-expanded="true"] {
 }
 
 .office-editbar {
+    container-type: inline-size;
     position: relative;
     display: grid;
     background: var(--surface);
@@ -6199,7 +6201,7 @@ button.chip-select[aria-expanded="true"] {
     pointer-events: none;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 640px) {
     .office-build {
         height: 166px;
     }
@@ -6228,10 +6230,16 @@ body[data-office-editing] .phone-nav {
     display: none;
 }
 
-@media (max-width: 720px) {
+/* a narrow build panel: what is wrong with the room gets a row of its own, so it can be read */
+@container (max-width: 820px) {
     .office-strip {
         flex-wrap: wrap;
         row-gap: 4px;
+    }
+    /* the hint gives way before the buttons drop to another row */
+    .office-canvas-hint {
+        flex: 1 1 0;
+        min-width: 120px;
     }
     .office-problem {
         order: 3;
@@ -6251,7 +6259,7 @@ body[data-office-editing] .phone-nav {
 }
 
 /* phone: the pencil is a bubble beside the nav pill, where the Machines bubble sits on home */
-@media (max-width: 760px) {
+@media (max-width: 640px) {
     .office-corner {
         position: fixed;
         top: auto;
@@ -6271,9 +6279,13 @@ body[data-office-editing] .phone-nav {
     }
 }
 
-/* desk configuration right-hand card */
+/* the selected item's card: floats over the room (which keeps its full width), always clear of the build panel */
 .office-desk-panel {
+    position: absolute;
+    top: 10px;
+    right: 10px;
     width: min(360px, 38vw);
+    max-height: calc(100% - var(--office-dock-h, 0px) - 20px);
 }
 
 .office-desk-panel .panel-head {
@@ -6379,9 +6391,22 @@ body[data-office-editing] .phone-nav {
     flex: none;
 }
 
-@media (max-width: 760px) {
+/* phone: the same card, resting on the build panel so the room stays in view above it */
+@media (max-width: 640px) {
     .office-desk-panel {
+        position: absolute;
+        inset: auto 10px calc(var(--office-dock-h, 0px) + 10px);
         width: auto;
+        max-height: min(40%, calc(100% - var(--office-dock-h, 0px) - 20px));
+        padding-top: 0;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+    }
+
+    .office-desk-panel .panel-body {
+        padding-bottom: 14px;
     }
 }
 

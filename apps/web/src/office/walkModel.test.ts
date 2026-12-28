@@ -84,11 +84,26 @@ describe("walkModel", () => {
     });
 });
 
+describe("facing", () => {
+    it.each([
+        ["right", 2, 0.5],
+        ["left", -2, -0.5],
+        ["down", 0.5, 2],
+        ["up", 0, -2],
+    ] as const)("turns %s along the longer way of the walk and stays turned", (facing, dx, dy) => {
+        const to = { x: 5 + dx, y: 5 + dy };
+        const w: Walker = { id: "a", harness: "codex", x: 5, y: 5, path: [to], goal: { kind: "stand", ...to }, arrived: false, gone: false, facing: facing === "down" ? "up" : "down" };
+        const walking = step(w, 0.1);
+        expect(walking).toMatchObject({ facing, arrived: false });
+        expect(step(walking, 10)).toMatchObject({ facing, arrived: true });
+    });
+});
+
 describe("advance", () => {
     it("catches walkers up on the time the Hive was away and drops the ones that left", () => {
-        const w: Walker = { id: "a", harness: "claude", x: 1.5, y: 1.5, path: [{ x: 4.5, y: 1.5 }], goal: { kind: "stand", x: 4.5, y: 1.5 }, arrived: false, gone: false, facingLeft: false, wait: 0.3 };
+        const w: Walker = { id: "a", harness: "claude", x: 1.5, y: 1.5, path: [{ x: 4.5, y: 1.5 }], goal: { kind: "stand", x: 4.5, y: 1.5 }, arrived: false, gone: false, facing: "down", wait: 0.3 };
         const gone: Walker = { ...w, id: "b", goal: { kind: "leave" } };
-        expect(advance([w, gone], 10)).toEqual([{ ...w, x: 4.5, path: [], arrived: true, wait: 0 }]);
+        expect(advance([w, gone], 10)).toEqual([{ ...w, x: 4.5, path: [], arrived: true, facing: "right", wait: 0 }]);
         expect(advance([w], 0)).toEqual([w]);
     });
 });

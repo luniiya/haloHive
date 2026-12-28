@@ -114,6 +114,8 @@ A dark grid: `{ "colors": ["#0b0f1a"], "grid": "#1d2740" }`.
 
 Furniture stands on the bottom left of its tiles, and may be taller than they are. Agents stand on the bottom center. The furniture kinds and their sizes are in [`officeModel.ts`](../apps/web/src/office/officeModel.ts) (`FOOTPRINT`).
 
+**Never draw a chair into a desk.** `item:<desk kind>` (and any extra piece that is `like` a desk) is the desk alone, with the seat behind it left empty. The chair is its own sprite, put behind the desk from what is picked under **Chair** in the desk's panel. A desk with a chair in its art would show two chairs, and still show one with **None** picked. This goes for every desk, `ceo_desk` included: it only *starts* with the Executive chair.
+
 Draw for daylight: images are dimmed for you at night. An image that can't be drawn falls back to the base pack's.
 
 To turn an image into a data URL: `echo "data:image/png;base64,$(base64 < sofa.png | tr -d '\n')"`
@@ -149,6 +151,8 @@ const midnight: OfficePack = {
 };
 export default midnight;
 ```
+
+The chair rule holds for code too: a kit's `item()` returns the bare desk and puts the picked chair in the sprite's `back` layer. With `chair: null` there is no `back`.
 
 Modules can do everything a file can, plus sprites, backdrops and grounds drawn by code, a whole set of art (`kit`), fonts (`tokens`) and a living sky (`scene`). [`types.ts`](../apps/web/src/office/packs/types.ts) documents every field, and [`pixelAgents.ts`](../apps/web/src/office/packs/offices/pixelAgents.ts) is a full example.
 

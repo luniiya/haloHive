@@ -15,6 +15,7 @@ import { onThemeChange } from "@/theme";
 import { agentMarkId } from "@/ui/AgentMark";
 import { IconPencil } from "@/ui/icons";
 import { Dialog } from "@/ui/Dialog";
+import { PHONE, useMediaQuery } from "@/ui/useMediaQuery";
 import { loadPool, poolSignature, savePool } from "./agentPool";
 import { atDesk, type Activity } from "./activityModel";
 import { BEAT_MS, beatOf, goalsAt, replay, walk } from "./lifeModel";
@@ -31,7 +32,7 @@ import { agentMood } from "./agentCardModel";
 import { AgentPanel } from "./AgentPanel";
 import { assignAgents, bubbleOf, parseAgents, toOfficeSessions, type Agent, type BubbleKind, type OfficeSession } from "./agentsModel";
 import { clampCam, fitCam, type Cam, type View } from "./cameraModel";
-import { chibiFor, type Pose } from "./chibis";
+import { chibiFor, type Facing, type Pose } from "./chibis";
 import { puffAt, wroteRecently, zzzAt, type ToolPuff } from "./particlesModel";
 import { deskAtTile, deskTagText } from "./deskConfigModel";
 import { canRemoveItem, counterAt, escapeStep, fits, itemAtPoint, itemsOn, lineTiles, moveItem, paintTile, placeItem, problemsOf, reframe, RISE, removeItem, canRotate, rotateItem, setCounterFinish, setDeskChair, setDeskProject, setEntryDoor } from "./editorModel";
@@ -84,18 +85,18 @@ function useOfficeSessions(publicSessions?: readonly OfficeSession[]): OfficeSes
 const chibiCache = new Map<string, Sprite>();
 /** Back in the Hive after a while: walks catch up at most this much, so you still see agents get where they go. */
 const CATCH_UP_S = 1;
-function chibiDay(harness: string, pose: Pose, tick: number): Sprite {
+function chibiDay(harness: string, pose: Pose, tick: number, facing: Facing): Sprite {
     const c = chibiFor(harness);
-    const key = `${harness}:${pose}:${tick % 8}`;
+    const key = `${harness}:${pose}:${facing}:${tick % 8}`;
     let s = chibiCache.get(key);
-    if (!s) chibiCache.set(key, (s = mapSprite(c.frame(pose, tick % 8), c.palette)));
+    if (!s) chibiCache.set(key, (s = mapSprite(c.frame(pose, tick % 8, facing), c.palette)));
     return s;
 }
 
 const nightChibis = new WeakMap<Sprite, Sprite>();
 /** After dark they dim with the room (lamps and screens light them up again, on top). Painted once per frame. */
-function chibiSprite(harness: string, pose: Pose, tick: number, dark = false, own: Sprite | null = null): Sprite {
-    const day = own ?? chibiDay(harness, pose, tick);
+function chibiSprite(harness: string, pose: Pose, tick: number, facing: Facing, dark = false, own: Sprite | null = null): Sprite {
+    const day = own ?? chibiDay(harness, pose, tick, facing);
     if (!dark) return day;
     let night = nightChibis.get(day);
     if (!night) {
@@ -136,6 +137,7 @@ type Step = { layout: Layout; ox: number; oy: number };
 export function OfficeView({ styleId, fill = false, editable = false, layout: publicLayout, sessions: publicSessions, agents: publicAgents, publicView = false }: { styleId: string | null; fill?: boolean; editable?: boolean; layout?: Layout; sessions?: readonly OfficeSession[]; agents?: unknown; publicView?: boolean }) {
     const navigate = useNavigate();
     const pageScheme = useScheme();
+    const phone = useMediaQuery(PHONE);
     const sessions = useOfficeSessions(publicSessions);
     const sessionsLoaded = useStore((s) => s.sessionsLoaded);
     const toolPuffs = useStore((s) => s.toolPuffs);
@@ -741,7 +743,10 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const moving = !w.arrived && !(w.wait ?? 0) && !w.closing;
                 const pose: Pose = moving ? "walk" : doing ? (doing.act === "run" ? "walk" : doing.act === "lift" || doing.act === "ping" ? "work" : doing.act === "nap" && w.arrived ? "sleep" : "idle") : seated && s?.working ? "work" : seated && !s?.needsYou ? "sleep" : "idle";
                 const own = k.character?.(w.harness, pose, tick) ?? null;
-                const sp = chibiSprite(w.harness, pose, tick, stateRef.current.dark, own);
+                const { walkMs } = chibiFor(w.harness);
+                const beat = pose === "walk" && walkMs ? Math.floor(Date.now() / walkMs) : tick;
+                const facing = moving ? w.facing : "down";
+                const sp = chibiSprite(w.harness, pose, beat, facing, stateRef.current.dark, own);
                 const head = { x: w.x * TILE, y: w.y * TILE - sp.h };
                 const sid = a?.sessionId;
                 // eating or drinking right there, working or dozing
@@ -776,7 +781,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                         blit(sp, left, top);
                         targets.current.push({ id: w.id, left: Math.round(left), top: Math.round(top), width: sp.w, height: sp.h });
                         if (hat) {
-                            const bounds = drawHat(g, hat, chibiFor(w.harness).frame(pose, tick % 8), Math.round(left), Math.round(top), stateRef.current.dark);
+                            const bounds = drawHat(g, hat, chibiFor(w.harness).frame(pose, beat % 8, facing), Math.round(left), Math.round(top), stateRef.current.dark);
                             targets.current.push({ id: w.id, ...bounds });
                         }
                         if (doing) drawHeld(g, doing, w.x * TILE, w.y * TILE, tick, w.arrived);
@@ -1041,7 +1046,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
 
     // the item open in the right-hand panel: desks and doors get their settings, anything else its details
     const activeItem = editable ? draft?.items.find((i) => i.id === selected) : undefined;
-    // once out, the panel stays out (empty when nothing is selected) so the room doesn't jump; only its X puts it away
+    // once out, the panel stays out (empty when nothing is selected); only its X puts it away
     const [panelOpen, setPanelOpen] = useState(false);
     useEffect(() => {
         if (activeItem) setPanelOpen(true);
@@ -1065,7 +1070,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     } as CSSProperties;
 
     return (
-        <div className={`office-shell ${fill ? "office-fill" : ""}`}>
+        <div className={`office-shell ${fill ? "office-fill" : ""}`} style={{ "--office-dock-h": `${dockH}px` } as CSSProperties}>
             <div
                 className="office"
                 style={vars}
@@ -1205,7 +1210,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                     sessionId={shownSession?.id ?? null}
                     harness={shown.harness}
                     mood={shownSession ? agentMood(shown, shownSession) : "resting"}
-                    phone={window.matchMedia?.("(max-width: 760px)").matches ?? false}
+                    phone={phone}
                     onClose={() => setShownAgent(null)}
                 />
             )}

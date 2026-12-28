@@ -69,5 +69,7 @@ yarn --cwd packages/protocol test && yarn --cwd packages/protocol typecheck
 ## Code
 
 - Look for an existing component, helper or API call before writing one, and extend it if it is close.
+- Office desks (`apps/web/src/office`) never have a chair in their art: chairs are separate sprites picked per desk.
+  See `docs/office-packs.md`.
 - Do not add a library for something the code or the platform already does.
 - Keep unrelated refactors, formatting and generated files out of the PR.
