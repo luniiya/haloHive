@@ -4,7 +4,10 @@
 /** Room around the room (art px) the camera frames too: the sky above, the building below. */
 export type Pad = { top: number; right: number; bottom: number; left: number };
 /** The viewport (CSS px), the device pixel ratio, the room's art size (art px) and the outside framed around it. */
-export type View = { w: number; h: number; dpr: number; artW: number; artH: number; pad?: Pad };
+export type View = { w: number; h: number; dpr: number; artW: number; artH: number; pad?: Pad; cover?: Cover };
+/** How much of the view (CSS px) a card over the room hides. While there is one, any spot of the room can be brought
+ *  to the middle of what it leaves free, also one by a wall. */
+export type Cover = { right: number; bottom: number };
 
 const NO_PAD: Pad = { top: 0, right: 0, bottom: 0, left: 0 };
 /** `scale` device px per art px; `x`/`y` where the room's top-left sits in the view (CSS px). */
@@ -35,16 +38,17 @@ export function clampCam(c: Cam, v: View, snap = true): Cam {
     const px = (art: number) => (art * scale) / v.dpr;
     // the framed box is the room plus its padding; the room sits `before` px into it
     const axis = (pos: number, room: number, before: number, after: number, view: number) => {
+        if (v.cover) return Math.min(view / 2, Math.max(view / 2 - room, pos));
         const framed = room + before + after;
         const start = framed <= view ? (view - framed) / 2 : Math.min(0, Math.max(view - framed, pos - before));
         return start + before;
     };
-    return { scale, x: axis(c.x, px(v.artW), px(p.left), px(p.right), v.w), y: axis(c.y, px(v.artH), px(p.top), px(p.bottom), v.h) };
+    return { scale, x: axis(c.x, px(v.artW), px(p.left), px(p.right), v.w - (v.cover?.right ?? 0)), y: axis(c.y, px(v.artH), px(p.top), px(p.bottom), v.h - (v.cover?.bottom ?? 0)) };
 }
 
-/** The whole room, centered. */
+/** The whole room, centered (also behind a card: opening one does not move it). */
 export function fitCam(v: View): Cam {
-    return clampCam({ scale: fitScale(v), x: 0, y: 0 }, v);
+    return clampCam({ scale: fitScale(v), x: 0, y: 0 }, { ...v, cover: undefined });
 }
 
 /** Zooms to `scale` keeping the art under the view point (px, py) where it is. */

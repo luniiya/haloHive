@@ -1079,4 +1079,10 @@ export const ca: Messages = {
     accessoryPutOn: "Posar-s'ho",
     accessoryTakeOff: "Treure-s'ho",
     accessoryReroll: "Treure'n un altre",
+    agentStaysActive: "Es queda mentre està actiu",
+    agentStaysOpen: "Es queda mentre la sessió és oberta",
+    agentStaysResting: "Marxarà quan n'arribin {n} més a descansar",
+    agentStaysNext: "Serà el següent a marxar, quan n'arribi un altre a descansar",
+    agentLeavesIn: "Marxa d'aquí a {time}",
+    agentLeavingNow: "Ja marxa…",
 };

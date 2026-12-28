@@ -21,11 +21,13 @@ export type LiveCam = { cam: Cam | null };
 
 /**
  * Explore the office: wheel or pinch to zoom (around the pointer), drag or slide two fingers on a trackpad to pan, and a
- * flick keeps it gliding. Returns a flag that is set when the last press turned into a drag, so the click that ends
- * it can be dropped.
+ * flick keeps it gliding. `dragged` is set when the last press turned into a drag, so the click that ends it can be
+ * dropped; `halt` ends whatever is still gliding, for something else to move the camera. `onTake` runs whenever the
+ * user moves the camera, so whatever else was moving it lets go.
  */
-export function useZoomPan(wrap: RefObject<HTMLElement | null>, camRef: RefObject<{ cam: Cam; view: View }>, setCam: Dispatch<SetStateAction<Cam | null>>, live: RefObject<LiveCam>) {
+export function useZoomPan(wrap: RefObject<HTMLElement | null>, camRef: RefObject<{ cam: Cam; view: View }>, setCam: Dispatch<SetStateAction<Cam | null>>, live: RefObject<LiveCam>, onTake: RefObject<() => void>) {
     const dragged = useRef(false);
+    const halt = useRef(() => {});
     useEffect(() => {
         const el = wrap.current;
         if (!el) return;
@@ -85,6 +87,10 @@ export function useZoomPan(wrap: RefObject<HTMLElement | null>, camRef: RefObjec
         let wheel = 0;
         const sortWheel = wheelSorter();
         let panIdle = 0;
+        halt.current = () => {
+            stopAnim();
+            clearTimeout(panIdle);
+        };
         const onWheel = (e: WheelEvent) => {
             if (off(e)) return;
             e.preventDefault();
@@ -92,10 +98,12 @@ export function useZoomPan(wrap: RefObject<HTMLElement | null>, camRef: RefObjec
             if (sortWheel(e) === "pan") {
                 // two fingers on a trackpad: the room follows them, like dragging it
                 stopAnim();
+                onTake.current();
                 wheel = 0;
                 live.current.cam = panBy(current(), view(), -e.deltaX * lines, -e.deltaY * lines, false);
                 clearTimeout(panIdle);
-                panIdle = window.setTimeout(() => live.current.cam && commit(live.current.cam), PAN_IDLE_MS);
+                const at = local(e);
+                panIdle = window.setTimeout(() => live.current.cam && (pts.size ? commit(live.current.cam) : settle({ x: 0, y: 0 }, at)), PAN_IDLE_MS);
                 return;
             }
             wheel += e.deltaY * lines;
@@ -103,6 +111,7 @@ export function useZoomPan(wrap: RefObject<HTMLElement | null>, camRef: RefObjec
             const dir = wheel < 0 ? 1 : -1;
             wheel = 0;
             stopAnim();
+            onTake.current();
             const p = local(e);
             const c = current();
             commit(zoomAt(c, view(), Math.round(c.scale) + dir, p.x, p.y));
@@ -121,6 +130,7 @@ export function useZoomPan(wrap: RefObject<HTMLElement | null>, camRef: RefObjec
         const startPinch = () => {
             pinch = pts.size === 2 ? { dist: Math.max(1, mid().dist), scale: current().scale } : null;
             if (pinch) {
+                onTake.current();
                 pinched = true;
                 dragged.current = true;
             }
@@ -153,6 +163,7 @@ export function useZoomPan(wrap: RefObject<HTMLElement | null>, camRef: RefObjec
                 const panned = panBy(current(), view(), m1.x - m0.x, m1.y - m0.y, false);
                 live.current.cam = zoomAt(panned, view(), (pinch.scale * m1.dist) / pinch.dist, m1.x, m1.y, false);
             } else if (pts.size === 1 && dragged.current) {
+                onTake.current();
                 anchor = now;
                 samples = addSample(samples, { t: performance.now(), x: now.x, y: now.y });
                 live.current.cam = panBy(current(), view(), now.x - before.x, now.y - before.y, false);
@@ -161,7 +172,8 @@ export function useZoomPan(wrap: RefObject<HTMLElement | null>, camRef: RefObjec
         const onUp = (e: PointerEvent) => {
             if (!pts.delete(e.pointerId)) return;
             if (pts.size) return startPinch();
-            if (live.current.cam) settle(pinched ? { x: 0, y: 0 } : velocityOf(samples, performance.now()), anchor);
+            // a plain click leaves a camera that is following someone alone
+            if (live.current.cam && dragged.current) settle(pinched ? { x: 0, y: 0 } : velocityOf(samples, performance.now()), anchor);
         };
 
         el.addEventListener("wheel", onWheel, { passive: false });
@@ -178,6 +190,6 @@ export function useZoomPan(wrap: RefObject<HTMLElement | null>, camRef: RefObjec
             window.removeEventListener("pointerup", onUp);
             window.removeEventListener("pointercancel", onUp);
         };
-    }, [wrap, camRef, setCam, live]);
-    return dragged;
+    }, [wrap, camRef, setCam, live, onTake]);
+    return { dragged, halt };
 }

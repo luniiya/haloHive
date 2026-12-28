@@ -4808,6 +4808,33 @@ textarea,
     color: var(--muted);
 }
 
+/* how long it stays; a countdown once it heads for the door */
+.agent-stay {
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.agent-stay[data-stay="leaving"] {
+    color: var(--text);
+    font-weight: 600;
+}
+
+.agent-foot-status {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+
+/* on a phone the card is a sheet over the lower half, so the agent it is about stays in view above it */
+.dialog.agent-popup {
+    max-height: 56dvh;
+}
+
+.dialog.agent-popup::backdrop {
+    background: rgb(0 0 0 / 0.12);
+}
+
 /* the cute thing an agent rolled, if any */
 .agent-accessory {
     display: inline-flex;

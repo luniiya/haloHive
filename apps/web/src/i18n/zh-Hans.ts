@@ -1079,4 +1079,10 @@ export const zhHans: Messages = {
     accessoryPutOn: "戴上",
     accessoryTakeOff: "摘下",
     accessoryReroll: "再抽一个",
+    agentStaysActive: "工作期间会留在这里",
+    agentStaysOpen: "会话开启期间会留在这里",
+    agentStaysResting: "再有 {n} 位来休息后离开",
+    agentStaysNext: "再有一位来休息，就轮到它离开",
+    agentLeavesIn: "{time} 后离开",
+    agentLeavingNow: "正在离开…",
 };

@@ -24,11 +24,12 @@ it("floats a busy agent's conversation with its accessory and inventory, and clo
     act(() =>
         root.render(
             <MemoryRouter>
-                <AgentPanel agentId="claude-1" sessionId="s1" harness="claude" look="claude" mood="working" phone={false} bag={bag} accessory={{ id: "kawaii_bow", off: false }} onToggleItem={onToggleItem} onToggleAccessory={onToggleAccessory} onRerollAccessory={onRerollAccessory} onClose={vi.fn()} />
+                <AgentPanel agentId="claude-1" sessionId="s1" harness="claude" look="claude" mood="working" phone={false} bag={bag} accessory={{ id: "kawaii_bow", off: false }} stay={() => ({ kind: "leaving", ms: 12_300 })} onToggleItem={onToggleItem} onToggleAccessory={onToggleAccessory} onRerollAccessory={onRerollAccessory} onClose={vi.fn()} />
             </MemoryRouter>,
         ),
     );
     expect(host.querySelector('[data-testid="agent-panel"]')!.className).toContain("office-desk-panel");
+    expect(host.querySelector('[data-testid="agent-stay"]')!.textContent).toBe("Leaves in 13s");
     host.querySelector<HTMLButtonElement>('[data-testid="inventory-duck"]')!.click();
     expect(onToggleItem).toHaveBeenCalledWith("duck");
     const pill = host.querySelector<HTMLButtonElement>('[data-testid="agent-accessory"]')!;

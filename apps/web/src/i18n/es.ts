@@ -1079,4 +1079,10 @@ export const es: Messages = {
     accessoryPutOn: "Ponérselo",
     accessoryTakeOff: "Quitárselo",
     accessoryReroll: "Sacar otro",
+    agentStaysActive: "Se queda mientras esté activo",
+    agentStaysOpen: "Se queda mientras la sesión siga abierta",
+    agentStaysResting: "Se irá cuando lleguen {n} más a descansar",
+    agentStaysNext: "Será el próximo en irse, cuando llegue otro a descansar",
+    agentLeavesIn: "Se va en {time}",
+    agentLeavingNow: "Se está yendo…",
 };

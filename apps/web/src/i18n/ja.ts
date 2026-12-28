@@ -1079,4 +1079,10 @@ export const ja: Messages = {
     accessoryPutOn: "つける",
     accessoryTakeOff: "はずす",
     accessoryReroll: "引き直す",
+    agentStaysActive: "作業中は残ります",
+    agentStaysOpen: "セッションが開いている間は残ります",
+    agentStaysResting: "あと{n}人が休憩に来たら帰ります",
+    agentStaysNext: "次に誰かが休憩に来たら帰ります",
+    agentLeavesIn: "あと{time}で帰ります",
+    agentLeavingNow: "いま帰るところ…",
 };

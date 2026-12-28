@@ -78,3 +78,15 @@ describe("live gestures", () => {
         expect(zoomAt(fitCam(view), view, 0.2, 0, 0, false).scale).toBe(1);
     });
 });
+
+describe("a card over the view", () => {
+    const covered: View = { ...view, cover: { right: 300, bottom: 0 } };
+    it("lets every corner of the room come to the middle of what is left free", () => {
+        const c = zoomAt(fitCam(view), view, 4, 400, 300); // room 1600x800
+        expect(panBy(c, covered, -10_000, -10_000)).toMatchObject({ x: 250 - 1600, y: 300 - 800 });
+        expect(panBy(c, covered, 10_000, 10_000)).toMatchObject({ x: 250, y: 300 });
+    });
+    it("does not move the whole room", () => {
+        expect(fitCam(covered)).toEqual(fitCam(view));
+    });
+});

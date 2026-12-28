@@ -1079,4 +1079,10 @@ export const pl: Messages = {
     accessoryPutOn: "Załóż",
     accessoryTakeOff: "Zdejmij",
     accessoryReroll: "Wylosuj inny",
+    agentStaysActive: "Zostaje, dopóki jest aktywny",
+    agentStaysOpen: "Zostaje, dopóki sesja jest otwarta",
+    agentStaysResting: "Wyjdzie, gdy odpoczywających przybędzie o {n}",
+    agentStaysNext: "Wyjdzie jako następny, gdy ktoś jeszcze przyjdzie odpocząć",
+    agentLeavesIn: "Wychodzi za {time}",
+    agentLeavingNow: "Właśnie wychodzi…",
 };
