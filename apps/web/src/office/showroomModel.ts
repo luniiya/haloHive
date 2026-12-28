@@ -37,6 +37,7 @@ const FURNITURE: readonly [ItemKind, number, number, (ChairKind | CounterFinish 
     ["counter", 33, 19, "slate"], ["counter", 34, 19, "slate"], ["counter", 33, 20, "slate"], ["counter", 34, 20, "slate"], ["mugs", 33, 20], ["counter", 37, 19], ["toaster", 37, 19],
     // lights and the seasonal spot
     ["lamp", 2, 17], ["lavaLamp", 5, 17], ["mushroomLamp", 8, 17], ["moonLamp", 11, 17], ["lantern", 14, 17], ["starLamp", 17, 17], ["centerpiece", 20, 17],
+    ["plasma_orb", 2, 21], ["sunset_lamp", 7, 21], ["crystal_obelisk", 12, 21], ["neon_pillar", 17, 21], ["jellyfish_lamp", 22, 21],
 ];
 
 const HARNESSES = ["claude", "codex", "agy", "grok", "copilot", "qwen", "other"];

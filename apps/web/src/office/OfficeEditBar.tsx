@@ -11,10 +11,12 @@ import { cardThumbKey, pickNextPreview, previewableCards, previewZoom, renderSty
 import { canRemoveItem, removeItem, type Problem } from "./editorModel";
 import { downloadJson, layoutFileName, layoutFileText, readLayoutFile } from "./layoutFileModel";
 import { CHAIR_KINDS, COUNTER_FINISHES, defaultLayout, FLOOR_KITCHEN, FLOOR_REST, FLOOR_WORK, GLASS_WALL, layerOf, VOID, WALL, type ChairKind, type CounterFinish, type Item, type ItemKind, type Layout, type Tile } from "./officeModel";
+import { isAuraLamp } from "./lightsModel";
 import { OfficePacksDialog } from "./OfficePacksDialog";
 import { getOfficePack, officeFor, packName, useOfficePacks } from "./packs";
 import type { OfficePack, ResolvedOffice } from "./packs/types";
-import type { Scheme, StyleKit } from "./styles/types";
+import { Painter, type Sprite } from "./paint";
+import type { ItemSprite, Scheme, StyleKit } from "./styles/types";
 
 export type Tool = { kind: "move" } | { kind: "paint"; tile: Tile } | { kind: "place"; item: ItemKind; finish?: CounterFinish; skin?: string } | { kind: "chair"; chair: ChairKind | null };
 
@@ -49,7 +51,7 @@ const CATEGORIES: Category[] = [
     { id: "kitchen", label: "officeCatKitchen", cards: [...COUNTER_FINISHES.map((finish) => ({ item: "counter" as const, finish })), { item: "snackTable" }, { item: "espresso" }, { item: "coffee" }, { item: "boba" }, { item: "microwave" }, { item: "toaster" }, { item: "pastries" }, { item: "mugs" }, { item: "fridge" }, { item: "vending" }] },
     { id: "fun", label: "officeCatFun", cards: [{ item: "tv" }, { item: "pingpong" }, { item: "treadmill" }, { item: "weights" }, { item: "arcade" }] },
     { id: "decor", label: "officeCatDecor", cards: [{ item: "plant" }, { item: "tallPlant" }, { item: "painting" }, { item: "clock" }, { item: "centerpiece" }] },
-    { id: "lights", label: "officeCatLights", cards: [{ item: "lamp" }, { item: "lavaLamp" }, { item: "mushroomLamp" }, { item: "moonLamp" }, { item: "lantern" }, { item: "starLamp" }] },
+    { id: "lights", label: "officeCatLights", cards: [{ item: "lamp" }, { item: "lavaLamp" }, { item: "mushroomLamp" }, { item: "moonLamp" }, { item: "lantern" }, { item: "starLamp" }, { item: "plasma_orb" }, { item: "sunset_lamp" }, { item: "crystal_obelisk" }, { item: "neon_pillar" }, { item: "jellyfish_lamp" }] },
 ];
 
 const PREVIEW_CYCLE_MS = 1100;
@@ -88,6 +90,13 @@ function useStylePreviews(offices: readonly ResolvedOffice[], scheme: Scheme): M
     return new Map(offices.flatMap((o): [string, Thumb][] => (stylePreviews.get(o)?.[scheme] ? [[cardThumbKey({ style: o.id }), stylePreviews.get(o)![scheme]!]] : [])));
 }
 
+/** A sprite with its live light painted in: without it, a card would show these lamps switched off. */
+function switchedOn(sp: Sprite, overlay: NonNullable<ItemSprite["overlay"]>): Sprite {
+    const p = new Painter(sp.w, sp.h).image(sp.img);
+    overlay(p.g, 0, 0, 0, "empty");
+    return p.done();
+}
+
 /** Pictures of the floors and furniture, cut from the style's own sprites. */
 function useThumbs(kit: StyleKit | null, catalog: ResolvedOffice["catalog"]) {
     return useMemo(() => {
@@ -100,7 +109,7 @@ function useThumbs(kit: StyleKit | null, catalog: ResolvedOffice["catalog"]) {
         for (const kind of Object.keys(ITEM_LABEL) as ItemKind[]) {
             // desks are pictured bare: chairs are their own cards
             const sp = kit.item({ id: "thumb", kind, col: 0, row: 0, chair: null });
-            if (sp) add(kind, sp);
+            if (sp) add(kind, isAuraLamp(kind) && sp.overlay ? switchedOn(sp, sp.overlay) : sp);
         }
         for (const finish of COUNTER_FINISHES) add(`counter:${finish}`, kit.item({ id: "thumb", kind: "counter", col: 0, row: 0, finish })!);
         for (const e of catalog) {

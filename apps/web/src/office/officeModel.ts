@@ -21,7 +21,7 @@ export type DeskKind = "desk" | "itDesk" | "studyDesk" | "researchDesk" | "comms
 
 export type ChairKind = "swivel" | "wooden" | "library" | "task" | "mesh" | "command" | "racing" | "throne";
 
-export type ItemKind = DeskKind | "sofa" | "table" | "plant" | "tallPlant" | "shelf" | "painting" | "clock" | "window" | "door" | "elevator" | "coffee" | "bin" | "board" | "partition" | "cushion" | "printer" | "aquarium" | "rack" | "fridge" | "vending" | "boba" | "snackTable" | "tv" | "pingpong" | "treadmill" | "weights" | "arcade" | "toaster" | "microwave" | "lamp" | "lavaLamp" | "mushroomLamp" | "moonLamp" | "lantern" | "starLamp" | "centerpiece" | "counter" | "espresso" | "mugs" | "pastries";
+export type ItemKind = DeskKind | "sofa" | "table" | "plant" | "tallPlant" | "shelf" | "painting" | "clock" | "window" | "door" | "elevator" | "coffee" | "bin" | "board" | "partition" | "cushion" | "printer" | "aquarium" | "rack" | "fridge" | "vending" | "boba" | "snackTable" | "tv" | "pingpong" | "treadmill" | "weights" | "arcade" | "toaster" | "microwave" | "lamp" | "lavaLamp" | "mushroomLamp" | "moonLamp" | "lantern" | "starLamp" | "plasma_orb" | "sunset_lamp" | "crystal_obelisk" | "neon_pillar" | "jellyfish_lamp" | "centerpiece" | "counter" | "espresso" | "mugs" | "pastries";
 
 /** What a kitchen counter's cabinets are made of; the quartz top is the same on all, so any of them join up. */
 export type CounterFinish = "white" | "slate" | "oak";
@@ -109,6 +109,11 @@ export const FOOTPRINT: Record<ItemKind, { w: number; h: number; onWall?: boolea
     moonLamp: { w: 1, h: 1 },
     lantern: { w: 1, h: 1 },
     starLamp: { w: 1, h: 1 },
+    plasma_orb: { w: 1, h: 1 },
+    sunset_lamp: { w: 1, h: 1 },
+    crystal_obelisk: { w: 1, h: 1 },
+    neon_pillar: { w: 1, h: 1 },
+    jellyfish_lamp: { w: 1, h: 1 },
     centerpiece: { w: 2, h: 2 },
     counter: { w: 1, h: 1 },
     espresso: { w: 1, h: 1, onCounter: true },
