@@ -45,13 +45,13 @@ function measurement(row: Report, session?: ReturnType<typeof sessionInfo>) {
     const outputTokens = inclusive ? output || thought : output + thought;
     const parts = inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens;
     const tokens = { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, totalTokens: total || parts };
+    // Reprice imported reports with current rates, ignoring stale costs and unpriced flags.
     const price = priceHistory(model, agent, {
-        input: inputTokens, output: outputTokens, cacheRead: cacheReadTokens, cacheWrite: cacheWriteTokens,
+        input: inputTokens, output: outputTokens, cacheRead: cacheReadTokens, cacheWrite: cacheWriteTokens, total,
     }, row.createdAt);
     return {
         agent, model, tokens, ...price,
         estimated: price.estimated || !label(data?.model) || tokens.totalTokens !== parts,
-        unpriced: price.unpriced || (!parts && total > 0),
     };
 }
 

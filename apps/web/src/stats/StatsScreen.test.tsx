@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { UsageStats } from "@/api/usage";
-import { StatsBody } from "./StatsScreen";
+import { StatsBody, StatsScreen } from "./StatsScreen";
 
 const state = vi.hoisted(() => ({ sessions: {} as Record<string, unknown> }));
 vi.mock("@/store/store", () => ({ useStore: (select: (s: typeof state) => unknown) => select(state) }));
@@ -31,6 +31,12 @@ const render = (s: UsageStats) =>
 
 beforeEach(() => {
     state.sessions = {};
+});
+
+it("keeps the entire Statistics back header mobile-only", () => {
+    const html = renderToStaticMarkup(<MemoryRouter><StatsScreen /></MemoryRouter>);
+    expect(html).toMatch(/<header class="session-head mobile-only"><a [^>]*href="\/settings"/);
+    expect(html).toContain('</header><div class="page stats-page"');
 });
 
 describe("StatsBody", () => {
