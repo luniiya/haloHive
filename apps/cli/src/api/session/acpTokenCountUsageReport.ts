@@ -3,6 +3,9 @@ import type { ACPProvider } from './sessionMessageTypes';
 import { extractTokensFromAcpTokenCountMessage } from './acpTokenCountUsage';
 
 export type UsageReportV1 = {
+  agent: string;
+  model?: string;
+  turnId?: string;
   key: string;
   sessionId: string;
   tokens: {
@@ -64,13 +67,27 @@ export function buildUsageReportFromAcpTokenCount(params: {
   provider: ACPProvider;
   sessionId: string;
   body: unknown;
+  turnId?: string | null;
+  fallbackModel?: string;
 }): UsageReportV1 | null {
   const extracted = extractTokensFromAcpTokenCountMessage(params.body);
   if (!extracted) return null;
 
-  // Key must be stable enough for upsert semantics but still allow multiple usage updates per session.
-  // If the provider supplies a key, use it; otherwise fall back to a per-provider session key.
-  const key = extracted.key ?? `${params.provider}-session`;
+  const body = params.body as Record<string, unknown>;
+  const model = extracted.modelId ?? params.fallbackModel;
+  const turnId = params.turnId || undefined;
+  let key = extracted.key ?? `${params.provider}-session`;
+  // Codex sends cumulative thread totals alongside the most recent inference.
+  // Repeated notifications for the same cumulative position must replace one row.
+  if (key.startsWith('codex-app-server:') && body.lastUsage) {
+    const last = extractTokensFromAcpTokenCountMessage({ tokens: body.lastUsage });
+    if (last && last.tokens.total > 0) {
+      key = `${key}:at:${extracted.tokens.total}`;
+      extracted.tokens = last.tokens;
+    } else return null;
+  } else if (!extracted.key || ['acp-prompt-usage', 'acp-session-update-usage', 'acp-usage-update'].includes(key)) {
+    key = `${params.provider}:usage:${turnId ?? body.id ?? key}`;
+  }
 
   const { used, size, ...tokens } = extracted.tokens;
   // ACP used/size describe the current context, not tokens consumed by an inference.
@@ -83,6 +100,9 @@ export function buildUsageReportFromAcpTokenCount(params: {
   const total = typeof tokens.total === 'number' ? tokens.total : 0;
   return {
     key,
+    agent: params.provider,
+    ...(turnId ? { turnId } : {}),
+    ...(model ? { model } : {}),
     sessionId: params.sessionId,
     tokens: { ...tokens, total },
     cost,

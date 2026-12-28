@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { consumeDuplicate, extractUserRequest, parseState, parseStep, plannerCalls, startDuplexVoice, textHash, tmuxCommands } from './agyRelayModel';
+import { consumeDuplicate, extractUserRequest, parseState, parseStep, plannerCalls, relayUsage, startDuplexVoice, textHash, tmuxCommands } from './agyRelayModel';
 describe('agy relay model', () => {
   it('parses valid transcript steps and rejects malformed lines', () => {
     expect(parseStep('{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE"}')?.step_index).toBe(1);
@@ -42,4 +42,13 @@ it('enables duplex before starting live voice using separate tmux buffers', asyn
   expect(calls.map(call => call.input).filter(Boolean)).toEqual(['/voice duplex on', '/voice live']);
   expect(calls[0]!.args).toContain('buffer-1');
   expect(calls[3]!.args).toContain('buffer-2');
+});
+
+it('forwards only measured relay usage and separates Google cache hits', () => {
+  const step = { type: 'PLANNER_RESPONSE', source: 'MODEL', step_index: 1, model: 'gemini-4-neon' };
+  expect(relayUsage(step, 'a')).toBeNull();
+  const usageMetadata = { promptTokenCount: 20, cachedContentTokenCount: 12, candidatesTokenCount: 2, thoughtsTokenCount: 1 };
+  expect(relayUsage({ ...step, usageMetadata }, 'a')).toMatchObject({
+    key: 'a', model: step.model, tokens: { input: 8, cache_read: 12, output: 2, thought: 1, total: 23 },
+  });
 });

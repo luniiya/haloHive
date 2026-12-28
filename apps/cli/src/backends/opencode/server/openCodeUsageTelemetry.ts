@@ -13,7 +13,8 @@ function readProviderModelId(info: Record<string, unknown>): string | null {
   const nestedModel = asRecord(info.model);
   const providerID = normalizeString(info.providerID ?? nestedModel?.providerID);
   const modelID = normalizeString(info.modelID ?? nestedModel?.modelID);
-  if (!providerID || !modelID) return null;
+  if (!modelID) return null;
+  if (!providerID) return modelID;
   return `${providerID}/${modelID}`;
 }
 
@@ -33,6 +34,21 @@ function readUsageTotalTokens(tokens: Record<string, unknown> | null): number | 
   return computedTotal > 0 ? computedTotal : null;
 }
 
+export function openCodeUsageTokens(info: Record<string, unknown>) {
+  const tokens = asRecord(info.tokens);
+  const total = readUsageTotalTokens(tokens);
+  if (!tokens || !total || info.role !== 'assistant') return null;
+  const cache = asRecord(tokens.cache);
+  return {
+    total,
+    input: readNonNegativeNumber(tokens.input) ?? 0,
+    output: readNonNegativeNumber(tokens.output) ?? 0,
+    thought: readNonNegativeNumber(tokens.reasoning) ?? 0,
+    cache_read: readNonNegativeNumber(cache?.read) ?? 0,
+    cache_creation: readNonNegativeNumber(cache?.write) ?? 0,
+  };
+}
+
 function readCostTotal(value: unknown): number | null {
   const direct = readNonNegativeNumber(value);
   if (direct !== null) return direct;
@@ -46,7 +62,7 @@ function readCostTotal(value: unknown): number | null {
 export function readOpenCodeUsageTelemetryFromMessageInfo(params: Readonly<{
   info: unknown;
   fallbackContextWindowTokens: number | null;
-}>): { used: number; size: number; model: string | null; cost?: { total: number } } | null {
+}>): { used: number; size?: number; model: string | null; cost?: { total: number } } | null {
   const info = asRecord(params.info);
   if (!info) return null;
   if (normalizeString(info.role) !== 'assistant') return null;
@@ -60,12 +76,12 @@ export function readOpenCodeUsageTelemetryFromMessageInfo(params: Readonly<{
     readContextWindowTokens(info.contextWindowTokens ?? info.contextWindow ?? info.context_window ?? info.size) ??
     params.fallbackContextWindowTokens;
 
-  if (used === null || size === null) return null;
+  if (used === null || (size === null && !openCodeUsageTokens(info))) return null;
 
   const costTotal = readCostTotal(info.cost);
   return {
     used,
-    size,
+    ...(size !== null ? { size } : {}),
     model: readProviderModelId(info),
     ...(costTotal !== null ? { cost: { total: costTotal } } : {}),
   };

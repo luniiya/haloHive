@@ -47,6 +47,9 @@ export function usageHandler(userId: string, socket: Socket) {
                         userId,
                         key,
                         sessionId: sessionId || null,
+                        agent: data.agent ?? data.provider,
+                        model: data.model,
+                        turnId: data.turnId,
                         tokens,
                         cost,
                     });

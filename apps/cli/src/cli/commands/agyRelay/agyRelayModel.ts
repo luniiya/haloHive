@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-export type RelayStep = { step_index: number; source: string; type: string; status?: string; content?: string; tool_calls?: { name: string; args?: unknown }[] };
+export type RelayStep = { usage?: unknown; usageMetadata?: unknown; model?: string; modelVersion?: string; step_index: number; source: string; type: string; status?: string; content?: string; tool_calls?: { name: string; args?: unknown }[] };
 export type RelayState = { sessionId: string; encryptionMode: 'plain' | 'e2ee'; dataEncryptionKeyBase64?: string; lastStepIndex: number; tmuxTarget: string; conversationId: string; path: string; injectedHashes?: { hash: string; time: number }[] };
 
 export function parseStep(line: string): RelayStep | null {
@@ -55,4 +55,25 @@ export function parseState(value: unknown): RelayState {
   const v = value as Record<string, unknown>;
   if (typeof v.sessionId !== 'string' || !v.sessionId || !['plain','e2ee'].includes(String(v.encryptionMode)) || !Number.isSafeInteger(v.lastStepIndex) || (v.lastStepIndex as number) < -1 || typeof v.tmuxTarget !== 'string' || typeof v.conversationId !== 'string' || typeof v.path !== 'string') throw new Error('Invalid relay state');
   return v as RelayState;
+}
+
+// Only forward measured counters. Text alone cannot recover cache or thinking usage.
+export function relayUsage(step: RelayStep, key: string) {
+  const raw = step.usageMetadata ?? step.usage;
+  if (!raw || typeof raw !== 'object') return null;
+  const data = raw as Record<string, unknown>;
+  const count = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : 0;
+  const cache_read = count(data.cachedContentTokenCount ?? data.cache_read_input_tokens);
+  const cache_creation = count(data.cache_creation_input_tokens);
+  const input = data.promptTokenCount != null
+    ? Math.max(0, count(data.promptTokenCount) - cache_read)
+    : count(data.input_tokens);
+  const output = count(data.candidatesTokenCount ?? data.output_tokens);
+  const thought = count(data.thoughtsTokenCount);
+  const total = count(data.totalTokenCount ?? data.total_tokens) || input + output + thought + cache_read + cache_creation;
+  if (!total) return null;
+  return {
+    type: 'token_count' as const, key, model: step.modelVersion ?? step.model,
+    tokens: { input, output, cache_read, cache_creation, thought, total },
+  };
 }

@@ -108,6 +108,7 @@ export async function runAgyRelay(opts: AgyRelayOptions): Promise<void> {
       transcriptPath, state, saveState: persist,
       sendUser: (text, localId) => session.sendUserTextMessageCommitted(text, { localId, meta: { source: 'cli', sentFrom: 'cli' } }),
       sendTool: (call, meta) => session.sendAgentMessageCommitted('agy', call, { localId: call.callId, meta }),
+      sendUsage: usage => session.sendAgentMessage('agy', usage),
       sendAssistant: (text, localId) => session.sendAgentMessageCommitted('agy', { type: 'message', message: text }, { localId }),
       setThinking: value => { thinking = value; session.keepAlive(value, 'remote'); },
       inject: async text => {

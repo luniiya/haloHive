@@ -2828,38 +2828,27 @@ export class AcpBackend implements AgentBackend {
       }
 
       if (sessionUpdateType === 'usage_update') {
-        // Explicit keys identify independent usage snapshots; unkeyed providers retain their session snapshot.
+        // Explicit keys identify independent usage snapshots.
         const usageKey = readNonBlankOpaqueIdentifier(update.key) ?? 'acp-usage-update';
         const usedRaw = (update as any).used;
         const sizeRaw = (update as any).size;
         const usageCost = readAcpUsageCost(update as Record<string, unknown>);
         const used = readNonNegativeFiniteNumber(usedRaw);
         const size = readNonNegativeFiniteNumber(sizeRaw);
-        if (used != null || size != null) {
-          const tokens: Record<string, number> = { total: used ?? 0 };
+        const measured = readAcpUsageTokens(update as Record<string, unknown>);
+        if (measured || used != null || size != null) {
+          const tokens: Record<string, number> = measured ?? { total: used ?? 0 };
           if (used != null) tokens.used = used;
           if (size != null) tokens.size = size;
+          const modelId = readNonBlankOpaqueIdentifier(update.modelId ?? update.model);
           this.emit({
             type: 'token-count',
             key: usageKey,
             tokens,
+            ...(modelId ? { modelId } : {}),
             source: 'acp-usage-update',
             ...(usageCost ? { cost: usageCost } : {}),
           });
-        }
-        // Some ACP providers report per-turn usage via usage_update with OpenAI-like fields.
-        // Accept these best-effort and convert them into token-count telemetry.
-        if (used == null && size == null) {
-          const tokens = readAcpUsageTokens(update as Record<string, unknown>);
-          if (tokens) {
-            this.emit({
-              type: 'token-count',
-              key: usageKey,
-              tokens,
-              source: 'acp-usage-update',
-              ...(usageCost ? { cost: usageCost } : {}),
-            });
-          }
         }
         return;
       }

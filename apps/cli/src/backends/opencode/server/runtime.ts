@@ -57,7 +57,7 @@ import {
   resolveOpenCodeDefaultProviderIdFromModelId,
 } from './openCodeModelParsing';
 import { parsePermissionRequest } from './openCodePermissionParsing';
-import { readOpenCodeUsageTelemetryFromMessageInfo } from './openCodeUsageTelemetry';
+import { openCodeUsageTokens, readOpenCodeUsageTelemetryFromMessageInfo } from './openCodeUsageTelemetry';
 import { mapOpenCodeCompactionEventToAgentMessage, type OpenCodeCompactionAgentMessage } from './openCodeCompactionEvents';
 import {
   buildQuestionAnswersArray,
@@ -3700,8 +3700,26 @@ export function createOpenCodeServerRuntime(params: {
       if (!info) return;
       const infoSessionId = identity?.sessionId ?? '';
       if (!infoSessionId) return;
+      if (infoSessionId !== sessionId && !sidechainIdByRemoteSessionId.has(infoSessionId)) return;
+      const usageTelemetry = readOpenCodeUsageTelemetryFromMessageInfo({
+        info,
+        fallbackContextWindowTokens: currentContextWindowTokens,
+      });
+      const tokens = openCodeUsageTokens(info);
+      const messageId = normalizeString(info.id);
+      if (usageTelemetry) {
+        params.session.sendAgentMessage(provider, {
+          type: 'token_count',
+          id: randomUUID(),
+          key: `opencode-session:${infoSessionId}:${messageId}`,
+          ...(tokens && messageId ? { tokens } : {}),
+          used: usageTelemetry.used,
+          size: usageTelemetry.size,
+          ...(usageTelemetry.model ? { model: usageTelemetry.model } : {}),
+          ...(usageTelemetry.cost ? { cost: usageTelemetry.cost } : {}),
+        });
+      }
       if (infoSessionId !== sessionId) {
-        if (!sidechainIdByRemoteSessionId.has(infoSessionId)) return;
         const childMessageId = normalizeString(info.id);
         if (classifyOpenCodeMessageForProjection(info).kind !== 'assistant_transcript') return;
         if (childMessageId) {
@@ -3758,21 +3776,6 @@ export function createOpenCodeServerRuntime(params: {
         }
       }
 
-      const usageTelemetry = readOpenCodeUsageTelemetryFromMessageInfo({
-        info,
-        fallbackContextWindowTokens: currentContextWindowTokens,
-      });
-      if (!usageTelemetry) return;
-
-      params.session.sendAgentMessage(provider, {
-        type: 'token_count',
-        id: randomUUID(),
-        key: `opencode-session:${infoSessionId}`,
-        used: usageTelemetry.used,
-        size: usageTelemetry.size,
-        ...(usageTelemetry.model ? { model: usageTelemetry.model } : {}),
-        ...(usageTelemetry.cost ? { cost: usageTelemetry.cost } : {}),
-      });
       return;
     }
 
