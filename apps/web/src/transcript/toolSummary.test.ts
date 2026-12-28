@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatToolInput, toolSummary, visibleToolInput } from "./toolSummary";
+import { turnPatches, formatToolInput, toolSummary, visibleToolInput } from "./toolSummary";
 
 describe("toolSummary", () => {
     it("picks the most telling field", () => {
@@ -26,4 +26,11 @@ describe("visibleToolInput", () => {
         expect(visibleToolInput({ a: 1, _halohive: { v: 2 } })).toEqual({ a: 1 });
         expect(visibleToolInput("s")).toBe("s");
     });
+});
+
+it("renders complete turn diffs and preserves the raw fallback for mixed files", () => {
+    const file = { file_path: "file.ts", unified_diff: "@@ -1 +1 @@\n-old\n+new" };
+    expect(turnPatches({ files: [file] })).toEqual([{ path: "file.ts", text: file.unified_diff }]);
+    expect(turnPatches({ files: [file, { oldText: "old" }] })).toBeNull();
+    expect(turnPatches({ files: [{ ...file, unified_diff: "truncated" }] })).toBeNull();
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { customModelOf, filterModels, readCustomModel, showModelSearch } from "./modelPickerModel";
+import { modelTags, pinRecent, recentModels, customModelOf, filterModels, readCustomModel, showModelSearch } from "./modelPickerModel";
 
 const models = [
     { id: "default", name: "Default (recommended)", description: "Opus 5.5 for most work" },
@@ -45,5 +45,35 @@ describe("readCustomModel", () => {
     it("trims and rejects blanks", () => {
         expect(readCustomModel("  claude-x ")).toBe("claude-x");
         expect(readCustomModel("   ")).toBeNull();
+    });
+});
+
+describe("large provider catalogs", () => {
+    const flash = { id: "opencode/deepseek-v4.1-flash-free", name: "Flash" };
+    const routed = { id: "openrouter/deepseek/deepseek-v4.1-flash", name: "Fast" };
+    const catalog = [...Array.from({ length: 403 }, (_, i) => ({ id: String(i), name: "Other" })), flash, routed];
+
+    it("matches words across provider, label and nested id", () => {
+        expect(filterModels(catalog, "DEEPSEEK 4.1")).toEqual([flash, routed]);
+        expect(filterModels(catalog, "openrouter FAST 4.1")).toEqual([routed]);
+        expect(filterModels(catalog, "deepseek-v4.1")).toEqual([flash, routed]);
+        expect(filterModels(catalog, "unknown")).toEqual([]);
+    });
+
+    it("uses the first prefix and only marks a free suffix", () => {
+        expect(modelTags(flash.id)).toEqual({ provider: "opencode", free: true });
+        expect(modelTags(routed.id)).toEqual({ provider: "openrouter", free: false });
+        expect(modelTags("a-free-preview")).toEqual({ provider: null, free: false });
+    });
+
+    it("pins available recents once in order and leaves the rest stable", () => {
+        const ids = recentModels(JSON.stringify(["gone", flash.id, routed.id]), routed.id);
+        expect(ids).toEqual([routed.id, "gone", flash.id]);
+        expect(pinRecent(catalog, ids)).toEqual([routed, flash, ...catalog.slice(0, -2)]);
+    });
+
+    it("bounds and validates local history", () => {
+        expect(recentModels("broken")).toEqual([]);
+        expect(recentModels('[1,null,"a","b","c","d","e"]', "f")).toEqual(["f", "a", "b", "c", "d"]);
     });
 });

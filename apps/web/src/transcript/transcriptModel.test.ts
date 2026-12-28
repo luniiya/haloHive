@@ -159,3 +159,19 @@ describe("isTurnFailure", () => {
         expect(isTurnFailure(user("hi").content)).toBe(false);
     });
 });
+
+it("pairs OpenCode tool events between reasoning and assistant text", () => {
+    const event = (data: unknown) => plain("agent", { type: "acp", provider: "opencode", data });
+    const input = { files: [{ file_path: "file.ts", unified_diff: "@@ -1 +1 @@\n-a\n+b" }] };
+    const transcript = buildTranscript([
+        event({ type: "thinking", text: "Checking file" }),
+        event({ type: "tool-call", name: "Diff", callId: "edit", input }),
+        event({ type: "tool-result", callId: "edit", output: { status: "completed" } }),
+        event({ type: "message", message: "Done" }),
+    ]);
+    expect(transcript.items).toMatchObject([
+        { kind: "thinking", text: "Checking file" },
+        { kind: "tool", name: "Diff", input, result: { isError: false } },
+        { kind: "text", text: "Done" },
+    ]);
+});

@@ -127,6 +127,8 @@ export const ca: Messages = {
     modeYolo: "YOLO",
     permissionMode: "Mode de permisos",
     model: "Model",
+    freeModel: "Gratuït",
+    recentModel: "Recent",
     searchModels: "Cerca models",
     customModel: "Model personalitzat",
     customModelHint: "Qualsevol ID de model que accepti l'agent",

@@ -11,8 +11,9 @@ import { fileLink, isFileLink } from "@/sessions/fileLinkModel";
 import { prepareMath } from "@/transcript/mathModel";
 import type { TranscriptItem } from "@/transcript/transcriptModel";
 import { splitReplyOptions } from "@/transcript/replyOptions";
-import { formatToolInput, toolSummary, visibleToolInput } from "@/transcript/toolSummary";
+import { turnPatches, formatToolInput, toolSummary, visibleToolInput } from "@/transcript/toolSummary";
 import { CopyIconButton } from "./CopyIconButton";
+import { DiffView } from "./DiffView";
 import { FileChips } from "./FileChips";
 import { IconChevron } from "./icons";
 import { ToolImages } from "./ToolImages";
@@ -170,11 +171,18 @@ const RESULT_PREVIEW = 4000;
 /** `images: false` when the caller already shows the tool's pictures (the activity strip does). */
 export function ToolBody({ item, images = true }: { item: Extract<TranscriptItem, { kind: "tool" }>; images?: boolean }) {
     const [full, setFull] = useState(false);
-    const input = formatToolInput(visibleToolInput(item.input));
+    const patches = item.name === "Diff" ? turnPatches(item.input) : null;
+    const input = patches ? "" : formatToolInput(visibleToolInput(item.input));
     const result = item.result?.text ?? "";
     const long = result.length > RESULT_PREVIEW;
     return (
         <>
+            {patches?.map(({ path, text }, i) => (
+                <div key={i}>
+                    <code>{path}</code>
+                    <DiffView text={text} error={null} />
+                </div>
+            ))}
             {input && input !== "{}" && <pre>{input}</pre>}
             {images && item.images && <ToolImages images={item.images} />}
             {item.result && result && (

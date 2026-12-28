@@ -127,6 +127,8 @@ export const ru: Messages = {
     modeYolo: "YOLO",
     permissionMode: "Режим разрешений",
     model: "Модель",
+    freeModel: "Бесплатно",
+    recentModel: "Недавние",
     searchModels: "Поиск моделей",
     customModel: "Своя модель",
     customModelHint: "Любой ID модели, который принимает агент",

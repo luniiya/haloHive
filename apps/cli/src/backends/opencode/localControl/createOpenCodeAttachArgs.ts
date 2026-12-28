@@ -29,6 +29,7 @@ function canonicalizeAttachDirectory(directory: string): string {
   if (!api.isAbsolute(expanded)) return expanded;
   const normalized = api.normalize(expanded);
   // Strip trailing separators while preserving a bare root (e.g. '/').
+  if (normalized === api.parse(normalized).root) return normalized;
   const stripped = normalized.replace(/[\\/]+$/u, '');
   return stripped.length > 0 ? stripped : normalized;
 }

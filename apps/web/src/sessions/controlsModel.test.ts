@@ -174,3 +174,10 @@ describe("config options (effort, speed)", () => {
         expect(c.configOptions.map((o) => o.id)).toEqual(["thought_level"]);
     });
 });
+
+it("keeps Build/Plan and model changes pending when the daemon clock is ahead", () => {
+    const meta = { sessionModelsV1: models(200), sessionModesV1: { updatedAt: 100, currentModeId: "build", availableModes: [{ id: "plan", name: "Plan" }] } };
+    const controls = readControls(withAgentMode(withModel(meta, "opencode/flash-free", 10), "plan", 10));
+    expect(controls.agentModeId).toBe("plan");
+    expect(messageMeta(controls).model).toBe("opencode/flash-free");
+});

@@ -3,12 +3,13 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { t } from "@/i18n";
 import { PERMISSION_MODES, type PermissionMode } from "@/sessions/controlsModel";
-import { expandHome, machineList, recentFolders, shortenHome } from "@/sessions/newSessionModel";
+import { probedModels, probeModelsRequest, expandHome, machineList, recentFolders, shortenHome } from "@/sessions/newSessionModel";
 import { profileChoices, sessionEnv } from "@/sessions/profilesModel";
 import { enabledAgents } from "@/sessions/providerSettingsModel";
 import { defaultPermissionMode } from "@/sessions/settingsModel";
 import { useAccountSettings } from "@/store/accountSettings";
-import { detectAgents, loadMachines, spawnSession, useStore } from "@/store/store";
+import { machineCall, detectAgents, loadMachines, spawnSession, useStore } from "@/store/store";
+import { ModelPicker } from "./ModelPicker";
 import { Dialog } from "./Dialog";
 import { IconBack } from "./icons";
 import { modeLabel } from "./SessionControls";
@@ -96,6 +97,24 @@ export function NewSessionScreen() {
         if (agentChoices.length && !agentChoices.includes(agent)) setAgent(agentChoices[0]!);
     }, [agentChoices, agent]);
     const directory = machine ? expandHome(folder, machine.homeDir) : "";
+    const profileId = profileEnv ? profile?.id : undefined;
+    const scope = JSON.stringify([machineId, agent, directory, profileId]);
+    const [catalog, setCatalog] = useState<(NonNullable<ReturnType<typeof probedModels>> & { scope: string; modelId: string | null })>();
+    const current = catalog?.scope === scope ? catalog : undefined;
+    useEffect(() => {
+        if (!machine?.online || !agents?.includes(agent)) return;
+        let live = true;
+        const timer = window.setTimeout(async () => {
+            const response = await machineCall(machineId, "capabilities.invoke", probeModelsRequest(agent, directory, profileId), 30_000).catch(() => null);
+            const result = probedModels(response);
+            if (live) setCatalog(result ? { scope, ...result, modelId: null } : undefined);
+        }, 300);
+        return () => {
+            live = false;
+            window.clearTimeout(timer);
+        };
+    }, [machine?.online, machineId, agents, agent, directory, profileId, scope]);
+
     const canStart = Boolean(machine?.online && agentChoices.includes(agent) && directory.startsWith("/") && !busy);
 
     const start = async (approveNewDirectory: boolean) => {
@@ -108,6 +127,7 @@ export function NewSessionScreen() {
             const outcome = await spawnSession(machine.id, {
                 directory,
                 agentId: agent,
+                modelId: current?.modelId,
                 permissionMode: mode,
                 approveNewDirectory,
                 nonce: crypto.randomUUID(),
@@ -233,6 +253,21 @@ export function NewSessionScreen() {
                                     </select>
                                     {profileEnv && profileEnv.fromMachine.length > 0 && <p className="field-note">{t("profileFromMachine").replace("{names}", profileEnv.fromMachine.join(", "))}</p>}
                                 </label>
+                            )}
+
+                            {current && (
+                                <div className="field">
+                                    <span>{t("model")}</span>
+                                    <ModelPicker
+                                        modal
+                                        agent={agent}
+                                        models={current.models}
+                                        supportsFreeform={current.supportsFreeform}
+                                        modelId={current.modelId}
+                                        disabled={busy}
+                                        onPick={(modelId) => setCatalog({ ...current, modelId })}
+                                    />
+                                </div>
                             )}
 
                             <label className="field">
