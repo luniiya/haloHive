@@ -44,7 +44,7 @@ export type RelayToolCall = ReturnType<typeof plannerCalls>[number];
 export function tmuxCommands(target: string, buffer: string): string[][] {
   return [['load-buffer', '-b', buffer, '-'], ['paste-buffer', '-p', '-d', '-b', buffer, '-t', target], ['send-keys', '-t', target, 'Enter']];
 }
-export async function startDuplexVoice(target: string, nextBuffer: () => string, tmux: (args: string[], input?: string) => Promise<void>): Promise<void> {
+export async function startDuplexVoice(target: string, nextBuffer: () => string, tmux: (args: string[], input?: string) => Promise<unknown>): Promise<void> {
   for (const text of ['/voice duplex on', '/voice live']) {
     const commands = tmuxCommands(target, nextBuffer());
     for (let i = 0; i < commands.length; i++) await tmux(commands[i]!, i === 0 ? text : undefined);

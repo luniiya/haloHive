@@ -9,11 +9,13 @@ import { createSessionMetadata } from '@/agent/runtime/createSessionMetadata';
 import { createBackendRunRuntimeActivityLifecycle } from '@/agent/runtime/initializeBackendRunSession';
 import { startSessionHeartbeatLoop } from '@/agent/runtime/session/startSessionHeartbeatLoop';
 import type { Metadata, Session } from '@/api/types';
+import { configuration } from '@/configuration';
 import { readCredentials, readSettings } from '@/persistence';
 import { fetchSessionById } from '@/session/transport/http/sessionsHttp';
 import { resolveSessionEncryptionContextFromCredentials, tryDecryptSessionMetadata } from '@/session/transport/encryption/sessionEncryptionContext';
 import { startAgyVoiceBridge } from './agyVoiceBridge';
 import { createAgyRelayController } from './agyRelayController';
+import { publishRelayTerminal, resolveRelayTerminal } from './agyRelayTerminal';
 import { parseState, startDuplexVoice, tmuxCommands, type RelayState } from './agyRelayModel';
 
 export type AgyRelayOptions = { tmuxTarget: string; conversationId: string; path?: string; title?: string; sessionId?: string; stateFile: string; voice?: { micAddress: string; sink: string } };
@@ -24,13 +26,15 @@ async function saveState(file: string, state: RelayState): Promise<void> {
   await writeFile(temporary, JSON.stringify(state, null, 2) + '\n', { mode: 0o600 });
   await rename(temporary, file);
 }
-function tmux(argv: string[], input?: string): Promise<void> {
+function tmux(argv: string[], input?: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn('tmux', argv, { stdio: ['pipe', 'ignore', 'pipe'] });
+    const child = spawn('tmux', argv, { stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '';
     let stderr = '';
+    child.stdout.setEncoding('utf8'); child.stdout.on('data', data => { stdout += data; });
     child.stderr.setEncoding('utf8'); child.stderr.on('data', data => { stderr += data; });
     child.on('error', reject);
-    child.on('close', code => code === 0 ? resolve() : reject(new Error(`tmux ${argv[0]} failed: ${stderr.trim()}`)));
+    child.on('close', code => code === 0 ? resolve(stdout) : reject(new Error(`tmux ${argv[0]} failed: ${stderr.trim()}`)));
     child.stdin.on('error', () => {}); child.stdin.end(input);
   });
 }
@@ -45,7 +49,9 @@ export async function runAgyRelay(opts: AgyRelayOptions): Promise<void> {
   const settings = await readSettings();
   const api = await ApiClient.create(credentials);
   if (!settings.machineId) throw new Error('No machine ID found; run hh setup first');
-  const metadata: Metadata = { ...createSessionMetadata({ flavor: 'agy', machineId: settings.machineId, directory, startedBy: 'terminal' }).metadata, ...(opts.title ? { name: opts.title } : {}), agyRelay: { tmuxTarget: opts.tmuxTarget, conversationId: opts.conversationId, path: directory, voiceEnabled: !!opts.voice } };
+  const terminal = await resolveRelayTerminal(opts.tmuxTarget, tmux).catch(() => null);
+  if (!terminal) console.error(`agy relay: hh attach is unavailable, cannot address tmux target ${opts.tmuxTarget}`);
+  const metadata: Metadata = { ...createSessionMetadata({ flavor: 'agy', machineId: settings.machineId, directory, startedBy: 'terminal' }).metadata, ...(opts.title ? { name: opts.title } : {}), agyRelay: { tmuxTarget: opts.tmuxTarget, conversationId: opts.conversationId, path: directory, voiceEnabled: !!opts.voice }, terminal: terminal ?? undefined };
   const requestedId = opts.sessionId ?? previous?.sessionId;
   let base: Session;
   let dataEncryptionKeyBase64: string | undefined;
@@ -79,11 +85,16 @@ export async function runAgyRelay(opts: AgyRelayOptions): Promise<void> {
   let timer: ReturnType<typeof setInterval> | undefined;
   let watcher: ReturnType<typeof watch> | undefined;
   let closeVoice: (() => Promise<void>) | undefined;
+  let retireTerminal: (() => Promise<void>) | undefined;
   const pendingAbort = new AbortController();
   let pendingLoop: Promise<void> | undefined;
   try {
     await runtimeActivity.attachSession(session);
     await session.updateMetadata(current => ({ ...current, ...metadata }));
+    if (terminal) {
+      retireTerminal = await publishRelayTerminal({ happyHomeDir: configuration.happyHomeDir, sessionId: base.id, terminal })
+        .catch(error => { console.error('agy relay: could not save hh attach info:', error); return undefined; });
+    }
     const observe = session.bindProviderInputOutcomeProducer({ providerId: 'agy', mode: 'tmux-relay', matchesCurrentSession: ({ metadata: current }) => current?.flavor === 'agy' });
     const transcriptPath = path.join(os.homedir(), '.gemini', 'antigravity-cli', 'brain', opts.conversationId, '.system_generated', 'logs', 'transcript.jsonl');
     let stateWrites = Promise.resolve();
@@ -142,5 +153,5 @@ export async function runAgyRelay(opts: AgyRelayOptions): Promise<void> {
     poll();
     try { await new Promise<void>(resolve => { const stop = () => { process.off('SIGINT', stop); process.off('SIGTERM', stop); resolve(); }; process.on('SIGINT', stop); process.on('SIGTERM', stop); }); }
     finally { pendingAbort.abort(); clearInterval(heartbeat); if (timer) clearInterval(timer); watcher?.close(); await pendingLoop?.catch(() => {}); await controller.drain(); }
-  } finally { pendingAbort.abort(); if (timer) clearInterval(timer); watcher?.close(); await closeVoice?.(); await runtimeActivity.dispose().catch(() => {}); await session.close(); }
+  } finally { await retireTerminal?.().catch(() => {}); pendingAbort.abort(); if (timer) clearInterval(timer); watcher?.close(); await closeVoice?.(); await runtimeActivity.dispose().catch(() => {}); await session.close(); }
 }
