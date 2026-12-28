@@ -6655,9 +6655,11 @@ body[data-office-editing] .phone-nav {
     max-height: calc(100% - var(--office-dock-h, 0px) - 20px);
 }
 
-/* the pencil stays reachable beside an open agent card */
-.office-shell:has(> .office-agent-panel) .office-corner {
-    right: calc(min(360px, 38vw) + 20px);
+/* the clicked agent's card anchors bottom-right so the top-right controls stay clear */
+.office-agent-panel {
+    top: auto;
+    bottom: calc(var(--office-dock-h, 0px) + 10px);
+    max-height: calc(100% - var(--office-dock-h, 0px) - 64px);
 }
 
 .office-desk-panel .panel-head {
