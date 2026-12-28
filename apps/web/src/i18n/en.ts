@@ -1083,6 +1083,12 @@ export const en = {
     accessoryPutOn: "Put it on",
     accessoryTakeOff: "Take it off",
     accessoryReroll: "Roll another",
+    agentStaysActive: "Staying while active",
+    agentStaysOpen: "Stays while its session is open",
+    agentStaysResting: "Heads out once {n} more come to rest",
+    agentStaysNext: "Next to head out, once another comes to rest",
+    agentLeavesIn: "Leaves in {time}",
+    agentLeavingNow: "Leaving now…",
 };
 
 export type Messages = typeof en;

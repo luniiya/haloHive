@@ -178,6 +178,19 @@ export function step(w: Walker, dt: number): Walker {
     return { ...w, x, y, path, facing, arrived: done && w.goal.kind !== "leave", gone: done && w.goal.kind === "leave" };
 }
 
+/** How long (seconds) until a walker is where it is going; for one that leaves: until it is out of the door. */
+export function secondsToGo(w: Walker): number {
+    if (w.arrived || w.gone) return 0;
+    if (w.closing) return w.exitHold ?? 0;
+    let dist = 0;
+    let at: Pt = w;
+    for (const to of w.path) {
+        dist += Math.hypot(to.x - at.x, to.y - at.y);
+        at = to;
+    }
+    return (w.wait ?? 0) + dist / WALK_SPEED + (w.goal.kind === "leave" ? (w.exitHold ?? 0) : 0);
+}
+
 /** True when the entry elevator's doors should be open (an agent is emerging from or stepping into it). */
 export function shouldElevatorOpen(l: Layout, walkers: readonly Walker[]): boolean {
     const door = entryDoor(l);

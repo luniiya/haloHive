@@ -1085,4 +1085,10 @@ export const de: Messages = {
     accessoryPutOn: "Anlegen",
     accessoryTakeOff: "Ablegen",
     accessoryReroll: "Neu auslosen",
+    agentStaysActive: "Bleibt, solange er aktiv ist",
+    agentStaysOpen: "Bleibt, solange die Sitzung offen ist",
+    agentStaysResting: "Geht, wenn {n} weitere Pause machen",
+    agentStaysNext: "Geht als Nächster, sobald ein weiterer Pause macht",
+    agentLeavesIn: "Geht in {time}",
+    agentLeavingNow: "Geht gerade…",
 };

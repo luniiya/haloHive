@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Agent } from "./agentsModel";
 import { placeItem, removeItem, setEntryDoor } from "./editorModel";
 import { blockedGrid, defaultLayout, doorTile, elevatorCabPoint, seatsOf } from "./officeModel";
-import { advance, goalsFor, retarget, shouldElevatorOpen, step, stepElevatorOpen, type Walker } from "./walkModel";
+import { advance, goalsFor, retarget, secondsToGo, shouldElevatorOpen, step, stepElevatorOpen, type Walker } from "./walkModel";
 
 describe("walkModel", () => {
     const l = defaultLayout();
@@ -115,5 +115,15 @@ describe("advance", () => {
         const gone: Walker = { ...w, id: "b", goal: { kind: "leave" } };
         expect(advance([w, gone], 10)).toEqual([{ ...w, x: 4.5, path: [], arrived: true, facing: "right", wait: 0 }]);
         expect(advance([w], 0)).toEqual([w]);
+    });
+});
+
+describe("secondsToGo", () => {
+    const w: Walker = { id: "a", harness: "claude", x: 1, y: 1, path: [{ x: 4, y: 1 }, { x: 4, y: 7 }], goal: { kind: "leave" }, arrived: false, gone: false, facing: "down", exitHold: 0.36 };
+    it("adds up the walk, the waits and the closing doors", () => {
+        expect(secondsToGo(w)).toBeCloseTo(3.36);
+        expect(secondsToGo({ ...w, wait: 0.3 })).toBeCloseTo(3.66);
+        expect(secondsToGo({ ...w, path: [], closing: true, exitHold: 0.1 })).toBe(0.1);
+        expect(secondsToGo({ ...w, gone: true })).toBe(0);
     });
 });

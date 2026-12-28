@@ -1085,4 +1085,10 @@ export const it: Messages = {
     accessoryPutOn: "Indossa",
     accessoryTakeOff: "Togli",
     accessoryReroll: "Estrai un altro",
+    agentStaysActive: "Resta finché è attivo",
+    agentStaysOpen: "Resta finché la sessione è aperta",
+    agentStaysResting: "Andrà via quando ne arriveranno altri {n} a riposare",
+    agentStaysNext: "Sarà il prossimo ad andare via, quando ne arriverà un altro a riposare",
+    agentLeavesIn: "Va via tra {time}",
+    agentLeavingNow: "Sta andando via…",
 };

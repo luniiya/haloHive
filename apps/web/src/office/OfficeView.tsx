@@ -43,7 +43,8 @@ import type { ItemSprite } from "./styles/types";
 import { agentMood } from "./agentCardModel";
 import { AgentPanel } from "./AgentPanel";
 import { assignAgents, bubbleOf, lookOf, parseAgents, toOfficeSessions, type Agent, type BubbleKind, type OfficeSession } from "./agentsModel";
-import { clampCam, fitCam, type Cam, type View } from "./cameraModel";
+import { BODY, coverOf, focusOn, focusTarget, stepFocus, unfocus, type Focus } from "./cameraFocusModel";
+import { clampCam, fitCam, type Cam, type Cover, type View } from "./cameraModel";
 import { chibiFor, resolveChibiFlavor, type Facing, type Pose } from "./chibis";
 import { activityIcon, drawFlight } from "./flightArt";
 import { flightEnds, flightPhase, REACTION, type Pt } from "./messageFlightModel";
@@ -68,6 +69,7 @@ import { mapSprite, type Sprite } from "./paint";
 import { officeFor, useOfficePacks } from "./packs";
 import type { DeskActivity, Scheme, StyleKit } from "./styles/types";
 import { dueFrame } from "./framePace";
+import { stayOf } from "./stayModel";
 import { agentAtPoint, type AgentBounds } from "./officeHitModel";
 import { useZoomPan, type LiveCam } from "./useZoomPan";
 import { retarget, shouldElevatorOpen, stepElevatorOpen, type Walker } from "./walkModel";
@@ -258,6 +260,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         setDraft(reframe(saved, MARGIN).layout);
         setDraftStyle(null);
         setOrigin({ x: 0, y: 0 });
+        focus.current = null;
         live.current.cam = null;
         setCam(null);
         setHistory([]);
@@ -397,6 +400,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     // agents: assigned from the sessions, kept across reloads so the same Claude keeps its desk
     const targets = useRef<AgentBounds[]>([]);
     const walkers = useRef<Walker[]>([]);
+    /** Agents that gave up their place and are still walking to the door. */
+    const departed = useRef<ReadonlyMap<string, Agent>>(new Map());
     const placedIn = useRef<string | null>(null);
     const layoutKey = useMemo(() => JSON.stringify(saved), [saved]);
     const [agents, setAgents] = useState<Agent[]>(() => (publicView ? [] : parseAgents(localStorage.getItem(AGENTS_KEY))));
@@ -465,6 +470,9 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 activities.current = plan;
                 walkers.current = retarget(saved, blocked, walkers.current, next, goals, false);
             }
+            const staying = new Set(next.map((a) => a.id));
+            const walking = new Set(walkers.current.map((w) => w.id));
+            departed.current = new Map([...departed.current, ...prev.map((a) => [a.id, a] as const)].filter(([id]) => !staying.has(id) && walking.has(id)));
             placedIn.current = layoutKey;
             return next;
         });
@@ -587,11 +595,33 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         return () => ro.disconnect();
     }, [editing]);
     const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
+    // the agent whose conversation or ID card is open, also while it walks out
+    const [shownAgent, setShownAgent] = useState<string | null>(null);
+    const shown = editing || !shownAgent ? undefined : (agents.find((a) => a.id === shownAgent) ?? departed.current.get(shownAgent));
+    /** What its card hides of the view. */
+    const [cover, setCover] = useState<Cover | undefined>(undefined);
+    const cardOpen = !!shown && !publicView;
+    useLayoutEffect(() => {
+        const el = wrap.current;
+        const card = cardOpen ? el?.parentElement?.querySelector<HTMLElement>(".office-agent-panel, .agent-popup") : null;
+        if (!el || !card) return setCover(undefined);
+        const measure = () => {
+            // where it comes to rest, not where its entrance animation has it now
+            const at = card.offsetParent?.getBoundingClientRect();
+            const next = coverOf(el.getBoundingClientRect(), { left: (at?.left ?? 0) + card.offsetLeft, top: (at?.top ?? 0) + card.offsetTop, width: card.offsetWidth });
+            setCover((c) => (c && c.right === next.right && c.bottom === next.bottom ? c : next));
+        };
+        measure();
+        const ro = new ResizeObserver(measure);
+        ro.observe(el);
+        ro.observe(card);
+        return () => ro.disconnect();
+    }, [cardOpen, phone]);
     // when viewing, the camera frames a bit of sky above the room and of the building below it (editing has its own
     // margin to grow the room into)
     const view: View = useMemo(
-        () => ({ w: box.w || artW, h: Math.max(1, (box.h || artH) - dockH), dpr, artW, artH, pad: editing ? undefined : OUTSIDE_VIEW_PAD }),
-        [box, dpr, artW, artH, dockH, editing],
+        () => ({ w: box.w || artW, h: Math.max(1, (box.h || artH) - dockH), dpr, artW, artH, pad: editing ? undefined : OUTSIDE_VIEW_PAD, cover }),
+        [box, dpr, artW, artH, dockH, editing, cover],
     );
     // null: the whole room, centered (follows resizes); set once you zoom or drag
     const [camState, setCam] = useState<Cam | null>(null);
@@ -600,7 +630,63 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     const camRef = useRef({ cam, view });
     camRef.current = { cam, view };
     const live = useRef<LiveCam>({ cam: null });
-    const dragged = useZoomPan(wrap, camRef, setCam, live);
+    /** The close-up on an agent, or the way back from it; null while the camera is the user's. */
+    const focus = useRef<Focus | null>(null);
+    const letGo = useRef(() => void (focus.current = null));
+    const { dragged, halt } = useZoomPan(wrap, camRef, setCam, live, letGo);
+    const shownRef = useRef(shownAgent);
+    shownRef.current = shownAgent;
+    const openAgent = (id: string) => {
+        halt.current();
+        focus.current = focusOn(focus.current, id, live.current.cam ?? camState);
+        setShownAgent(id);
+    };
+    const closeAgent = () => {
+        if (shownRef.current === null) return;
+        shownRef.current = null;
+        halt.current();
+        focus.current = unfocus(focus.current, camNow());
+        setShownAgent(null);
+    };
+    const closeRef = useRef(closeAgent);
+    closeRef.current = closeAgent;
+    useEffect(() => {
+        if (!cardOpen) return;
+        const onKey = (e: KeyboardEvent) => {
+            // a dialog on top closes first (on a phone the card is one)
+            if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+            closeRef.current();
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [cardOpen]);
+    /** Moves the close-up on by `dt` seconds. */
+    const stepCamera = (dt: number) => {
+        const id = shownRef.current;
+        // out of the door: nothing left to show
+        if (id !== null && !stateRef.current.agents.some((a) => a.id === id) && !walkers.current.some((w) => w.id === id)) closeRef.current();
+        const f = focus.current;
+        if (!f) return;
+        const { cam, view } = camRef.current;
+        const w = walkers.current.find((w) => w.id === f.agentId);
+        const target = focusTarget(f, view, w ? { x: w.x * TILE, y: w.y * TILE - BODY } : null);
+        if (!target) return;
+        const next = stepFocus(camNow(), f.motion, target, view, dt, reducedMotion.current);
+        f.motion = next.motion;
+        if (f.agentId === null && next.landed) {
+            focus.current = null;
+            live.current.cam = null;
+            camRef.current = { cam: target, view };
+            setCam(f.saved && target);
+            return;
+        }
+        live.current.cam = next.cam;
+        // zoomed all the way: from here on the room is drawn at that scale, not stretched to it
+        if (next.scaled && cam.scale !== next.cam.scale) {
+            camRef.current = { cam: next.cam, view };
+            setCam(next.cam);
+        }
+    };
 
     const ghost = useRef<Ghost | null>(null);
     const quotaAt = useMemo(() => quotaSpots(layout, editing ? CALM : quota), [layout, editing, quota]);
@@ -660,11 +746,14 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         let raf = 0;
         let last = Date.now();
         let drawn = -Infinity;
+        let stepped = performance.now();
         const frame = (now: number) => {
             raf = requestAnimationFrame(frame);
             // nothing at all while the room is not on screen (a hidden pane)
             if (canvas.offsetParent === null) return;
             // the camera follows the finger every frame; the room itself animates at 30 fps, plenty for pixel art
+            stepCamera(Math.min(0.1, Math.max(0, (now - stepped) / 1000)));
+            stepped = now;
             const moved = placeRoom();
             const due = dueFrame(now, drawn);
             if (!due && !moved) return;
@@ -912,7 +1001,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
             const sitters = new Map<string, number>();
             for (const w of walkers.current) if (w.arrived && w.goal.kind === "seat") sitters.set(w.goal.seat.itemId, (sitters.get(w.goal.seat.itemId) ?? 0) + 1);
             for (const w of walkers.current) {
-                const a = byId.get(w.id);
+                const a = byId.get(w.id) ?? departed.current.get(w.id);
                 const s = a?.sessionId ? so.get(a.sessionId) : undefined;
                 const seated = w.arrived && w.goal.kind === "seat";
                 const doing = w.goal.kind === "seat" && w.goal.seat.id.startsWith("act:") ? activities.current.get(w.id) : undefined;
@@ -1386,9 +1475,6 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         if (tool.kind !== "chair") chairGhost.current = null;
     }, [tool]);
 
-    // the agent whose conversation or ID card is open
-    const [shownAgent, setShownAgent] = useState<string | null>(null);
-    const shown = editing ? undefined : agents.find((a) => a.id === shownAgent);
     const shownSession = shown ? sessionOf.get(shown.sessionId ?? shown.lastSessionId ?? "") : undefined;
     const pressed = useRef<string | null | undefined>(undefined);
     const agentAt = (e: React.MouseEvent<HTMLCanvasElement>) =>
@@ -1397,7 +1483,10 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     const onClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
         const id = pressed.current === undefined ? agentAt(e) : pressed.current;
         pressed.current = undefined;
-        if (id && !editing && !publicView) setShownAgent(id);
+        if (editing || publicView) return;
+        if (id) openAgent(id);
+        // the second click of a double click: the agent has already moved from under it
+        else if (e.detail < 2) closeAgent();
     };
     const deskTags = editing ? layout.items.filter((i) => isDeskKind(i.kind) && i.project) : [];
     const currentEntry = useMemo(() => entryDoor(layout), [layout]);
@@ -1443,9 +1532,15 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 data-tool={editing ? tool.kind : undefined}
                 data-testid="office"
                 onDoubleClick={() => {
-                    if (editing) return;
+                    if (editing || shownAgent) return;
+                    // still on the way back from a close-up: go on to the whole room
+                    if (focus.current) return void (focus.current = { ...focus.current, saved: null });
                     live.current.cam = null;
                     setCam(null);
+                }}
+                onClick={(e) => {
+                    // the sky around the room
+                    if (e.target === e.currentTarget && e.detail < 2) closeAgent();
                 }}
                 onClickCapture={(e) => {
                     // the end of a drag is not a click on whatever is under the pointer
@@ -1482,7 +1577,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                                 if (el) bubbleEls.current.set(b.agentId, el);
                                 else bubbleEls.current.delete(b.agentId);
                             }}
-                            onClick={() => !publicView && setShownAgent(b.agentId)}
+                            onClick={() => !publicView && openAgent(b.agentId)}
                         >
                             {BUBBLE_ICON[b.kind] && <span className="office-bubble-icon">{BUBBLE_ICON[b.kind]}</span>}
                             <span className="office-bubble-text">{b.text}</span>
@@ -1583,7 +1678,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                         const at = Math.random();
                         inventory.change((bags) => rerollAccessory(bags, bagKey(shown), at, Date.now()));
                     }}
-                    onClose={() => setShownAgent(null)}
+                    stay={() => stayOf(shown, shownSession, agents, seats, walkers.current.find((w) => w.id === shown.id))}
+                    onClose={closeAgent}
                 />
             )}
             {activeDesk && (

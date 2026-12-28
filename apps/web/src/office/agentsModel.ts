@@ -32,6 +32,17 @@ export const EXTRA_RESTERS = 3;
 /** The mascot id an agent (or whoever works on a session) is drawn as. */
 export const lookOf = (a: Pick<Agent, "harness" | "look">): string => a.look ?? a.harness;
 
+/** Those with nothing to do, in the order they may stay: the longest idle are at the end, and go home first. */
+const restersInOrder = (agents: readonly Agent[]) => agents.filter((a) => !a.sessionId).sort(byRecent);
+/** How many of them may stay: as many as the sofas hold plus a few standing. */
+const restRoom = (seats: readonly Seat[]) => seats.filter((s) => s.kind === "rest").length + EXTRA_RESTERS;
+
+/** How many more agents have to come to rest before this one goes home; null when it is not resting here. */
+export function restersUntilOut(agents: readonly Agent[], seats: readonly Seat[], id: string): number | null {
+    const place = restersInOrder(agents).findIndex((a) => a.id === id);
+    return place < 0 ? null : Math.max(0, restRoom(seats) - place);
+}
+
 const byRecent = (a: Agent, b: Agent) => b.lastWorkedAt - a.lastWorkedAt || a.id.localeCompare(b.id);
 
 function newId(harness: string, taken: ReadonlySet<string>): string {
@@ -128,13 +139,11 @@ export function assignAgents(prev: readonly Agent[], sessions: readonly OfficeSe
         if (a.seatId) taken.add(a.seatId);
     }
 
-    // resters: only as many as the sofas hold plus a few standing; the longest idle go home
+    // resters: only as many as there is room for; the longest idle go home
     const sofas = seats.filter((s) => s.kind === "rest");
     const keep = new Set(
-        agents
-            .filter((a) => !a.sessionId)
-            .sort(byRecent)
-            .slice(0, sofas.length + EXTRA_RESTERS)
+        restersInOrder(agents)
+            .slice(0, restRoom(seats))
             .map((a) => a.id),
     );
     const staying = agents.filter((a) => a.sessionId || keep.has(a.id));

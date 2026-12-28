@@ -1,6 +1,6 @@
 // What a clicked agent shows: its conversation while it is busy, else its ID card; with either, its inventory. A card floating over the room on desktop, a popup on a phone.
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { locale, t, type MessageKey } from "@/i18n";
@@ -19,6 +19,7 @@ import { chibiFor } from "./chibis";
 import { InventoryGrid } from "./InventoryGrid";
 import type { Bag, Collectible } from "./inventoryModel";
 import { mapSprite, Painter } from "./paint";
+import { stayText, type Stay } from "./stayModel";
 
 const MOOD_LABEL: Record<Mood, MessageKey> = { needsYou: "statusNeedsYou", working: "statusWorking", idle: "agentResting", asleep: "agentIdle", resting: "agentResting" };
 const MOOD_DOT: Record<Mood, string> = { needsYou: "needs-you", working: "working", idle: "online", asleep: "online", resting: "offline" };
@@ -70,9 +71,26 @@ function Needs({ agentId }: { agentId: string }) {
     );
 }
 
-type Props = { agentId: string; sessionId: string | null; harness: string; look: string; mood: Mood; phone: boolean; bag?: Bag; accessory: Worn | null; onToggleItem: (item: Collectible) => void; onToggleAccessory: () => void; onRerollAccessory: () => void; onClose: () => void };
+/** How long it is here for. Asks again a few times a second, so a countdown never skips a second. */
+function StayLine({ stay }: { stay: () => Stay }) {
+    const ask = useRef(stay);
+    ask.current = stay;
+    const [, tick] = useState("");
+    useEffect(() => {
+        const id = window.setInterval(() => tick(stayText(ask.current(), t)), 250);
+        return () => window.clearInterval(id);
+    }, []);
+    const now = stay();
+    return (
+        <span className="agent-stay" data-stay={now.kind} data-testid="agent-stay">
+            {stayText(now, t)}
+        </span>
+    );
+}
 
-export function AgentPanel({ agentId, sessionId, harness, look, mood, phone, bag, accessory, onToggleItem, onToggleAccessory, onRerollAccessory, onClose }: Props) {
+type Props = { agentId: string; sessionId: string | null; harness: string; look: string; mood: Mood; phone: boolean; bag?: Bag; accessory: Worn | null; stay: () => Stay; onToggleItem: (item: Collectible) => void; onToggleAccessory: () => void; onRerollAccessory: () => void; onClose: () => void };
+
+export function AgentPanel({ agentId, sessionId, harness, look, mood, phone, bag, accessory, stay, onToggleItem, onToggleAccessory, onRerollAccessory, onClose }: Props) {
     const row = useStore((s) => sessionId ? s.sessions[sessionId] : undefined);
     const messages = useStore((s) => sessionId ? s.transcripts[sessionId]?.messages : undefined);
     const meta = useMemo(() => parseMetadata(row?.metadata), [row?.metadata]);
@@ -107,6 +125,7 @@ export function AgentPanel({ agentId, sessionId, harness, look, mood, phone, bag
             <Portrait look={look} accessory={accessory && !accessory.off ? accessory.id : null} />
             <strong className="agent-name">{name}</strong>
             {status}
+            <StayLine stay={stay} />
             {pill}
             {(mood === "idle" || mood === "asleep" || mood === "resting") && <Needs agentId={agentId} />}
             {title && <p className="agent-task">{title}</p>}
@@ -137,7 +156,7 @@ export function AgentPanel({ agentId, sessionId, harness, look, mood, phone, bag
 
     if (phone)
         return (
-            <Dialog title={name} onClose={onClose} testId="agent-popup" closeButton>
+            <Dialog title={name} onClose={onClose} testId="agent-popup" className="agent-popup" closeButton>
                 {card}
             </Dialog>
         );
@@ -162,7 +181,10 @@ export function AgentPanel({ agentId, sessionId, harness, look, mood, phone, bag
                     {pill}
                     {inventory}
                     <div className="agent-chat-foot">
-                        {status}
+                        <div className="agent-foot-status">
+                            {status}
+                            <StayLine stay={stay} />
+                        </div>
                         {open}
                     </div>
                 </>
