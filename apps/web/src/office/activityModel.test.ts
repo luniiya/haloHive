@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { atDesk, CYCLES, into, LOW_BAR, need, planActivities, spotsOf, SLOT_MS, wants } from "./activityModel";
-import type { Item, ItemKind, Layout } from "./officeModel";
+import { seatsOf, type Item, type ItemKind, type Layout } from "./officeModel";
 
 const item = (kind: ItemKind, col: number, row = 1): Item => ({ id: `${kind}-${col}`, kind, col, row });
 const room = (...items: Item[]): Layout => ({ cols: 40, rows: 12, tiles: Array(480).fill(2), items });
@@ -76,6 +76,15 @@ describe("idle agents", () => {
         const l = room(item("arcade", 3), item("treadmill", 8));
         expect(planActivities(l, ids, SLOT_MS * 7)).toEqual(planActivities(l, [...ids].reverse(), SLOT_MS * 7));
         expect(planActivities(room(), ids, SLOT_MS).size).toBe(0);
+    });
+
+    it("use a couch's own two places whichever way it faces", () => {
+        for (const rot of [0, 1, 2, 3]) {
+            const sofa: Item = { id: "s", kind: "sofa", col: 4, row: 4, rot };
+            const l = room(sofa);
+            const at = (s: { x: number; y: number; layer: string }) => [s.x, s.y, s.layer];
+            expect(spotsOf(l, sofa).map(at)).toEqual(seatsOf(l).filter((s) => s.kind === "rest").map(at));
+        }
     });
 
     it("never put two on one place, and leave napped-on couch places alone", () => {

@@ -169,6 +169,20 @@ export const tileAt = (l: Layout, col: number, row: number): Tile => (col < 0 ||
  *  `vip` = pinned sessions get it first. */
 export type Seat = { id: string; kind: "desk" | "rest"; itemId: string; x: number; y: number; layer: "front" | "behind"; project: string | null; vip?: boolean };
 
+/** The two places on a couch, whichever way it faces: 0 down, 1 right, 2 up (you see its back), 3 left. */
+export function couchPlaces(it: Pick<Item, "kind" | "rot" | "col" | "row">): Pick<Seat, "x" | "y" | "layer">[] {
+    const rot = rotOf(it);
+    return [0, 1].map((i) => ({
+        ...[
+            { x: it.col + 0.5 + i, y: it.row + 0.75 },
+            { x: it.col + 0.62, y: it.row + 0.8 + i },
+            { x: it.col + 0.5 + i, y: it.row + 0.5 },
+            { x: it.col + 0.38, y: it.row + 0.8 + i },
+        ][rot]!,
+        layer: rot === 2 ? "behind" : "front",
+    }));
+}
+
 /** Seats from the furniture: one chair behind each desk that has a chair attached, and two spots on each sofa. */
 export function seatsOf(l: Layout): Seat[] {
     const out: Seat[] = [];
@@ -179,17 +193,7 @@ export function seatsOf(l: Layout): Seat[] {
             out.push({ ...base, id: `${it.id}:0`, kind: "desk", x: it.col + pos.x / TILE, y: it.row + pos.y / TILE, layer: "behind", ...(it.kind === "ceo_desk" ? { vip: true } : {}) });
         }
         if (it.kind === "sofa") {
-            // 0 faces down, 1 faces right, 2 faces up (you see its back), 3 faces left
-            const rot = rotOf(it);
-            for (const i of [0, 1]) {
-                const pos = [
-                    { x: it.col + 0.5 + i, y: it.row + 0.75 },
-                    { x: it.col + 0.62, y: it.row + 0.8 + i },
-                    { x: it.col + 0.5 + i, y: it.row + 0.5 },
-                    { x: it.col + 0.38, y: it.row + 0.8 + i },
-                ][rot]!;
-                out.push({ ...base, id: `${it.id}:${i}`, kind: "rest", ...pos, layer: rot === 2 ? "behind" : "front" });
-            }
+            couchPlaces(it).forEach((place, i) => out.push({ ...base, id: `${it.id}:${i}`, kind: "rest", ...place }));
         }
     }
     return out;

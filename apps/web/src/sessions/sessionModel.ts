@@ -58,6 +58,10 @@ export function sessionStatus(row: Pick<SessionRow, "active" | "thinking" | "pen
 export const activityAt = (row: Pick<SessionRow, "meaningfulActivityAt" | "updatedAt">) =>
     row.meaningfulActivityAt ?? row.updatedAt;
 
+/** When a session last had something going on: a message, or a turn that ended (a long one may be quiet until then). */
+export const quietSince = (row: Pick<SessionRow, "meaningfulActivityAt" | "updatedAt" | "latestTurnStatusObservedAt" | "latestReadyEventAt">) =>
+    Math.max(activityAt(row), row.latestTurnStatusObservedAt ?? 0, row.latestReadyEventAt ?? 0);
+
 /** Sessions that need you first, then active ones, then by latest activity. Archived ones are left out. */
 export function sortSessions(rows: readonly SessionRow[]): SessionRow[] {
     const rank: Record<SessionStatus, number> = { "needs-you": 0, working: 1, online: 2, offline: 3 };
