@@ -100,6 +100,7 @@ export const commandRegistry: Readonly<Record<string, CommandHandler>> = {
   'self-update': handleSelfUpdateCliCommand,
   setup: handleSetupCliCommand,
   status: handleStatusCliCommand,
+  usage: async ({ args }) => (await import('./commands/usage')).usageCommand(args.slice(1)),
   tools: handleToolsCliCommand,
   update: handleUpdateCliCommand,
   version: handleVersionCliCommand,

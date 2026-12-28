@@ -83,6 +83,12 @@ const COMMAND_SURFACE_MANIFEST: readonly CliCommandSurfaceEntry[] = [
     allowTmux: false,
   },
   {
+    command: 'usage',
+    rootHelpLabel: 'hh usage import',
+    rootHelpDescription: 'Import historical usage from local agents',
+    allowTmux: false,
+  },
+  {
     command: 'status',
     rootHelpLabel: 'hh status',
     rootHelpDescription: 'Show system status and recommended repairs',

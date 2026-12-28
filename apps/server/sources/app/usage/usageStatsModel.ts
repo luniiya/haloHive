@@ -1,4 +1,4 @@
-import { priceUsage } from './modelPricing';
+import { priceHistory } from '@halohive/protocol';
 
 type Report = { key: string; createdAt: Date; sessionId: string | null; data: PrismaJson.UsageReportData };
 type Session = { id: string; updatedAt: Date; encryptionMode: string; metadata: string };
@@ -26,20 +26,12 @@ function count(n: unknown) {
     return typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : 0;
 }
 
-// Older CLI builds omitted the model entirely. Keep the model label honest and
-// expose the proxy used for an estimate separately.
-const proxies = new Map([
-    ['claude', 'claude-sonnet-4-6'], ['codex', 'gpt-5-codex'],
-    ['gemini', 'gemini-2.5-pro'], ['agy', 'gemini-2.5-pro'],
-]);
-
 function measurement(row: Report, session?: ReturnType<typeof sessionInfo>) {
     const data = row.data;
     const t = data?.tokens ?? {};
     const legacy = /^(claude|codex|opencode|gemini|agy)(?:-session|-app-server|:)/.exec(row.key)?.[1];
     const agent = (label(data?.agent) ?? legacy ?? session?.agent ?? 'unknown').toLowerCase();
     const model = label(data?.model) ?? session?.model ?? 'unknown';
-    const pricedAs = model === 'unknown' ? proxies.get(agent) ?? model : model;
     const cacheReadTokens = count(t.cache_read ?? t.cacheRead);
     const cacheWriteTokens = count(t.cache_creation ?? t.cache_write ?? t.cacheWrite);
     const input = count(t.input);
@@ -53,9 +45,11 @@ function measurement(row: Report, session?: ReturnType<typeof sessionInfo>) {
     const outputTokens = inclusive ? output || thought : output + thought;
     const parts = inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens;
     const tokens = { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, totalTokens: total || parts };
-    const price = priceUsage(pricedAs, tokens, row.createdAt);
+    const price = priceHistory(model, agent, {
+        input: inputTokens, output: outputTokens, cacheRead: cacheReadTokens, cacheWrite: cacheWriteTokens,
+    }, row.createdAt);
     return {
-        agent, model, pricedAs, tokens, ...price,
+        agent, model, tokens, ...price,
         estimated: price.estimated || !label(data?.model) || tokens.totalTokens !== parts,
         unpriced: price.unpriced || (!parts && total > 0),
     };
