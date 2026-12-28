@@ -1070,4 +1070,13 @@ export const zhHans: Messages = {
     collectSucculent: "迷你多肉",
     collectEnergy: "能量饮料",
     collectCrown: "皇冠",
+    accessorySprout: "小嫩芽",
+    accessoryStarClip: "星星发夹",
+    accessoryGlasses: "圆框眼镜",
+    accessoryBow: "可爱蝴蝶结",
+    accessoryCatEars: "猫耳朵",
+    accessoryHalo: "迷你光环",
+    accessoryPutOn: "戴上",
+    accessoryTakeOff: "摘下",
+    accessoryReroll: "再抽一个",
 };

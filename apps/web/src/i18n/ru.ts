@@ -1070,4 +1070,13 @@ export const ru: Messages = {
     collectSucculent: "Мини-суккулент",
     collectEnergy: "Энергетик",
     collectCrown: "Корона",
+    accessorySprout: "Маленький росток",
+    accessoryStarClip: "Заколка-звезда",
+    accessoryGlasses: "Круглые очки",
+    accessoryBow: "Кавайный бантик",
+    accessoryCatEars: "Кошачьи ушки",
+    accessoryHalo: "Мини-нимб",
+    accessoryPutOn: "Надеть",
+    accessoryTakeOff: "Снять",
+    accessoryReroll: "Выбрать другой наугад",
 };

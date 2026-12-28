@@ -1070,4 +1070,13 @@ export const ca: Messages = {
     collectSucculent: "Suculenta",
     collectEnergy: "Beguda ener\u00adgètica",
     collectCrown: "Corona",
+    accessorySprout: "Brotet",
+    accessoryStarClip: "Pinça d'estrella",
+    accessoryGlasses: "Ulleres rodones",
+    accessoryBow: "Llaç kawaii",
+    accessoryCatEars: "Orelles de gat",
+    accessoryHalo: "Mini halo",
+    accessoryPutOn: "Posar-s'ho",
+    accessoryTakeOff: "Treure-s'ho",
+    accessoryReroll: "Treure'n un altre",
 };

@@ -15,21 +15,28 @@ vi.mock("@/store/store", () => {
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 afterEach(() => void delete (Element.prototype as Partial<Element>).scrollIntoView);
 
-it("floats a busy agent's conversation with its inventory, and closes where scrolling returns a promise", () => {
+it("floats a busy agent's conversation with its accessory and inventory, and closes where scrolling returns a promise", () => {
     Element.prototype.scrollIntoView = (() => Promise.resolve()) as unknown as Element["scrollIntoView"];
     const host = document.createElement("div");
     const root = createRoot(host);
-    const onToggleItem = vi.fn();
+    const [onToggleItem, onToggleAccessory, onRerollAccessory] = [vi.fn(), vi.fn(), vi.fn()];
     const bag: Bag = { counts: { duck: 1 }, held: null, got: {}, at: 0 };
     act(() =>
         root.render(
             <MemoryRouter>
-                <AgentPanel agentId="claude-1" sessionId="s1" harness="claude" look="claude" mood="working" phone={false} bag={bag} onToggleItem={onToggleItem} onClose={vi.fn()} />
+                <AgentPanel agentId="claude-1" sessionId="s1" harness="claude" look="claude" mood="working" phone={false} bag={bag} accessory={{ id: "kawaii_bow", off: false }} onToggleItem={onToggleItem} onToggleAccessory={onToggleAccessory} onRerollAccessory={onRerollAccessory} onClose={vi.fn()} />
             </MemoryRouter>,
         ),
     );
     expect(host.querySelector('[data-testid="agent-panel"]')!.className).toContain("office-desk-panel");
     host.querySelector<HTMLButtonElement>('[data-testid="inventory-duck"]')!.click();
     expect(onToggleItem).toHaveBeenCalledWith("duck");
+    const pill = host.querySelector<HTMLButtonElement>('[data-testid="agent-accessory"]')!;
+    expect(pill.textContent).toBe("🎀Kawaii bow");
+    expect(pill.getAttribute("aria-pressed")).toBe("true");
+    pill.click();
+    expect(onToggleAccessory).toHaveBeenCalledOnce();
+    host.querySelector<HTMLButtonElement>('[data-testid="agent-accessory-reroll"]')!.click();
+    expect(onRerollAccessory).toHaveBeenCalledOnce();
     expect(() => act(() => root.unmount())).not.toThrow();
 });

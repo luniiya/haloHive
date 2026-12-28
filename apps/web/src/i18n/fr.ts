@@ -1070,4 +1070,13 @@ export const fr: Messages = {
     collectSucculent: "Mini succulente",
     collectEnergy: "Canette énergie",
     collectCrown: "Couronne",
+    accessorySprout: "Petite pousse",
+    accessoryStarClip: "Barrette étoile",
+    accessoryGlasses: "Lunettes rondes",
+    accessoryBow: "Nœud kawaii",
+    accessoryCatEars: "Oreilles de chat",
+    accessoryHalo: "Mini auréole",
+    accessoryPutOn: "Mettre",
+    accessoryTakeOff: "Enlever",
+    accessoryReroll: "Retirer au sort",
 };

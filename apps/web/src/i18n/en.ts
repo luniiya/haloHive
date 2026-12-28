@@ -1068,6 +1068,15 @@ export const en = {
     collectSucculent: "Tiny succulent",
     collectEnergy: "Energy can",
     collectCrown: "Crown",
+    accessorySprout: "Tiny sprout",
+    accessoryStarClip: "Star clip",
+    accessoryGlasses: "Round glasses",
+    accessoryBow: "Kawaii bow",
+    accessoryCatEars: "Cat ears",
+    accessoryHalo: "Mini halo",
+    accessoryPutOn: "Put it on",
+    accessoryTakeOff: "Take it off",
+    accessoryReroll: "Roll another",
 };
 
 export type Messages = typeof en;

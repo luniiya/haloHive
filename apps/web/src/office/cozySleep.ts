@@ -69,10 +69,12 @@ export function bedFor(lie: Lie, w: number, chin: number, room: number, breath: 
     return { w: 3 + long, h: top + height, body: { x: 2, y: 0 }, shown: chin + 2, pillow: { x: 0, y: top - 5, map: pillow }, blanket: { x: 3, y: top, map: blanket } };
 }
 
-const cache = new WeakMap<Sprite, Map<string, Sprite>>();
+/** `body` = where the sleeper lies in it. */
+export type Tucked = Sprite & Pick<Bed, "body">;
+const cache = new WeakMap<Sprite, Map<string, Tucked>>();
 
 /** The sleeping sprite with its bedding. `blanket` picks a fabric (neighbours should get different ones). Painted once per look. */
-export function tuckIn(sp: Sprite, lie: Lie, chin: number, room: number, breath: 0 | 1, blanket: number): Sprite {
+export function tuckIn(sp: Sprite, lie: Lie, chin: number, room: number, breath: 0 | 1, blanket: number): Tucked {
     const key = `${lie}:${chin}:${room}:${breath}:${blanket}`;
     let looks = cache.get(sp);
     if (!looks) cache.set(sp, (looks = new Map()));
@@ -81,14 +83,14 @@ export function tuckIn(sp: Sprite, lie: Lie, chin: number, room: number, breath:
     return out;
 }
 
-function paintBed(sp: Sprite, lie: Lie, bed: Bed, fabric: (typeof BLANKETS)[number]): Sprite {
+function paintBed(sp: Sprite, lie: Lie, bed: Bed, fabric: (typeof BLANKETS)[number]): Tucked {
     const p = new Painter(bed.w, bed.h);
     if (lie === "right") p.g.setTransform(-1, 0, 0, 1, bed.w, 0);
     p.map(bed.pillow.x, bed.pillow.y, bed.pillow.map, PILLOW);
     const shown = Math.min(sp.h, bed.shown);
     for (let x = 0; x < sp.w; x++) p.g.drawImage(sp.img, x, 0, 1, shown, bed.body.x + x, bed.body.y + (lie === "up" ? 0 : lean(x, sp.w)), 1, shown);
     p.map(bed.blanket.x, bed.blanket.y, bed.blanket.map, fabric);
-    return p.done();
+    return { ...p.done(), body: bed.body };
 }
 
 /** Top-left (art pixels) of a sleeper's sprite on place `n` of a couch. */

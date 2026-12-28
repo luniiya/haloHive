@@ -12,6 +12,7 @@ const SHOTS = [];
 for (const style of ["pastel", "pixel-agents"])
     for (const [name, hour, colorScheme] of [["day", 13, "light"], ["night", 23, "dark"]])
         for (const event of ["none", "xmas", "halloween"]) SHOTS.push({ file: `${style}-${name}-${event}`, query: `style=${style}&event=${event}`, hour, colorScheme, width: 1600, height: 1000 });
+SHOTS.push({ file: "pastel-day-accessories", query: "style=pastel&event=none&accessory=all", hour: 13, colorScheme: "light", width: 1600, height: 1000 });
 SHOTS.push({ file: "phone-night-newyear", query: "style=pastel&event=newyear", hour: 23, colorScheme: "dark", width: 390, height: 780 });
 
 (async () => {

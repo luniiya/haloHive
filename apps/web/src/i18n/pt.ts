@@ -1070,4 +1070,13 @@ export const pt: Messages = {
     collectSucculent: "Mini suculenta",
     collectEnergy: "Energético",
     collectCrown: "Coroa",
+    accessorySprout: "Brotinho",
+    accessoryStarClip: "Presilha de estrela",
+    accessoryGlasses: "Óculos redondos",
+    accessoryBow: "Laço kawaii",
+    accessoryCatEars: "Orelhas de gato",
+    accessoryHalo: "Mini auréola",
+    accessoryPutOn: "Colocar",
+    accessoryTakeOff: "Tirar",
+    accessoryReroll: "Sortear outro",
 };
