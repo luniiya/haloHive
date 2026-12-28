@@ -1,15 +1,13 @@
 import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 
 import { addSample, MIN_SPEED, SNAP_MS, snapScale, speedOf, velocityOf, glideStep, type Sample, type Vel } from "./camMotionModel";
-import { clampCam, maxScale, panBy, zoomAt, type Cam, type View } from "./cameraModel";
-import { wheelSorter } from "@/ui/wheelModel";
+import { clampCam, fitCam, maxScale, panBy, wheelZoomFactor, zoomAt, zoomShortcut, type Cam, type View } from "./cameraModel";
+import { PAN_STREAK_MS } from "@/ui/wheelModel";
 
 import { pastDragThreshold } from "./officeHitModel";
 
-/** Wheel distance per zoom step (trackpads send many small deltas). */
-const WHEEL_STEP = 50;
-/** A two-finger slide is handed to React this long after its last event. */
-const PAN_IDLE_MS = 120;
+/** Commit once the wheel stream ends, avoiding a canvas resize on every event. */
+const WHEEL_IDLE_MS = 120;
 
 type Pt = { x: number; y: number };
 
@@ -20,7 +18,7 @@ type Pt = { x: number; y: number };
 export type LiveCam = { cam: Cam | null };
 
 /**
- * Explore the office: wheel or pinch to zoom (around the pointer), drag or slide two fingers on a trackpad to pan, and a
+ * Explore the office: wheel or pinch to zoom (around the pointer), drag or slide sideways on a trackpad to pan, and a
  * flick keeps it gliding. `dragged` is set when the last press turned into a drag, so the click that ends it can be
  * dropped; `halt` ends whatever is still gliding, for something else to move the camera. `onTake` runs whenever the
  * user moves the camera, so whatever else was moving it lets go.
@@ -45,19 +43,20 @@ export function useZoomPan(wrap: RefObject<HTMLElement | null>, camRef: RefObjec
             anim = 0;
             return was;
         };
-        /** Hands a finished camera (whole scale) to React; until it renders, camRef already answers with it. */
-        const commit = (c: Cam) => {
-            const done = clampCam(c, view());
+        /** Hands a finished camera to React; until it renders, camRef already answers with it. */
+        const commit = (c: Cam | null) => {
+            anim = 0;
+            const done = c ? clampCam(c, view(), false) : fitCam(view());
             camRef.current = { ...camRef.current, cam: done };
             live.current.cam = null;
-            setCam(done);
+            setCam(c && done);
         };
         /** After the last finger lifts: a pinch eases onto a whole scale, a flick glides on and slows down. */
         const settle = (vel: Vel, anchor: Pt) => {
             stopAnim();
             const start = current();
             const target = Math.max(1, Math.min(maxScale(view()), Math.round(start.scale)));
-            const snapping = Math.abs(target - start.scale) > 1e-3;
+            const snapping = pinched && Math.abs(target - start.scale) > 1e-3;
             let v = !snapping && speedOf(vel) >= MIN_SPEED ? vel : { x: 0, y: 0 };
             if (!snapping && !speedOf(v)) return commit(start);
             const t0 = performance.now();
@@ -84,37 +83,79 @@ export function useZoomPan(wrap: RefObject<HTMLElement | null>, camRef: RefObjec
 
         // panels laid over the room (the layout editor) keep their own wheel and pointer
         const off = (e: Event) => e.target instanceof Element && !!e.target.closest("[data-no-camera]");
-        let wheel = 0;
-        const sortWheel = wheelSorter();
-        let panIdle = 0;
+        let wheelIdle = 0;
+        let lastPan = -Infinity;
+        let keyTarget: Cam | null = null;
         halt.current = () => {
             stopAnim();
-            clearTimeout(panIdle);
+            clearTimeout(wheelIdle);
+            keyTarget = null;
         };
+        // WebKit sends cumulative gesture scales instead of Ctrl+wheel.
+        let gestureScale: number | null = null;
+        const onGesture = (event: Event) => {
+            if (off(event)) return;
+            event.preventDefault();
+            if (event.type === "gesturestart") {
+                gestureScale = current().scale;
+            } else if (gestureScale !== null && event.type === "gesturechange") {
+                const e = event as MouseEvent & { scale: number };
+                halt.current();
+                onTake.current();
+                const p = local(e);
+                live.current.cam = zoomAt(current(), view(), gestureScale * e.scale, p.x, p.y, false);
+            } else if (event.type === "gestureend") {
+                if (gestureScale !== null && live.current.cam) commit(live.current.cam);
+                gestureScale = null;
+            }
+        };
+        const gestures = ["gesturestart", "gesturechange", "gestureend"];
         const onWheel = (e: WheelEvent) => {
             if (off(e)) return;
             e.preventDefault();
-            const lines = e.deltaMode === 1 ? 33 : 1;
-            if (sortWheel(e) === "pan") {
-                // two fingers on a trackpad: the room follows them, like dragging it
-                stopAnim();
-                onTake.current();
-                wheel = 0;
-                live.current.cam = panBy(current(), view(), -e.deltaX * lines, -e.deltaY * lines, false);
-                clearTimeout(panIdle);
-                const at = local(e);
-                panIdle = window.setTimeout(() => live.current.cam && (pts.size ? commit(live.current.cam) : settle({ x: 0, y: 0 }, at)), PAN_IDLE_MS);
-                return;
-            }
-            wheel += e.deltaY * lines;
-            if (Math.abs(wheel) < WHEEL_STEP) return;
-            const dir = wheel < 0 ? 1 : -1;
-            wheel = 0;
-            stopAnim();
+            if (gestureScale !== null) return;
+            // Keep a sideways slide panning through its momentum tail. Vertical scroll zooms.
+            const pan = !e.ctrlKey && !e.metaKey && e.deltaMode === 0 &&
+                (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.timeStamp - lastPan < PAN_STREAK_MS);
+            lastPan = pan ? e.timeStamp : -Infinity;
+            halt.current();
             onTake.current();
-            const p = local(e);
             const c = current();
-            commit(zoomAt(c, view(), Math.round(c.scale) + dir, p.x, p.y));
+            const p = local(e);
+            live.current.cam = pan
+                ? panBy(c, view(), -e.deltaX, -e.deltaY, false)
+                : zoomAt(c, view(), c.scale * wheelZoomFactor(e, view().h), p.x, p.y, false);
+            wheelIdle = window.setTimeout(() => {
+                if (live.current.cam && (!pts.size || !dragged.current)) commit(live.current.cam);
+            }, WHEEL_IDLE_MS);
+        };
+
+        const onKey = (e: KeyboardEvent) => {
+            const action = zoomShortcut(e);
+            if (!action || el.checkVisibility?.({ visibilityProperty: true }) === false) return;
+            const active = document.activeElement;
+            if (active?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') ||
+                document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"]')) return;
+            e.preventDefault();
+            const from = current();
+            const base = keyTarget ?? from;
+            halt.current();
+            onTake.current();
+            const v = view();
+            const target = action === "fit" ? fitCam(v)
+                : zoomAt(base, v, base.scale * (action === "in" ? 1.25 : 0.8), v.w / 2, v.h / 2, false);
+            keyTarget = target;
+            const start = performance.now();
+            const tick = (now: number) => {
+                if (now - start >= SNAP_MS) {
+                    keyTarget = null;
+                    return commit(action === "fit" ? null : target);
+                }
+                const ease = (a: number, b: number) => snapScale(a, b, now - start);
+                live.current.cam = { scale: ease(from.scale, target.scale), x: ease(from.x, target.x), y: ease(from.y, target.y) };
+                anim = requestAnimationFrame(tick);
+            };
+            tick(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? start + SNAP_MS : start);
         };
 
         const pts = new Map<number, Pt>();
@@ -145,6 +186,7 @@ export function useZoomPan(wrap: RefObject<HTMLElement | null>, camRef: RefObjec
                 pinched = false;
                 // a touch that catches a glide stops it, and is not a click on what is under it
                 dragged.current = stopAnim();
+                keyTarget = null;
                 if (dragged.current) live.current.cam ??= camRef.current.cam;
             }
             pts.set(e.pointerId, local(e));
@@ -176,6 +218,8 @@ export function useZoomPan(wrap: RefObject<HTMLElement | null>, camRef: RefObjec
             if (live.current.cam && dragged.current) settle(pinched ? { x: 0, y: 0 } : velocityOf(samples, performance.now()), anchor);
         };
 
+        window.addEventListener("keydown", onKey);
+        for (const type of gestures) el.addEventListener(type, onGesture, { passive: false });
         el.addEventListener("wheel", onWheel, { passive: false });
         el.addEventListener("pointerdown", onDown);
         window.addEventListener("pointermove", onMove);
@@ -183,7 +227,9 @@ export function useZoomPan(wrap: RefObject<HTMLElement | null>, camRef: RefObjec
         window.addEventListener("pointercancel", onUp);
         return () => {
             stopAnim();
-            clearTimeout(panIdle);
+            clearTimeout(wheelIdle);
+            window.removeEventListener("keydown", onKey);
+            for (const type of gestures) el.removeEventListener(type, onGesture);
             el.removeEventListener("wheel", onWheel);
             el.removeEventListener("pointerdown", onDown);
             window.removeEventListener("pointermove", onMove);

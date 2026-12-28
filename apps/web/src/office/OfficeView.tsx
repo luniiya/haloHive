@@ -625,8 +625,9 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     );
     // null: the whole room, centered (follows resizes); set once you zoom or drag
     const [camState, setCam] = useState<Cam | null>(null);
-    const cam = camState ? clampCam(camState, view) : fitCam(view);
-    const scale = cam.scale;
+    const cam = camState ? clampCam(camState, view, false) : fitCam(view);
+    // Draw at whole device pixels, then apply the remaining fractional zoom in placeRoom.
+    const scale = Math.round(cam.scale);
     const camRef = useRef({ cam, view });
     camRef.current = { cam, view };
     const live = useRef<LiveCam>({ cam: null });
@@ -719,7 +720,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     /** Where the camera is right now: a gesture in progress, else the settled one. */
     const camNow = () => live.current.cam ?? camRef.current.cam;
     // the room is moved here, not through React, so a drag or pinch never waits for a render. Its canvas keeps the
-    // settled scale; an in-between pinch scale stretches it with CSS until it snaps to a whole one.
+    // settled scale; an in-between pinch scale stretches it with CSS while the camera moves.
     const roomEl = useRef<HTMLDivElement>(null);
     const placeRoom = () => {
         const el = roomEl.current;
@@ -730,10 +731,10 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         const at = roomAt(c);
         const k = c.scale / base;
         const tf = `translate(${at.x / dpr}px, ${at.y / dpr}px)` + (Math.abs(k - 1) > 1e-4 ? ` scale(${k})` : "");
+        // A wheel gesture can finish without changing the backing canvas size.
+        el.toggleAttribute("data-zooming", Math.abs(c.scale - camRef.current.cam.scale) > 1e-4);
         if (el.style.transform === tf) return false;
         el.style.transform = tf;
-        // bubbles and tags are text: stretched mid-pinch they would balloon, so they wait for the snap
-        el.toggleAttribute("data-zooming", Math.abs(k - 1) > 1e-4);
         return true;
     };
     useLayoutEffect(() => void placeRoom());
@@ -1537,6 +1538,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                     if (editing || shownAgent) return;
                     // still on the way back from a close-up: go on to the whole room
                     if (focus.current) return void (focus.current = { ...focus.current, saved: null });
+                    halt.current();
                     live.current.cam = null;
                     setCam(null);
                 }}

@@ -1,4 +1,4 @@
-// The office camera: zoom (whole device pixels per art pixel, so pixels stay square) and pan (the room's top-left
+// The office camera: zoom (device pixels per art pixel) and pan (the room's top-left
 // corner inside the view, in CSS pixels). Pure, so it can be tested.
 
 /** Room around the room (art px) the camera frames too: the sky above, the building below. */
@@ -30,7 +30,7 @@ export function maxScale(v: View): number {
 
 /**
  * Keeps the room (with its padding) on screen: centered on an axis where it fits, edge to edge where it is bigger than the view.
- * `snap: false` keeps an in-between scale, for the moment a pinch is under way (it snaps to a whole one at the end).
+ * `snap: false` keeps fractional scales during gestures and after wheel zoom.
  */
 export function clampCam(c: Cam, v: View, snap = true): Cam {
     const scale = Math.max(1, Math.min(maxScale(v), snap ? Math.round(c.scale) : c.scale));
@@ -60,4 +60,19 @@ export function zoomAt(c: Cam, v: View, scale: number, px: number, py: number, s
 
 export function panBy(c: Cam, v: View, dx: number, dy: number, snap = true): Cam {
     return clampCam({ ...c, x: c.x + dx, y: c.y + dy }, v, snap);
+}
+
+/** Convert line/page deltas to CSS pixels before bounding the log-scale change per event. */
+export function wheelZoomFactor(e: Pick<WheelEvent, "deltaMode" | "deltaY" | "ctrlKey" | "metaKey">, pageHeight: number): number {
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? pageHeight : 1;
+    const sensitivity = e.ctrlKey || e.metaKey ? 0.01 : 0.002;
+    return Math.exp(-Math.max(-0.18, Math.min(0.18, e.deltaY * unit * sensitivity)));
+}
+
+export function zoomShortcut(e: KeyboardEvent): "in" | "out" | "fit" | null {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing || e.defaultPrevented) return null;
+    if (e.key === "+" || e.key === "=" || e.code === "NumpadAdd") return "in";
+    if (e.key === "-" || e.key === "_" || e.code === "NumpadSubtract") return "out";
+    if (e.key === "0" || e.code === "Numpad0") return "fit";
+    return null;
 }

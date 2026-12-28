@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clampCam, fitCam, fitScale, maxScale, panBy, zoomAt, type View } from "./cameraModel";
+import { clampCam, fitCam, fitScale, maxScale, panBy, wheelZoomFactor, zoomAt, type View } from "./cameraModel";
 
 const view: View = { w: 800, h: 600, dpr: 1, artW: 400, artH: 200 };
 
@@ -88,5 +88,30 @@ describe("a card over the view", () => {
     });
     it("does not move the whole room", () => {
         expect(fitCam(covered)).toEqual(fitCam(view));
+    });
+});
+
+describe("wheelZoomFactor", () => {
+    const factor = (deltaY: number, deltaMode = 0, ctrlKey = false, metaKey = false) =>
+        wheelZoomFactor({ deltaY, deltaMode, ctrlKey, metaKey }, view.h);
+
+    it("preserves fractional pinches and composes small events proportionally", () => {
+        const small = factor(-0.25, 0, true);
+        expect(small).toBeGreaterThan(factor(-0.25));
+        expect(small).toBeLessThan(1.01);
+        expect(small ** 4).toBeCloseTo(factor(-1, 0, false, true), 10);
+        expect(small * factor(0.25, 0, true)).toBeCloseTo(1, 10);
+        expect(factor(0)).toBe(1);
+    });
+
+    it("normalizes line and page distances before applying sensitivity", () => {
+        expect(factor(1.5, 1)).toBeCloseTo(factor(24), 10);
+        expect(factor(-0.1, 2)).toBeCloseTo(factor(-60), 10);
+    });
+
+    it.each([true, false])("caps extreme flicks in both directions (pinch %s)", (pinch) => {
+        expect(factor(-1e6, 0, pinch)).toBeLessThan(1.2);
+        expect(factor(1e6, 0, pinch)).toBeGreaterThan(0.83);
+        expect(factor(1e6, 0, pinch)).toEqual(factor(1000, 0, pinch));
     });
 });
