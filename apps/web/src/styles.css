@@ -338,10 +338,11 @@ a {
 /* ---------- shell ---------- */
 
 .shell {
+    --shell-inset: 10px;
     height: 100%;
     display: flex;
     gap: 10px;
-    padding: 10px;
+    padding: var(--shell-inset);
 }
 
 .sidebar {
@@ -1479,7 +1480,7 @@ a {
 
 @media (max-width: 640px) {
     .shell {
-        padding: 0;
+        --shell-inset: 0px;
         gap: 0;
         /* the screen, then the shared bottom bar */
         flex-direction: column;
@@ -6025,8 +6026,12 @@ button.chip-select[aria-expanded="true"] {
     }
 
     /* the bottom back bubble replaces the header's back arrow */
-    .main .session-head:has(> a.icon-btn:only-child) {
+    .main .session-head:not(.mobile-only):has(> a.icon-btn:only-child) {
         display: none;
+    }
+
+    .session-head.mobile-only {
+        display: flex;
     }
 }
 
@@ -7263,6 +7268,7 @@ body[data-office-editing] .phone-nav {
    Color always means an agent; amounts without an agent (token types, activity) use ink.
    Both sets are checked for color blindness and contrast on --surface in each theme. */
 .stats-page {
+    margin-block: calc(-1 * var(--shell-inset));
     --agent-claude: #f47230;
     --agent-codex: #00b894;
     --agent-gemini: #257de0;
@@ -7315,6 +7321,7 @@ body[data-office-editing] .phone-nav {
 
 .stats-page .column {
     max-width: 1120px;
+    padding-top: 24px;
 }
 
 .stats-top {

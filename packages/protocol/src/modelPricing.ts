@@ -28,6 +28,8 @@ const rates: Record<string, Rate> = {
     'claude-3-haiku': [.25, 1.25, .03, .3],
     'gpt-6.3-astra': [8, 40, .4, 10],
     'gpt-6.2-sol': [2, 10, .1, 2.5],
+    'gpt-oss-120b': [.15, .6, .075],
+    'gpt-oss-20b': [.05, .2, .025],
     'gpt-6.1-terra': [1, 5, .05, 1.25],
     'gpt-6-luna': [.1, .5, .01, .125],
     'gpt-5.5-pro': [30, 180, 30],
@@ -57,6 +59,7 @@ const rates: Record<string, Rate> = {
     'o3': [2, 8, .5],
     'o4-mini': [1.1, 4.4, .275],
     'codex-mini-latest': [1.5, 6, .375],
+    'gemini-4-argon': [1, 5, .05],
     'gemini-4-neon': [3, 15, .15],
     'gemini-3.1-pro': [2, 12, .2],
     'gemini-3-pro': [2, 12, .2],
@@ -75,12 +78,17 @@ const rates: Record<string, Rate> = {
 const families: Record<string, string> = {
     'claude-opus': 'claude-opus-5-6', 'claude-sonnet': 'claude-sonnet-4-6',
     'claude-haiku': 'claude-haiku-4-5', 'codex': 'gpt-5-codex', 'o4': 'o4-mini',
+    'gpt-6.1-sol': 'gpt-6.2-sol', 'gpt-6-sol': 'gpt-6.2-sol',
+    'gpt-6.2-astra': 'gpt-6.3-astra', 'gpt-6-astra': 'gpt-6.3-astra',
+    'gemini-4-carbon': 'gemini-4-neon', 'gemini-4-hydrogen': 'gemini-4-neon',
     'gemini-3': 'gemini-3-pro', 'gemini-2.5': 'gemini-2.5-pro', 'deepseek-v4': 'deepseek-v4-pro',
 };
 const prefixes = [...Object.keys(rates), ...Object.keys(families)].sort((a, b) => b.length - a.length);
 
 export function modelPricing(model: string, prompt = 0, date?: Date) {
-    let name = model.toLowerCase().split('/').pop()!.split(':')[0].replace(/-\d{4}-?\d{2}-?\d{2}$/, '');
+    const slug = model.toLowerCase().split('/').pop()!;
+    if (slug.endsWith('-free')) return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, estimated: false };
+    let name = slug.replace(/^gpt-oss:(20b|120b)\b/, 'gpt-oss-$1').split(':')[0].replace(/-\d{4}-?\d{2}-?\d{2}$/, '');
     if (name.startsWith('claude-')) name = name.replaceAll('.', '-');
     const prefix = prefixes.find(p => name === p || name.startsWith(p + '-') || name.startsWith(p + '.'));
     if (!prefix) return null;
@@ -116,12 +124,13 @@ export function modelPricing(model: string, prompt = 0, date?: Date) {
 }
 
 export function priceUsage(model: string, tokens: {
-    inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number;
+    inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; totalTokens?: number;
 }, date?: Date) {
     const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens } = tokens;
     const prompt = inputTokens + cacheReadTokens + cacheWriteTokens;
     const rate = modelPricing(model, prompt, date);
-    if (!rate) return { apiEquivalentUsd: 0, cacheSavingsUsd: 0, estimated: true, unpriced: true };
+    // A total alone cannot be split across rates, except when all tokens are free.
+    if (!rate || (rate.input > 0 && tokens.totalTokens && !prompt && !outputTokens)) return { apiEquivalentUsd: 0, cacheSavingsUsd: 0, estimated: true, unpriced: true };
     const cached = cacheReadTokens * rate.cacheRead + cacheWriteTokens * rate.cacheWrite;
     return {
         apiEquivalentUsd: (inputTokens * rate.input + cached + outputTokens * rate.output) / 1e6,
@@ -137,14 +146,14 @@ const fallback = new Map([
 ]);
 
 export function priceHistory(model: string, agent: string, tokens: {
-    input: number; output: number; cacheRead: number; cacheWrite: number;
+    input: number; output: number; cacheRead: number; cacheWrite: number; total?: number;
 }, date: Date) {
     const pricedAs = model === 'unknown' ? fallback.get(agent) ?? model : model;
     return {
         pricedAs,
         ...priceUsage(pricedAs, {
             inputTokens: tokens.input, outputTokens: tokens.output,
-            cacheReadTokens: tokens.cacheRead, cacheWriteTokens: tokens.cacheWrite,
+            cacheReadTokens: tokens.cacheRead, cacheWriteTokens: tokens.cacheWrite, totalTokens: tokens.total,
         }, date),
     };
 }

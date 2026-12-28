@@ -38,8 +38,8 @@ export function StatsScreen() {
     const totals = loaded?.stats.totals;
     return (
         <>
-            <header className="session-head">
-                <Link to="/settings" className="icon-btn mobile-only" aria-label={t("back")}>
+            <header className="session-head mobile-only">
+                <Link to="/settings" className="icon-btn" aria-label={t("back")}>
                     <IconBack />
                 </Link>
             </header>

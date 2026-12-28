@@ -59,3 +59,19 @@ it('returns a rectangular empty heatmap and no buckets', () => {
     expect(stats.totals).toMatchObject({ sessionCount: 0, turnCount: 0, totalTokens: 0, apiEquivalentUsd: 0 });
     expect(stats.dailySeries).toEqual([]);
 });
+
+it('reprices historical imports with stale flags or zero cost', () => {
+    const data = { ...row.data, model: 'gpt-6-sol', unpriced: true };
+    const stats = usageStats([{ ...row, data }, {
+        ...row, data: { ...row.data, model: 'gpt-6.2-astra', cost: { total: 0 } },
+    }]);
+    expect(stats.byModel.map(m => m.apiEquivalentUsd)).toEqual([.00172, .00043]);
+    expect(stats.totals.unpricedTokens).toBe(0);
+});
+
+it('can price total-only reports only when usage is free', () => {
+    const reports = ['gpt-6-sol', 'deepseek-v4.1-flash-free'].map(model => ({
+        ...row, data: { model, tokens: { total: 100 }, cost: { total: 0 } },
+    }));
+    expect(usageStats(reports).totals).toMatchObject({ totalTokens: 200, unpricedTokens: 100, apiEquivalentUsd: 0 });
+});
