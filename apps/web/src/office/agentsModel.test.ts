@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assignAgents, bubbleOf, EXTRA_RESTERS, parseAgents, toOfficeSessions, type OfficeSession } from "./agentsModel";
+import { assignAgents, bubbleOf, EXTRA_RESTERS, lookOf, parseAgents, toOfficeSessions, type OfficeSession } from "./agentsModel";
 import type { Seat } from "./officeModel";
 
 const seat = (id: string, kind: Seat["kind"], project: string | null = null): Seat => ({ id, kind, itemId: id, x: 0, y: 0, layer: "behind", project });
@@ -121,6 +121,31 @@ describe("assignAgents", () => {
         });
     });
 
+    describe("looks", () => {
+        const open = (id: string, look?: string): OfficeSession => ({ ...sess(id, "opencode"), ...(look ? { look } : {}) });
+
+        it("follow the model of the session, also when it switches", () => {
+            const whale = assignAgents([], [open("a", "deepseek")], seats, 0);
+            expect(whale.map((x) => [x.id, x.harness, x.look])).toEqual([["opencode-1", "opencode", "deepseek"]]);
+            const plain = assignAgents(whale, [open("a")], seats, 1);
+            expect(plain.map((x) => [x.id, lookOf(x)])).toEqual([["opencode-1", "opencode"]]);
+            expect(plain[0]!.seatId).toBe(whale[0]!.seatId);
+            expect(lookOf(assignAgents(plain, [open("a", "deepseek")], seats, 2)[0]!)).toBe("deepseek");
+        });
+
+        it("stay on while resting, and a new task goes to someone who looks the part", () => {
+            const rest = assignAgents(assignAgents([], [open("a", "deepseek")], seats, 0), [], seats, 1);
+            expect(rest[0]!.look).toBe("deepseek");
+            expect(assignAgents(rest, [open("b", "deepseek")], seats, 2).map((x) => x.id)).toEqual(["opencode-1"]);
+            expect(assignAgents(rest, [open("b")], seats, 2).map((x) => [x.id, x.sessionId, lookOf(x)])).toEqual([["opencode-1", null, "deepseek"], ["opencode-2", "b", "opencode"]]);
+        });
+
+        it("are saved with the office", () => {
+            const whale = assignAgents([], [open("a", "deepseek")], seats, 0);
+            expect(parseAgents(JSON.stringify(whale))).toEqual(whale);
+        });
+    });
+
     it("parses stored agents and drops junk", () => {
         expect(parseAgents("nope")).toEqual([]);
         expect(parseAgents(JSON.stringify([{ id: "claude-1", harness: "claude", sessionId: null, seatId: null, lastWorkedAt: 5 }, { id: 3 }]))).toHaveLength(1);
@@ -131,6 +156,11 @@ describe("toOfficeSessions", () => {
     it("carries the pin along", () => {
         const row = { id: "a", status: "online" as const, harness: "claude", project: null, title: "A", archived: false };
         expect(toOfficeSessions([{ ...row, pinned: true }, { ...row, pinned: false }]).map((s) => Boolean(s.pinned))).toEqual([true, false]);
+    });
+
+    it("carries a look along only when it is not the harness's own", () => {
+        const row = { id: "a", status: "online" as const, harness: "opencode", project: null, title: "A", archived: false };
+        expect(toOfficeSessions([{ ...row, look: "deepseek" }, { ...row, look: "opencode" }, { ...row, harness: null, look: "other" }]).map((s) => s.look)).toEqual(["deepseek", undefined, undefined]);
     });
 
     it("carries along since when a session is quiet, if known", () => {

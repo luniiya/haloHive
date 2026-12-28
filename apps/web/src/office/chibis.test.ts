@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { chibiFor, type Facing, type Pose } from "./chibis";
+import { chibiFor, resolveChibiFlavor, type Facing, type Pose } from "./chibis";
 
 describe("chibis", () => {
     it("draws every harness frame as a clean rectangle with only palette colors", () => {
-        for (const h of ["claude", "codex", "agy", "grok", "copilot", "qwen", "someone-new"]) {
+        for (const h of ["claude", "codex", "agy", "grok", "copilot", "qwen", "gemini", "opencode", "deepseek", "someone-new"]) {
             const c = chibiFor(h);
             const width = c.frame("idle", 0)[0]!.length;
             for (const pose of ["idle", "work", "sleep", "walk"] as Pose[])
@@ -16,6 +16,40 @@ describe("chibis", () => {
                     }
                 }
         }
+    });
+
+    describe.each(["opencode", "deepseek"])("%s", (id) => {
+        const chibi = chibiFor(id);
+        const all = ["left", "right", "up", "down"] as const;
+        const walk = (facing: Facing) => [0, 1, 2, 3].map((step) => chibi.frame("walk", step, facing));
+        const topRow = (frame: readonly string[]) => frame.findIndex((row) => /[^.]/.test(row));
+
+        it.each(all)("strides and bobs through four clean frames headed %s", (facing) => {
+            const frames = walk(facing);
+            expect(new Set(frames.map((f) => f.slice(-3).join("\n"))).size).toBe(4);
+            const tops = frames.map(topRow);
+            expect(tops.map((y) => tops[0]! - y)).toEqual([0, 1, 0, 1]);
+            for (const f of frames) {
+                expect(f).toHaveLength(17);
+                expect(f.at(-1)).toMatch(/[^.]/);
+                for (const row of f) {
+                    expect(row).toHaveLength(16);
+                    for (const ch of row) if (ch !== ".") expect(chibi.palette[ch], ch).toBeDefined();
+                }
+            }
+        });
+
+        it("has its own front, back and sides, and left mirrors right", () => {
+            expect(new Set(all.map((f) => walk(f)[0]!.join("\n"))).size).toBe(4);
+            expect(walk("left")).toEqual(walk("right").map((f) => f.map((row) => [...row].reverse().join(""))));
+        });
+
+        it("moves while it works, on frames all as tall, with its head right below what is over it", () => {
+            const frames = [0, 1, 2, 3].map((step) => chibi.frame("work", step));
+            expect(new Set(frames.map((f) => f.join("\n"))).size).toBe(4);
+            expect(new Set(frames.map((f) => f.length)).size).toBe(1);
+            for (const f of frames) expect(f[chibi.above ?? 0]).toBe(chibi.frame("idle", 0)[0]);
+        });
     });
 
     describe("codex walk", () => {
@@ -69,5 +103,41 @@ describe("chibis", () => {
             // the screen face is not visible from behind
             expect(walk("up").flat().join("")).not.toMatch(/[Kcs]/);
         });
+    });
+});
+
+describe("resolveChibiFlavor", () => {
+    it.each([
+        ["opencode/deepseek-v4.1-flash-free", "deepseek"],
+        ["openrouter/deepseek/deepseek-v4.1-flash", "deepseek"],
+        ["DeepSeek-V4.1", "deepseek"],
+        ["deepseek-r1-distill-gpt-oss", "deepseek"],
+        ["anthropic/claude-opus-5-5", "claude"],
+        ["openai/gpt-5.5", "codex"],
+        ["opencode/codex-mini", "codex"],
+        ["openai/o1", "codex"],
+        ["o3-mini", "codex"],
+        ["openai/o4-mini-high", "codex"],
+        ["google/gemini-3-pro", "gemini"],
+        ["moonshot/kimi-k2", "opencode"],
+        ["acme/foo1-large", "opencode"],
+        ["acme/o10", "opencode"],
+        ["default", "opencode"],
+        ["", "opencode"],
+        [null, "opencode"],
+        [undefined, "opencode"],
+    ])("OpenCode running %s looks like %s", (model, look) => expect(resolveChibiFlavor("opencode", model)).toBe(look));
+
+    it("goes by the model for any harness without a mascot of its own", () => {
+        expect(resolveChibiFlavor("cursor", "claude-sonnet-5-5")).toBe("claude");
+        expect(resolveChibiFlavor("cursor", "composer-2")).toBe("cursor");
+        expect(resolveChibiFlavor(null, null)).toBe("other");
+    });
+
+    it("leaves harnesses with a mascot alone, except for DeepSeek", () => {
+        for (const harness of ["claude", "codex", "agy", "gemini", "grok", "copilot", "qwen"]) {
+            for (const model of [null, "claude-opus-5-5", "gpt-5.5", "gemini-3-pro"]) expect(resolveChibiFlavor(harness, model)).toBe(harness);
+            expect(resolveChibiFlavor(harness, "deepseek-v4.1")).toBe("deepseek");
+        }
     });
 });

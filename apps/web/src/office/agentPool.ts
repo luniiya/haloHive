@@ -17,7 +17,7 @@ const read = () =>
     });
 
 /** Changes when someone arrives, leaves, moves or switches task; not just because time passed. */
-export const poolSignature = (agents: readonly Agent[]) => JSON.stringify(agents.map((a) => [a.id, a.harness, a.sessionId, a.lastSessionId, a.seatId]));
+export const poolSignature = (agents: readonly Agent[]) => JSON.stringify(agents.map((a) => [a.id, a.harness, a.sessionId, a.lastSessionId, a.seatId, a.look]));
 
 /** Null when nothing is saved yet or it cannot be read: the caller keeps what it has. */
 export async function loadPool(): Promise<Agent[] | null> {

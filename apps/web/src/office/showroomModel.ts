@@ -40,7 +40,12 @@ const FURNITURE: readonly [ItemKind, number, number, (ChairKind | CounterFinish 
     ["plasma_orb", 2, 21], ["sunset_lamp", 7, 21], ["crystal_obelisk", 12, 21], ["neon_pillar", 17, 21], ["jellyfish_lamp", 22, 21],
 ];
 
-const HARNESSES = ["claude", "codex", "agy", "grok", "copilot", "qwen", "other"];
+/** [harness, the look its model gives it] */
+const CREW: readonly (readonly [string, string?])[] = [["claude"], ["codex"], ["agy"], ["grok"], ["copilot"], ["qwen"], ["opencode"], ["opencode", "deepseek"], ["other"]];
+const crew = (i: number): Pick<Agent, "harness" | "look"> => {
+    const [harness, look] = CREW[i % CREW.length]!;
+    return { harness, ...(look ? { look } : {}) };
+};
 
 export function showroomScene(): { layout: Layout; agents: Agent[]; sessions: OfficeSession[] } {
     const tiles: Tile[] = [];
@@ -59,12 +64,12 @@ export function showroomScene(): { layout: Layout; agents: Agent[]; sessions: Of
 
     // one at every chair: typing, waiting for the owner, or asleep; plus a crowd with nothing to do
     const desks = seatsOf(layout).filter((s) => s.kind === "desk");
-    const sessions: OfficeSession[] = desks.map((_, i) => ({ id: `s${i}`, harness: HARNESSES[i % HARNESSES.length]!, project: null, busy: true, working: i % 4 < 2, needsYou: i % 4 === 2, title: `Task ${i + 1}` }));
+    const sessions: OfficeSession[] = desks.map((_, i) => ({ id: `s${i}`, ...crew(i), project: null, busy: true, working: i % 4 < 2, needsYou: i % 4 === 2, title: `Task ${i + 1}` }));
     const rest = seatsOf(layout).filter((s) => s.kind === "rest");
-    const agent = (i: number, harness: string, sessionId: string | null, seatId: string | null): Agent => ({ id: `${harness}-${i}`, harness, sessionId, lastSessionId: sessionId, seatId, lastWorkedAt: 1_000_000 + i });
+    const agent = (i: number, who: Pick<Agent, "harness" | "look">, sessionId: string | null, seatId: string | null): Agent => ({ id: `${who.harness}-${i}`, harness: who.harness, look: who.look, sessionId, lastSessionId: sessionId, seatId, lastWorkedAt: 1_000_000 + i });
     const agents = [
-        ...desks.map((seat, i) => agent(i, sessions[i]!.harness, sessions[i]!.id, seat.id)),
-        ...Array.from({ length: 12 }, (_, i) => agent(100 + i, HARNESSES[i % HARNESSES.length]!, null, rest[i]?.id ?? null)),
+        ...desks.map((seat, i) => agent(i, sessions[i]!, sessions[i]!.id, seat.id)),
+        ...Array.from({ length: 12 }, (_, i) => agent(100 + i, crew(i), null, rest[i]?.id ?? null)),
     ];
     return { layout, agents, sessions };
 }

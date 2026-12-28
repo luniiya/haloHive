@@ -112,6 +112,8 @@ A dark grid: `{ "colors": ["#0b0f1a"], "grid": "#1d2740" }`.
 | `character:<agent>` | An agent, for example `character:claude` |
 | `character:<agent>@<pose>` | One pose: `idle`, `work`, `sleep` or `walk` |
 
+An OpenCode agent (or one without a mascot of its own) looks like the model it runs: `character:deepseek`, `character:claude`, `character:codex` or `character:gemini`. A pack without art for that model draws the agent's own, such as `character:opencode`. DeepSeek models look like `character:deepseek` in every agent.
+
 Furniture stands on the bottom left of its tiles, and may be taller than they are. Agents stand on the bottom center. The furniture kinds and their sizes are in [`officeModel.ts`](../apps/web/src/office/officeModel.ts) (`FOOTPRINT`).
 
 **Never draw a chair into a desk.** `item:<desk kind>` (and any extra piece that is `like` a desk) is the desk alone, with the seat behind it left empty. The chair is its own sprite, put behind the desk from what is picked under **Chair** in the desk's panel. A desk with a chair in its art would show two chairs, and still show one with **None** picked. This goes for every desk, `ceo_desk` included: it only *starts* with the Executive chair.

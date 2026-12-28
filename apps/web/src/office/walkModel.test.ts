@@ -22,6 +22,16 @@ describe("walkModel", () => {
         expect(w).toMatchObject({ x: desk.x, y: desk.y, arrived: true });
     });
 
+    it("changes looks on the spot when the model does, and wears the last one out of the door", () => {
+        const dressed = (look?: string) => [{ ...agent("a", desk.id), ...(look ? { look } : {}) }];
+        const update = (from: readonly Walker[], agents: Agent[], first = false) => retarget(l, blocked, from, agents, goalsFor(l, blocked, agents, seats), first);
+        const placed = update([], dressed(), true);
+        const [whale] = update(placed, dressed("deepseek"));
+        expect(whale).toMatchObject({ look: "deepseek", x: desk.x, y: desk.y, arrived: true });
+        expect(update([whale!], dressed("deepseek"))[0]).toBe(whale);
+        expect(retarget(l, blocked, [whale!], [], new Map(), false)[0]).toMatchObject({ look: "deepseek", goal: { kind: "leave" } });
+    });
+
     it("walks a newcomer from the door to its desk", () => {
         const agents = [agent("a", desk.id)];
         const [w] = retarget(l, blocked, [], agents, goalsFor(l, blocked, agents, seats), false);

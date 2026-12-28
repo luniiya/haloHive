@@ -7,6 +7,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { t } from "@/i18n";
 import { machineList } from "@/sessions/newSessionModel";
 import { orgIndex } from "@/sessions/organizationModel";
+import { sessionModel } from "@/sessions/controlsModel";
 import { sessionProjectKey } from "@/sessions/projectsModel";
 import { parseMetadata, quietSince, sessionStatus, sessionTitle } from "@/sessions/sessionModel";
 import { usageSignals } from "@/sessions/usagePaceModel";
@@ -39,9 +40,9 @@ import { dimSprite } from "./styles/night";
 import type { ItemSprite } from "./styles/types";
 import { agentMood } from "./agentCardModel";
 import { AgentPanel } from "./AgentPanel";
-import { assignAgents, bubbleOf, parseAgents, toOfficeSessions, type Agent, type BubbleKind, type OfficeSession } from "./agentsModel";
+import { assignAgents, bubbleOf, lookOf, parseAgents, toOfficeSessions, type Agent, type BubbleKind, type OfficeSession } from "./agentsModel";
 import { clampCam, fitCam, type Cam, type View } from "./cameraModel";
-import { chibiFor, type Facing, type Pose } from "./chibis";
+import { chibiFor, resolveChibiFlavor, type Facing, type Pose } from "./chibis";
 import { activityIcon, drawFlight } from "./flightArt";
 import { flightEnds, flightPhase, REACTION, type Pt } from "./messageFlightModel";
 import { badgeAt, type OfficeLive } from "./officeLiveModel";
@@ -89,7 +90,8 @@ function useOfficeSessions(publicSessions?: readonly OfficeSession[]): OfficeSes
             publicSessions ? [...publicSessions] : toOfficeSessions(
                 Object.values(sessions).map((row) => {
                     const meta = parseMetadata(row.metadata);
-                    return { id: row.id, status: sessionStatus(row), harness: agentMarkId(meta.flavor), project: sessionProjectKey(row), title: sessionTitle(meta), archived: row.archivedAt != null, pinned: pinned.has(row.id), quietSince: quietSince(row) };
+                    const harness = agentMarkId(meta.flavor);
+                    return { id: row.id, status: sessionStatus(row), harness, look: resolveChibiFlavor(harness, sessionModel(meta).modelId), project: sessionProjectKey(row), title: sessionTitle(meta), archived: row.archivedAt != null, pinned: pinned.has(row.id), quietSince: quietSince(row) };
                 }),
             ),
         [sessions, publicSessions, pinned],
@@ -108,21 +110,25 @@ function useQuotaMood(publicView: boolean, now: number): QuotaMood {
 const chibiCache = new Map<string, Sprite>();
 /** Back in the Hive after a while: walks catch up at most this much, so you still see agents get where they go. */
 const CATCH_UP_S = 1;
-function chibiDay(harness: string, pose: Pose, tick: number, facing: Facing): Sprite {
-    const c = chibiFor(harness);
-    const key = `${harness}:${pose}:${facing}:${tick % 8}`;
+function chibiDay(look: string, pose: Pose, tick: number, facing: Facing): Sprite {
+    const c = chibiFor(look);
+    const key = `${look}:${pose}:${facing}:${tick % 8}`;
     let s = chibiCache.get(key);
     if (!s) chibiCache.set(key, (s = mapSprite(c.frame(pose, tick % 8, facing), c.palette)));
     return s;
 }
+
+/** The pack's own art for an agent, if it has any: for its model's mascot, else for its harness. */
+const packCharacter = (kit: StyleKit, who: Pick<Agent, "harness" | "look">, pose: Pose, tick: number): Sprite | null =>
+    (who.look && kit.character?.(who.look, pose, tick)) || (kit.character?.(who.harness, pose, tick) ?? null);
 
 /** A pixel Z, as runs of [x, y, width]. */
 const ZED = [[0, 0, 5], [3, 1, 1], [2, 2, 1], [1, 3, 1], [0, 4, 5]] as const;
 
 const nightChibis = new WeakMap<Sprite, Sprite>();
 /** After dark they dim with the room (lamps and screens light them up again, on top). Painted once per frame. */
-function chibiSprite(harness: string, pose: Pose, tick: number, facing: Facing, dark = false, own: Sprite | null = null): Sprite {
-    const day = own ?? chibiDay(harness, pose, tick, facing);
+function chibiSprite(look: string, pose: Pose, tick: number, facing: Facing, dark = false, own: Sprite | null = null): Sprite {
+    const day = own ?? chibiDay(look, pose, tick, facing);
     return dark ? shaded(day) : day;
 }
 
@@ -496,7 +502,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     collectRef.current = collect;
     useEffect(() => {
         if (publicView || !sessionsLoaded) return;
-        const owners = agents.map((a): Owner => ({ id: bagKey(a), harness: a.harness, pinned: sessionOf.get(bagKey(a))?.pinned }));
+        const owners = agents.map((a): Owner => ({ id: bagKey(a), harness: a.harness, look: a.look, pinned: sessionOf.get(bagKey(a))?.pinned }));
         inventory.change((bags) => ensureBags(bags, owners, Date.now()));
     }, [agents, sessionOf, sessionsLoaded, publicView, inventory.change]);
     const wasWorking = useRef<ReadonlySet<string>>(new Set());
@@ -684,7 +690,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const el = bubbleEls.current.get(w.id);
                 if (!el) continue;
                 el.style.visibility = (w.wait ?? 0) > 0.12 || w.closing ? "hidden" : "";
-                const top = w.y * TILE - (kit.character?.(w.harness, "idle", 0)?.h ?? chibiFor(w.harness).frame("idle", 0).length) - 2;
+                const top = w.y * TILE - (packCharacter(kit, w, "idle", 0)?.h ?? chibiFor(lookOf(w)).frame("idle", 0).length) - 2;
                 el.style.transform = `translate(${(w.x * TILE * scale) / dpr}px, ${(top * scale) / dpr}px) translate(-50%, -100%)`;
             }
         };
@@ -924,18 +930,20 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const pose: Pose = motion ? (motion.facing === "down" ? "idle" : "walk") : moving || doing?.act === "run" ? "walk"
                     : handsBusy || (seated && s?.working) ? "work"
                     : asleep ? "sleep" : "idle";
-                const own = k.character?.(w.harness, pose, tick) ?? null;
-                const { walkMs } = chibiFor(w.harness);
+                const own = packCharacter(k, w, pose, tick);
+                const look = lookOf(w);
+                const chibi = chibiFor(look);
+                const { walkMs } = chibi;
                 const beat = pose === "walk" && walkMs ? Math.floor(Date.now() / walkMs) : tick;
                 const facing = motion?.facing ?? (moving ? w.facing : "down");
-                const sp = chibiSprite(w.harness, pose, beat, facing, stateRef.current.dark, own);
+                const sp = chibiSprite(look, pose, beat, facing, stateRef.current.dark, own);
                 // on a couch it lies down under a blanket; at a desk it just nods off
                 const phase = w.id.length * 397 + w.id.charCodeAt(w.id.length - 1) * 131;
                 const breath = pose === "sleep" && !reducedMotion.current ? breathAt(wall, phase) : 0;
                 const couch = pose === "sleep" && !live && w.goal.kind === "seat" ? couches.get(w.goal.seat.itemId) : undefined;
                 const place = couch && w.goal.kind === "seat" && w.goal.seat.id.endsWith(":1") ? 1 : 0;
                 const lie = couch && lieOn(couch, place);
-                const tucked = lie && tuckIn(own ?? chibiDay(w.harness, pose, beat, facing), lie, own ? Math.round(sp.h * 0.6) : chibiFor(w.harness).chin, roomFor(lie, sitters.get(couch.id) === 1), breath, place * 2 + (phase % 2));
+                const tucked = lie && tuckIn(own ?? chibiDay(look, pose, beat, facing), lie, own ? Math.round(sp.h * 0.6) : chibi.chin, roomFor(lie, sitters.get(couch.id) === 1), breath, place * 2 + (phase % 2));
                 const bed = tucked && stateRef.current.dark ? shaded(tucked) : tucked;
                 const bedAt = couch && bed && bedSpot(couch, place, bed);
                 const head = bed && bedAt ? { x: bedAt.x + (lie === "left" ? 7 : lie === "right" ? bed.w - 7 : bed.w / 2), y: bedAt.y } : { x: w.x * TILE, y: w.y * TILE - sp.h };
@@ -1019,7 +1027,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                         blit(sp, left, top);
                         targets.current.push({ id: w.id, left: Math.round(left), top: Math.round(top), width: sp.w, height: sp.h });
                         if (hat) {
-                            const bounds = drawHat(g, hat, chibiFor(w.harness).frame(pose, beat % 8, facing), Math.round(left), Math.round(top), stateRef.current.dark);
+                            const above = pose === "work" ? (chibi.above ?? 0) : 0;
+                            const bounds = drawHat(g, hat, chibi.frame(pose, beat % 8, facing).slice(above), Math.round(left), Math.round(top) + above, stateRef.current.dark);
                             targets.current.push({ id: w.id, ...bounds });
                         }
                         if (squash) {
@@ -1539,6 +1548,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                     agentId={shown.id}
                     sessionId={shownSession?.id ?? null}
                     harness={shown.harness}
+                    look={lookOf(shown)}
                     mood={shownSession ? agentMood(shown, shownSession, isAsleep(shown, shownSession, clock)) : "resting"}
                     phone={phone}
                     bag={inventory.bags[bagKey(shown)]}

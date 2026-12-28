@@ -28,6 +28,7 @@ describe("agent pool", () => {
 
     it("ignores the passing of time", () => {
         expect(poolSignature([{ ...rester, lastWorkedAt: 99 }])).toBe(poolSignature([rester]));
+        expect(poolSignature([{ ...rester, look: "deepseek" }])).not.toBe(poolSignature([rester]));
         expect(poolSignature([{ ...rester, sessionId: "s" }])).not.toBe(poolSignature([rester]));
     });
 });

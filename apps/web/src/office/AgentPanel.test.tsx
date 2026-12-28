@@ -24,7 +24,7 @@ it("floats a busy agent's conversation with its inventory, and closes where scro
     act(() =>
         root.render(
             <MemoryRouter>
-                <AgentPanel agentId="claude-1" sessionId="s1" harness="claude" mood="working" phone={false} bag={bag} onToggleItem={onToggleItem} onClose={vi.fn()} />
+                <AgentPanel agentId="claude-1" sessionId="s1" harness="claude" look="claude" mood="working" phone={false} bag={bag} onToggleItem={onToggleItem} onClose={vi.fn()} />
             </MemoryRouter>,
         ),
     );

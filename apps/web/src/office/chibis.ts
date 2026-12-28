@@ -15,6 +15,8 @@ export type Chibi = {
     walkMs?: number;
     /** How many rows down the face ends: a blanket covers it from there. */
     chin: number;
+    /** Rows of a work frame that are over the head, not part of it: hats sit below them. */
+    above?: number;
 };
 
 /** Replaces rows of a map (row index -> new row). */
@@ -260,6 +262,183 @@ const qwen: Chibi = {
     },
 };
 
+// --- a four-step walk for a body in one piece: strides stand on both feet under an empty row, in the passes the body
+// rises into that row over a straight leg while the other foot is off the floor (the same bob as Codex)
+type Sides = { front: PixelMap; back: PixelMap; /** Headed right. */ side: PixelMap };
+type Legs = { front: readonly PixelMap[]; side: readonly PixelMap[] };
+const mirror = (map: PixelMap): PixelMap => map.map((row) => [...row].reverse().join(""));
+function fourStep(body: Sides, legs: Legs, step: number, facing: Facing): PixelMap {
+    const along = facing === "left" || facing === "right";
+    const under = (along ? legs.side : legs.front)[step % 4]!;
+    const upper = along ? body.side : facing === "up" ? body.back : body.front;
+    const frame = [...(under.length === 2 ? ["................"] : []), ...upper, ...under];
+    return facing === "left" ? mirror(frame) : frame;
+}
+
+// --- OpenCode: its nested square as a little terminal, silver case around a dark screen with the lower half lit up
+const OPENCODE_BODY: PixelMap = [
+    "..kkkkkkkkkkkk..",
+    ".khhhhhhhhhhhsk.",
+    ".khssssssssssgk.",
+    ".khsKKKKKKKKsgk.",
+    ".khsKwwKKwwKsgk.",
+    ".khsKeeKKeeKsgk.",
+    ".khsKeeKKeeKsgk.",
+    ".khsKKKKKKKKsgk.",
+    ".khsiiiiiiiisgk.",
+    "kkhsiiiiiiiisgkk",
+    "kshsiiiiiiiisggk",
+    "kkhssssssssssgkk",
+    ".ksggggggggggGk.",
+    "..kkkkkkkkkkkk..",
+];
+const OPENCODE_FEET: PixelMap = ["...ksgk..ksgk...", "...kkkk..kkkk..."];
+const OPENCODE = [...OPENCODE_BODY, ...OPENCODE_FEET];
+const OPENCODE_SIDES: Sides = {
+    front: OPENCODE_BODY,
+    // the mark once more, small, on the back of the case
+    back: edit(OPENCODE_BODY, {
+        3: ".khssssssssssgk.",
+        4: ".khsskkkkkkssgk.",
+        5: ".khsskggggkssgk.",
+        6: ".khsskgkkgkssgk.",
+        7: ".khsskgiigkssgk.",
+        8: ".khsskggggkssgk.",
+        9: "kkhsskkkkkkssgkk",
+        10: "kshssssssssssggk",
+    }),
+    side: edit(OPENCODE_BODY, {
+        3: ".kggssKKKKKKKKk.",
+        4: ".kggssKKwwKwwKk.",
+        5: ".kggssKKeeKeeKk.",
+        6: ".kggssKKeeKeeKk.",
+        7: ".kggssKKKKKKKKk.",
+        8: ".kggssiiiiiiiik.",
+        9: ".kggsskkkiiiiik.",
+        10: ".kggsskhskiiiik.",
+        11: ".kggsskkksssssk.",
+    }),
+};
+const OPENCODE_LEGS: Legs = {
+    front: [
+        ["...ksgk..ksgk...", "...kkkk...kk...."],
+        ["...ksgk...kk....", "...ksgk.........", "....kk.........."],
+        ["...ksgk..ksgk...", "....kk...kkkk..."],
+        ["....kk...ksgk...", ".........ksgk...", "..........kk...."],
+    ],
+    side: [
+        ["..kGGk....ksgk..", "...kk.....kkkk.."],
+        ["....kGGkksgk....", ".....kkkksgk....", ".........kk....."],
+        ["..ksgk....kGGk..", "..kkkk.....kk..."],
+        ["....ksgkkGGk....", ".....kkkkGGk....", ".........kk....."],
+    ],
+};
+const opencode: Chibi = {
+    chin: 8,
+    walkMs: 125,
+    palette: { k: "#24262d", h: "#f1f4f5", s: "#c9d0d4", g: "#98a2a9", G: "#737d85", K: "#14161b", i: "#4b545d", w: "#ffffff", e: "#7df3c4", E: "#3fae88" },
+    frame(pose, step, facing = "down") {
+        if (pose === "walk") return fourStep(OPENCODE_SIDES, OPENCODE_LEGS, step, facing);
+        if (pose === "sleep") return edit(OPENCODE, { 4: ".khsKKKKKKKKsgk.", 5: ".khsKKKKKKKKsgk.", 6: ".khsKEEKKEEKsgk." });
+        if (pose === "work") {
+            // a line of code runs along the lower half while the hands go up and down
+            const code = [".khsieiiiiiisgk.", ".khsieeeiiiisgk.", ".khsieeeeiiisgk.", ".khsieeeeeeisgk."][step % 4]!;
+            const typing = edit(OPENCODE, { 9: code.replace(/^./, "k").replace(/.$/, "k") });
+            return step % 2 ? edit(typing, { 8: "kkhsiiiiiiiisgkk", 9: code.replace(/^../, "ks").replace(/..$/, "gk"), 10: "kkhsiiiiiiiisgkk", 11: ".khssssssssssgk." }) : typing;
+        }
+        if (pose === "idle" && step % 8 === 7) return edit(OPENCODE, { 4: ".khsKKKKKKKKsgk.", 6: ".khsKKKKKKKKsgk." }); // blink
+        return OPENCODE;
+    },
+};
+
+// --- DeepSeek: a plump blue whale with a pale grooved belly, side fins and a fluke; it spouts while it works
+const WHALE_BODY: PixelMap = [
+    ".....dddddd.....",
+    "...ddbbbbbbdd...",
+    "..dbllbbbbbbbd..",
+    ".dbllbbbbbbbbbd.",
+    ".dbwnbbbbbbwnbd.",
+    ".dbnnbbbbbbnnbd.",
+    ".dbccbbbbbbccbd.",
+    ".dbbdbbbbbbdbbd.",
+    "ddbbvddddddvbbdd",
+    "dbdvvvvvvvvvvdbd",
+    "dBdvuvvuuvvuvdBd",
+    ".ddBvuvuuvuvBdd.",
+    "..dBBvvvvvvBBd..",
+    "...dddddddddd...",
+];
+const WHALE_FEET: PixelMap = ["...dBBd..dBBd...", "...dddd..dddd..."];
+const WHALE = [...WHALE_BODY, ...WHALE_FEET];
+const WHALE_SIDES: Sides = {
+    front: WHALE_BODY,
+    back: edit(WHALE_BODY, {
+        4: ".dbbbbbbbbbbbbd.",
+        5: ".dbbbbbbbbbbbbd.",
+        6: ".dbbddbbbbddbbd.",
+        7: ".dbdlldbbdlldbd.",
+        8: "ddbdlbbddbbldbdd",
+        9: "dbdbdbbbbbbdbdbd",
+        10: "dBdBBddbbddBBdBd",
+        11: ".ddBBBdbbdBBBdd.",
+        12: "..dBBBdBBdBBBd..",
+    }),
+    side: [
+        "................",
+        "dd.dd..ddddd....",
+        "dbdbd.dbbbbbdd..",
+        "dbbbddbllbbbbbd.",
+        ".dbbdbllbbbbbbbd",
+        ".dbbbbbbbbbbwnbd",
+        ".dbbbbbbbbbbnnbd",
+        "..dbbbbbbbbbccbd",
+        "..dBbbbbbbdbbbbd",
+        "..dBbbdddbvddddd",
+        "...dBdbbbdvvvvvd",
+        "...dBdBBdvuvuvd.",
+        "....dBddvvuvvvd.",
+        ".....ddddddddd..",
+    ],
+};
+const WHALE_LEGS: Legs = {
+    front: [
+        ["...dBBd..dBBd...", "...dddd...dd...."],
+        ["...dBBd...dd....", "...dBBd.........", "....dd.........."],
+        ["...dBBd..dBBd...", "....dd...dddd..."],
+        ["....dd...dBBd...", ".........dBBd...", "..........dd...."],
+    ],
+    side: [
+        ["....dffd..dBBd..", ".....dd...dddd.."],
+        [".....dffddBBd...", "......ddddBBd...", "..........dd...."],
+        ["....dBBd..dffd..", "....dddd...dd..."],
+        [".....dBBddffd...", "......ddddffd...", "..........dd...."],
+    ],
+};
+/** Out of the blowhole: a drop, the jet, the splash, and the drops coming down. All as tall, so nothing over it jumps. */
+const SPOUT: readonly PixelMap[] = [
+    ["................", "................", "................", ".......cc......."],
+    ["................", ".......ww.......", ".......cc.......", ".......cc......."],
+    [".....cwwwwc.....", "....cw.cc.wc....", ".......cc.......", ".......cc......."],
+    ["....c.wwww.c....", "...c...cc...c...", "...w........w...", ".......cc......."],
+];
+const deepseek: Chibi = {
+    chin: 8,
+    walkMs: 125,
+    above: SPOUT[0]!.length,
+    palette: { d: "#16266e", b: "#3f66f2", l: "#8fabff", B: "#2c4bc9", f: "#22389b", v: "#e8f1ff", u: "#b4c9f5", w: "#ffffff", n: "#0f1a45", c: "#6fe0f7" },
+    frame(pose, step, facing = "down") {
+        if (pose === "walk") return fourStep(WHALE_SIDES, WHALE_LEGS, step, facing);
+        if (pose === "sleep") return edit(WHALE, { 4: ".dbbbbbbbbbbbbd.", 5: ".dbbbbbbbbbbbbd.", 6: ".dnnnbbbbbbnnnd.", 7: ".dbbbbbbbbbbbbd." });
+        if (pose === "work") {
+            // the fins paddle
+            const body = step % 2 ? edit(WHALE, { 7: "ddbbdbbbbbbdbbdd", 8: "dbdbvddddddvbdbd", 9: "dBdvvvvvvvvvvdBd", 10: ".ddvuvvuuvvuvdd." }) : WHALE;
+            return [...SPOUT[step % 4]!, ...body];
+        }
+        if (pose === "idle" && step % 8 === 7) return edit(WHALE, { 4: ".dbbbbbbbbbbbbd.", 5: ".dbnnbbbbbbnnbd.", 6: ".dbbbbbbbbbbbbd." }); // blink
+        return WHALE;
+    },
+};
+
 // --- any other harness until it gets its own: a soft gray blob with dot eyes
 const BLOB: PixelMap = [
     "...kkkkkkkk...",
@@ -280,7 +459,27 @@ const blob: Chibi = {
     },
 };
 
-const CHIBIS: Record<string, Chibi> = { claude, codex, agy, grok, copilot, qwen };
+// Gemini and Antigravity are both Google's: they share the rainbow drop
+const CHIBIS: Record<string, Chibi> = { claude, codex, agy, gemini: agy, grok, copilot, qwen, opencode, deepseek };
 
-/** Chibi for a harness id (the AgentMark ids: claude, codex, agy, ...); unknown ones get the blob. */
-export const chibiFor = (harness: string): Chibi => CHIBIS[harness] ?? blob;
+/** Chibi for a mascot id: a harness (the AgentMark ids: claude, codex, agy, ...) or a model's; unknown ones get the blob. */
+export const chibiFor = (id: string): Chibi => CHIBIS[id] ?? blob;
+
+/** Mascot by model id, first match wins ("deepseek-r1-distill-..." is a DeepSeek whatever it was distilled into). */
+const MODEL_MASCOTS: readonly (readonly [RegExp, string])[] = [
+    [/deepseek/i, "deepseek"],
+    [/claude/i, "claude"],
+    [/gpt|codex|(?:^|[^a-z0-9])o[134](?![a-z0-9])/i, "codex"],
+    [/gemini/i, "gemini"],
+];
+
+/**
+ * Which mascot a session gets. DeepSeek is always the whale. Otherwise a harness with a mascot of its own keeps it, and
+ * OpenCode or one without any goes by the model it runs; with nothing to go by it is the harness.
+ */
+export function resolveChibiFlavor(harness: string | null, modelId: string | null | undefined): string {
+    const id = harness ?? "other";
+    const byModel = MODEL_MASCOTS.find(([model]) => model.test(modelId ?? ""))?.[1];
+    if (!byModel || (byModel !== "deepseek" && id !== "opencode" && Object.hasOwn(CHIBIS, id))) return id;
+    return byModel;
+}

@@ -4,7 +4,7 @@ import { chibiFor } from "./chibis";
 import { bedFor, bedSpot, BLANKETS, lean, lieOn, roomFor, type Lie } from "./cozySleep";
 
 const couch = (rot: number) => ({ kind: "sofa" as const, rot, col: 0, row: 0 });
-const HARNESSES = ["claude", "codex", "agy", "grok", "copilot", "qwen", "someone-new"];
+const HARNESSES = ["claude", "codex", "agy", "grok", "copilot", "qwen", "opencode", "deepseek", "someone-new"];
 const top = (map: readonly string[], x: number) => map.findIndex((row) => row[x] !== ".");
 
 describe("asleep on the couch", () => {
