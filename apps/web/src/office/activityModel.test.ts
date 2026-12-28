@@ -156,3 +156,10 @@ it("rotates through kitchen stops, whiteboard and lounge with a fixed agent seed
     }
     expect(visits).toEqual(new Set(layout.items.map((it) => it.id)));
 });
+
+it.each(["rack", "printer"] as const)("walks to the front of a %s for repairs", (kind) => {
+    const machine = item(kind, 4);
+    const layout = room(machine);
+    const visit = moments.slice(0, 60).map((now) => planActivities(layout, ["a"], now).get("a")).find((a) => a?.act === "repair");
+    expect(visit).toMatchObject({ itemId: machine.id, seat: { x: 4.5, y: 2.7 } });
+});

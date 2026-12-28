@@ -21,6 +21,7 @@ import { atDesk, type Activity } from "./activityModel";
 import { BEAT_MS, beatOf, goalsAt, replay, walk } from "./lifeModel";
 import { counterEdges } from "./counterModel";
 import { CHAT_MS, conversation, lineAt, topicFor, type Speaker } from "./chatterModel";
+import { frameAt, pixels, showAt } from "./shenanigansModel";
 import { compactAt } from "./compactModel";
 import { toasterLine } from "./toasterTalk";
 import { antic, drawHeld, drawServed } from "./held";
@@ -115,6 +116,26 @@ function chibiSprite(harness: string, pose: Pose, tick: number, facing: Facing, 
     return night;
 }
 
+const ink: Record<string, string> = {
+    y: "#ffdc62", w: "#fffefa", r: "#ff5739", g: "#44ff96", s: "#a699b0",
+    p: "#ff82ce", b: "#65daff", k: "#372749",
+};
+
+function drawParticles(g: CanvasRenderingContext2D, particles: NonNullable<ReturnType<typeof frameAt>>["particles"], x: number, y: number) {
+    for (const p of particles) {
+        const rows = pixels[p.icon];
+        const left = Math.round(x + p.x - rows[0]!.length / 2);
+        const top = Math.round(y + p.y - rows.length / 2);
+        rows.forEach((row, i) => {
+            for (let j = 0; j < row.length; j++) {
+                if (row[j] === ".") continue;
+                g.fillStyle = ink[row[j]!]!;
+                g.fillRect(left + j, top + i, 1, 1);
+            }
+        });
+    }
+}
+
 /** Bubble over an agent: what it works on, that it needs you, or that it has no desk. */
 type Bubble = { agentId: string; sessionId: string; kind: BubbleKind; text: string };
 const BUBBLE_ICON: Record<BubbleKind, string | null> = { alert: "?", nodesk: "+", title: null };
@@ -144,7 +165,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     const sessionsLoaded = useStore((s) => s.sessionsLoaded);
     const compactTimes = useStore((s) => s.compactTimes);
     const labels = useRef<{ x: number; y: number; w: number; h: number }[]>([]);
-    const chatter = useRef<{ slot: number; talk: ReturnType<typeof conversation> }>({ slot: -1, talk: null });
+    const chatter = useRef<{ slot: number; talk: ReturnType<typeof conversation>; show: ReturnType<typeof showAt> }>({ slot: -1, talk: null, show: null });
     const toolPuffs = useStore((s) => s.toolPuffs);
     const machineRows = useStore((s) => s.machines);
     const machines = useMemo(() => machineList(machineRows ?? []), [machineRows]);
@@ -614,6 +635,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         // walls with floor behind them, furniture and agents, drawn back to front
         targets.current.length = 0;
         const things: { y: number; draw: () => void }[] = [];
+        // Filled by the lead actor before the sorted furniture layers draw.
+        let prop: { id: string; dx: number; width: number; pivot: number } | undefined;
         // not while furnishing: nothing may hide from the one arranging it
         const hold: Hold | undefined = editing ? undefined : (r, draw) => things.push({ y: r + 1, draw });
         paintTiles(g, layout, k, hold);
@@ -702,8 +725,16 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                     // see-through glass (only solid placements: a ghost being dragged keeps the wall behind it)
                     if (alpha === 1) punchHoles(g, layer, x, bottom - layer.h);
                     g.globalAlpha = alpha;
+                    const react = prop?.id === it.id && (!isDeskKind(it.kind) || layer === sp.back);
+                    if (react && prop) {
+                        g.save();
+                        g.translate(prop.pivot + prop.dx, 0);
+                        g.scale(prop.width, 1);
+                        g.translate(-prop.pivot, 0);
+                    }
                     blit(layer, x, bottom - layer.h);
                     if (overlay && (activity !== "empty" || sp.live)) overlay(g, Math.round(x), Math.round(bottom - layer.h), tick, activity);
+                    if (react) g.restore();
                     g.globalAlpha = 1;
                 };
                 if (FOOTPRINT[it.kind].onWall) hang(d);
@@ -752,15 +783,19 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                     if (!agent) continue;
                     const session = agent.sessionId ? so.get(agent.sessionId) : undefined;
                     const act = activities.current.get(w.id);
-                    const source = act?.holding ?? layout.items.find((i) => i.id === act?.itemId)?.kind;
-                    const topic = agent.sessionId ? session?.working && !session.needsYou ? "work" : null
-                        : act ? topicFor(act.act, source) : w.goal.kind === "seat" ? "nap" : "wander";
-                    if (topic) people.push({ id: w.id, topic, x: w.x, y: w.y });
+                    const source = layout.items.find((i) => i.id === act?.itemId)?.kind;
+                    const desk = w.goal.kind === "seat" && w.goal.seat.kind === "desk";
+                    if (session?.needsYou) continue;
+                    const topic = session?.working ? "work" : desk ? "desk" : agent.sessionId ? null
+                        : act ? topicFor(act.act, act.holding ?? source) : w.goal.kind === "seat" ? "nap" : "wander";
+                    if (topic) people.push({ id: w.id, topic, source, x: w.x, y: w.y });
                 }
-                chatter.current = { slot, talk: conversation(people, slot) };
+                const show = reducedMotion.current ? null : showAt(people, slot);
+                chatter.current = { slot, show, talk: show ? null : conversation(people, slot) };
             }
-            const talk = chatter.current.talk;
+            const { talk, show } = chatter.current;
             const line = lineAt(talk, age);
+            const frame = show && !reducedMotion.current ? frameAt(show.trick, age) : null;
             let comment: (() => void) | undefined;
             let liveCompact = false;
             for (const w of walkers.current) {
@@ -770,30 +805,36 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const doing = w.goal.kind === "seat" && w.goal.seat.id.startsWith("act:") ? activities.current.get(w.id) : undefined;
                 const moving = !w.arrived && !(w.wait ?? 0) && !w.closing;
                 const handsBusy = doing?.act === "lift" || doing?.act === "ping" || doing?.act === "arcade" || doing?.act === "sketch";
-                const pose: Pose = moving || doing?.act === "run" ? "walk"
+                const sid = a?.sessionId;
+                const present = w.arrived && !w.closing && !s?.needsYou;
+                const eligible = (p: Speaker) => present && p.id === w.id && p.x === w.x && p.y === w.y &&
+                    (p.topic === "work" ? s?.working : p.topic === "desk" ? !s?.working && !doing : !sid);
+                const completed = sid && stateRef.current.compactTimes[sid];
+                const live = completed ? compactAt(wall - completed) : null;
+                const motion = show && !live && (eligible(show.lead) || (show.partner && eligible(show.partner))) ? frame : null;
+                if (motion && w.goal.kind === "seat" && (motion.propX || motion.width !== 1)) {
+                    prop = { id: w.goal.seat.itemId, dx: motion.propX, width: motion.width, pivot: w.x * TILE };
+                }
+                const spontaneous = talk?.compact && eligible(talk.first);
+                const squash = reducedMotion.current ? null : live ?? motion ?? (spontaneous ? compactAt(age) : null);
+                const speaking = motion && show?.lead.id === w.id ? motion.text : line && eligible(line.speaker) ? line.text : null;
+                const pose: Pose = motion ? (motion.facing === "down" ? "idle" : "walk") : moving || doing?.act === "run" ? "walk"
                     : handsBusy || (seated && s?.working) ? "work"
                     : seated && !s?.needsYou && (!doing || doing.act === "nap") ? "sleep" : "idle";
                 const own = k.character?.(w.harness, pose, tick) ?? null;
                 const { walkMs } = chibiFor(w.harness);
                 const beat = pose === "walk" && walkMs ? Math.floor(Date.now() / walkMs) : tick;
-                const facing = moving ? w.facing : "down";
+                const facing = motion?.facing ?? (moving ? w.facing : "down");
                 const sp = chibiSprite(w.harness, pose, beat, facing, stateRef.current.dark, own);
                 const head = { x: w.x * TILE, y: w.y * TILE - sp.h };
-                const sid = a?.sessionId;
-                const present = w.arrived && !w.closing && !s?.needsYou;
-                const spontaneous = talk?.compact && talk.first.id === w.id && present && (talk.first.topic === "work" ? s?.working : !sid);
-                const completed = sid && stateRef.current.compactTimes[sid];
-                const live = completed ? compactAt(wall - completed) : null;
-                const squash = reducedMotion.current ? null : live ?? (spontaneous ? compactAt(age) : null);
-                const speaking = present && line?.speaker.id === w.id && (line.speaker.topic === "work" ? s?.working : !sid);
                 if (live && !liveCompact) {
                     liveCompact = true;
                     comment = undefined;
                 }
                 if (live?.label || (!liveCompact && speaking)) {
-                    const text = live ? "/compact" : line!.text;
+                    const text = live ? "/compact" : speaking!;
                     const size = Math.max(11 * dpr, Math.min(16 * dpr, scale * 3.5));
-                    const y = head.y - Math.max(8, (size + 5 * dpr) / scale);
+                    const y = head.y - (motion ? show?.trick === "duck" ? 16 : 6 : 0) - Math.max(8, (size + 5 * dpr) / scale);
                     comment = () => overText(g, text, head.x, y, size, 1, true, w.id);
                 }
                 // eating or drinking right there, working or dozing
@@ -824,10 +865,15 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                             g.fillRect(Math.round(w.x * TILE - 5), Math.round(w.y * TILE - 1), 10, 2);
                         }
                         const left = w.x * TILE - sp.w / 2;
-                        const top = w.y * TILE - sp.h + (doing && w.arrived ? antic(doing.act, tick) : 0);
+                        const top = w.y * TILE - sp.h + (!motion && doing && w.arrived ? antic(doing.act, tick) : 0);
                         if (squash) {
                             g.save();
                             g.translate(head.x, w.y * TILE);
+                            if (motion) {
+                                g.translate(motion.dx, motion.dy - sp.h / 2);
+                                g.rotate(motion.tilt);
+                                g.translate(0, sp.h / 2);
+                            }
                             g.scale(squash.x, squash.y);
                             g.translate(-head.x, -w.y * TILE);
                         }
@@ -839,6 +885,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                         }
                         if (squash) {
                             g.restore();
+                            if (motion) drawParticles(g, motion.particles, head.x, w.y * TILE);
                             if (squash.burst) {
                                 const r = Math.round(squash.burst * 7);
                                 g.fillStyle = "#ffdc62";
