@@ -1,6 +1,7 @@
 // What an agent has in its hands during an activity, drawn over the chibi. `(x, y)` = its feet, in art pixels.
 
 import type { Activity } from "./activityModel";
+import type { Sprite } from "./paint";
 
 /** How far an agent is off the floor right now, for the acts that are all body. */
 export function antic(act: Activity["act"], tick: number): number {
@@ -18,6 +19,11 @@ export function drawServed(g: CanvasRenderingContext2D, what: NonNullable<Activi
         const rise = tick % 24;
         for (const [dx, dy, w] of [[-3, 0, 2], [1, 0, 2], [-3, 1, 6], [-2, 2, 4], [-1, 3, 2]] as const) g.fillRect(Math.round(x) + dx, Math.round(y) - 24 - rise + dy, w, 1);
     }
+}
+
+/** The item an agent carries from its inventory, at its side: the one it walks towards, else its right. */
+export function drawCarried(g: CanvasRenderingContext2D, item: Sprite, x: number, y: number, left: boolean) {
+    g.drawImage(item.img, Math.round(x) + (left ? -4 - item.w : 4), Math.round(y) - 1 - item.h);
 }
 
 export function drawHeld(g: CanvasRenderingContext2D, doing: Activity, x: number, y: number, tick: number, there: boolean) {

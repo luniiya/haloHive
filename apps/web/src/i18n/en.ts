@@ -1048,6 +1048,22 @@ export const en = {
     officeItemRack: "Server rack",
     officeRotate: "Rotate",
     officeRotateHint: "Turn it (R)",
+    inventoryTitle: "Inventory",
+    inventoryHint: "Tap an item to equip it.",
+    inventoryEquipped: "Equipped: {item}",
+    inventoryEquip: "Equip",
+    inventoryPutAway: "Put away",
+    inventoryMissing: "Not collected yet",
+    collectEspresso: "Espresso",
+    collectBoba: "Boba tea",
+    collectSnack: "Snack bar",
+    collectDuck: "Rubber duck",
+    collectStar: "Golden star",
+    collectFloppy: "Floppy disk",
+    collectHeadphones: "Head\u00adphones",
+    collectSucculent: "Tiny succulent",
+    collectEnergy: "Energy can",
+    collectCrown: "Crown",
 };
 
 export type Messages = typeof en;

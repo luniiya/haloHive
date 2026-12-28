@@ -10,7 +10,7 @@ import { orgIndex } from "@/sessions/organizationModel";
 import { sessionProjectKey } from "@/sessions/projectsModel";
 import { parseMetadata, sessionStatus, sessionTitle } from "@/sessions/sessionModel";
 import { useAccountSettings } from "@/store/accountSettings";
-import { loadMachines, useStore } from "@/store/store";
+import { getState, loadMachines, useStore } from "@/store/store";
 import { onThemeChange } from "@/theme";
 import { agentMarkId } from "@/ui/AgentMark";
 import { IconPencil } from "@/ui/icons";
@@ -24,7 +24,10 @@ import { CHAT_MS, conversation, lineAt, topicFor, type Speaker } from "./chatter
 import { frameAt, pixels, showAt } from "./shenanigansModel";
 import { compactAt } from "./compactModel";
 import { toasterLine } from "./toasterTalk";
-import { antic, drawHeld, drawServed } from "./held";
+import { antic, drawCarried, drawHeld, drawServed } from "./held";
+import { COLLECTIBLE_ART, COLLECTIBLE_INK } from "./inventoryArt";
+import { bagKey, ensureBags, finishedTurns, pickUp, servedItem, toggleHeld, turnItem, visitItem, type Bags, type Collectible, type Owner, type Trigger } from "./inventoryModel";
+import { useInventory } from "./useInventory";
 import { seasonPiece } from "./centerpiece";
 import { drawAuras, drawLights, lightsOf } from "./lightsModel";
 import { drawGarlands, drawHat, NIGHT_SHADE } from "./seasonArt";
@@ -39,7 +42,7 @@ import { chibiFor, type Facing, type Pose } from "./chibis";
 import { activityIcon, drawFlight } from "./flightArt";
 import { flightEnds, flightPhase, REACTION, type Pt } from "./messageFlightModel";
 import { badgeAt, type OfficeLive } from "./officeLiveModel";
-import { puffAt, wroteRecently, zzzAt, type ToolPuff } from "./particlesModel";
+import { PUFF_MS, puffAt, wroteRecently, zzzAt, type ToolPuff } from "./particlesModel";
 import { deskAtTile, deskTagText } from "./deskConfigModel";
 import { canRemoveItem, counterAt, escapeStep, fits, itemAtPoint, itemsOn, lineTiles, moveItem, paintTile, placeItem, problemsOf, reframe, RISE, removeItem, canRotate, rotateItem, setCounterFinish, setDeskChair, setDeskProject, setEntryDoor } from "./editorModel";
 import { OfficeDeskPanel, OfficeEmptyPanel } from "./OfficeDeskPanel";
@@ -103,7 +106,10 @@ const nightChibis = new WeakMap<Sprite, Sprite>();
 /** After dark they dim with the room (lamps and screens light them up again, on top). Painted once per frame. */
 function chibiSprite(harness: string, pose: Pose, tick: number, facing: Facing, dark = false, own: Sprite | null = null): Sprite {
     const day = own ?? chibiDay(harness, pose, tick, facing);
-    if (!dark) return day;
+    return dark ? shaded(day) : day;
+}
+
+function shaded(day: Sprite): Sprite {
     let night = nightChibis.get(day);
     if (!night) {
         const img = document.createElement("canvas");
@@ -137,6 +143,13 @@ function drawParticles(g: CanvasRenderingContext2D, particles: NonNullable<Retur
             }
         });
     }
+}
+
+const itemCache = new Map<Collectible, Sprite>();
+function itemSprite(item: Collectible, dark = false): Sprite {
+    let s = itemCache.get(item);
+    if (!s) itemCache.set(item, (s = mapSprite(COLLECTIBLE_ART[item], COLLECTIBLE_INK)));
+    return dark ? shaded(s) : s;
 }
 
 /** Bubble over an agent: what it works on, that it needs you, or that it has no desk. */
@@ -449,6 +462,53 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     }, [poolReady, publicView]);
 
     const sessionOf = useMemo(() => new Map(sessions.map((s) => [s.id, s])), [sessions]);
+
+    // what everyone has collected: starter items on arrival, more from finished turns and from wherever they hang out
+    const inventory = useInventory(!publicView);
+    const pickups = useRef<{ agentId: string; item: Collectible; at: number }[]>([]);
+    /** Puts one in the agent's bag, with a "+1" over its head when there was something to pick up. */
+    const collect = (agent: Agent, trigger: Trigger, choose: (bags: Bags) => Collectible | null) => {
+        const now = Date.now();
+        const key = bagKey(agent);
+        let item: Collectible | null = null;
+        const changed = inventory.change((bags) => ((item = choose(bags)) ? pickUp(bags, key, item, trigger, now) : bags));
+        if (changed && item) pickups.current = [...pickups.current.filter((p) => now - p.at < PUFF_MS), { agentId: agent.id, item, at: now }];
+    };
+    const collectRef = useRef(collect);
+    collectRef.current = collect;
+    useEffect(() => {
+        if (publicView || !sessionsLoaded) return;
+        const owners = agents.map((a): Owner => ({ id: bagKey(a), harness: a.harness, pinned: sessionOf.get(bagKey(a))?.pinned }));
+        inventory.change((bags) => ensureBags(bags, owners, Date.now()));
+    }, [agents, sessionOf, sessionsLoaded, publicView, inventory.change]);
+    const wasWorking = useRef<ReadonlySet<string>>(new Set());
+    useEffect(() => {
+        for (const sid of finishedTurns(wasWorking.current, sessions)) {
+            const agent = stateRef.current.agents.find((a) => a.sessionId === sid);
+            const turn = getState().sessions[sid]?.latestTurnStatus;
+            if (agent && turn !== "cancelled" && turn !== "failed") collectRef.current(agent, "turn", (bags) => (bags[sid] ? turnItem(bags[sid]) : null));
+        }
+        wasWorking.current = new Set(sessions.filter((s) => s.working).map((s) => s.id));
+    }, [sessions]);
+    useEffect(() => {
+        if (publicView) return;
+        const id = window.setInterval(() => {
+            const { agents, layout, editing } = stateRef.current;
+            // a hidden tab doesn't walk anyone, so nobody gets anywhere new
+            if (editing || document.visibilityState !== "visible") return;
+            for (const w of walkers.current) {
+                const agent = agents.find((a) => a.id === w.id);
+                if (!agent || !w.arrived || w.closing || w.goal.kind !== "seat") continue;
+                const doing = activities.current.get(w.id);
+                const item = doing
+                    ? visitItem(doing.act, layout.items.find((i) => i.id === doing.itemId)?.kind)
+                    : agent.sessionId ? servedItem(atDesk(layout, w.id, Date.now())) : null;
+                if (item) collectRef.current(agent, item, () => item);
+            }
+        }, 1000);
+        return () => window.clearInterval(id);
+    }, [publicView]);
+
     const [hovered, setHovered] = useState<string | null>(null);
     const bubbles = useMemo<Bubble[]>(
         () =>
@@ -875,8 +935,21 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const target = aim && layout.items.find((i) => i.id === aim.itemId);
                 // climbing on counts too, or somebody coming from behind stays hidden behind it until they get there
                 const item = target && (seated || standsOn(target, w)) ? target : undefined;
-                // hats are cut to the usual agents' heads
-                const hat = own ? null : hatFor(season, w.id, new Date());
+                const carried = a ? inventory.latest.current[bagKey(a)]?.held : null;
+                // the crown is worn, over whatever the season put there; hats are cut to the usual agents' heads
+                const crowned = carried === "crown" && !own;
+                const hat = own ? null : crowned ? "crown" : hatFor(season, w.id, new Date());
+                // hands already full of a snack, a paddle, a book, ...
+                const handsFull = !!having || !!doing?.holding || handsBusy || doing?.act === "water" || doing?.act === "read";
+                const inHand = carried && !crowned && !handsFull && !squash ? itemSprite(carried, stateRef.current.dark) : null;
+                const carry = inHand && (() => drawCarried(g, inHand, head.x, w.y * TILE, moving && facing === "left"));
+                // behind a desk it stands on the desk
+                const deskOf = seated && !doing && w.goal.kind === "seat" && w.goal.seat.layer === "behind" ? w.goal.seat.itemId : null;
+                const desk = deskOf ? layout.items.find((i) => i.id === deskOf) : undefined;
+                if (carry && desk) things.push({ y: itemBottom(desk) + 0.02, draw: carry });
+                const pickup = pickups.current.findLast((p) => p.agentId === w.id);
+                const pop = pickup && puffAt(wall - pickup.at, reducedMotion.current ? 0 : 14);
+                if (pickup && pop) overhead.push(() => overText(g, "+1", head.x, head.y - lifted - 8 + pop.dy, Math.max(12 * dpr, Math.min(18 * dpr, scale * 4)), pop.alpha, true, undefined, itemSprite(pickup.item), true));
                 things.push({
                     y: item ? itemBottom(item) + 0.01 : w.y,
                     draw: () => {
@@ -920,6 +993,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                                 }
                             }
                         } else if (doing) drawHeld(g, doing, w.x * TILE, w.y * TILE, tick, w.arrived);
+                        if (!desk) carry?.();
                     },
                 });
             }
@@ -975,8 +1049,9 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         return Math.max((tiny() ? 6 : 10) * dpr, scale * 2.6);
     }
 
-    /** Overhead text in device pixels (crisp at any zoom), centered on art point (x, y), with an icon in front if given. */
-    function overText(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, alpha: number, pill: boolean, speakerId?: string, icon?: Sprite) {
+    /** Overhead text in device pixels (crisp at any zoom), centered on art point (x, y), with an icon in front if given,
+     *  or a collectible, drawn larger, after it. */
+    function overText(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, alpha: number, pill: boolean, speakerId?: string, icon?: Sprite, collectible = false) {
         const { tokens: tk } = stateRef.current;
         const shown = tk.textCase === "uppercase" ? text.toUpperCase() : text;
         g.save();
@@ -987,10 +1062,11 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
         g.textBaseline = "middle";
         const dx = Math.round(x * scale);
         const dy = Math.round(y * scale);
-        const iconPx = icon ? Math.max(1, Math.round((size * 0.8) / icon.h)) : 0;
-        const iconW = icon ? icon.w * iconPx + (shown ? Math.round(size * 0.4) : 0) : 0;
+        // whole device pixels per art pixel
+        const iconPx = icon ? Math.max(1, Math.round((size * (collectible ? 1.5 : 0.8)) / icon.h)) : 0;
+        const iconW = icon ? icon.w * iconPx + (shown ? Math.round(size * (collectible ? 0.3 : 0.4)) : 0) : 0;
         const w = pill ? Math.ceil(g.measureText(shown).width) + iconW + Math.round(size * 0.9) : size;
-        const h = Math.round(size * 1.5);
+        const h = Math.max(Math.round(size * 1.5), collectible && icon ? icon.h * iconPx + Math.round(size * 0.4) : 0);
         if (speakerId) {
             // Reserve the CSS maximum for session bubbles without reading DOM layout every frame.
             const blocked = (x: number, y: number, width: number, height: number) =>
@@ -1017,10 +1093,11 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
             g.strokeText(shown, dx, dy + 1);
         }
         g.fillStyle = tk.ink;
-        g.fillText(shown, dx + iconW / 2, dy + 1);
+        g.fillText(shown, dx + (collectible ? -iconW : iconW) / 2, dy + 1);
         if (icon) {
+            const left = collectible ? dx + w / 2 - size * 0.45 - icon.w * iconPx : dx - w / 2 + size * 0.45;
             g.imageSmoothingEnabled = false;
-            g.drawImage(icon.img, Math.round(dx - w / 2 + size * 0.45), Math.round(dy - (icon.h * iconPx) / 2), icon.w * iconPx, icon.h * iconPx);
+            g.drawImage(icon.img, Math.round(left), Math.round(dy - (icon.h * iconPx) / 2), icon.w * iconPx, icon.h * iconPx);
         }
         g.restore();
     }
@@ -1399,6 +1476,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                     harness={shown.harness}
                     mood={shownSession ? agentMood(shown, shownSession) : "resting"}
                     phone={phone}
+                    bag={inventory.bags[bagKey(shown)]}
+                    onToggleItem={(item) => inventory.change((bags) => toggleHeld(bags, bagKey(shown), item, Date.now()))}
                     onClose={() => setShownAgent(null)}
                 />
             )}
