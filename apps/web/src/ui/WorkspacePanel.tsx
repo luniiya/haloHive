@@ -19,10 +19,9 @@ import {
 import { rpcProblem } from "@/sessions/rpcProblemModel";
 import { sessionRpc } from "@/store/store";
 import { IconAgents, IconLog, IconBack, IconChevron, IconClose, IconFile, IconFiles, IconGit, IconRetry } from "./icons";
-import { CommitDialog, CommitPage, type LogEntry } from "./CommitView";
-import { ChangeItem, DiffView } from "./DiffView";
+import { CommitDialog, ChangesDialog, type LogEntry } from "./CommitView";
+import { ChangeItem } from "./DiffView";
 import { LogPanel } from "./LogPanel";
-import { PHONE, useMediaQuery } from "./useMediaQuery";
 import { RunsPanel } from "./RunsPanel";
 
 export type PanelId = "files" | "git" | "agents" | "log";
@@ -87,7 +86,7 @@ export function WorkspacePanel({
             ) : panel === "files" ? (
                 <FilesPanel machineId={machineId} root={root} initialFile={initialFile} />
             ) : (
-                <GitPanel machineId={machineId} root={root} />
+                <GitPanel key={JSON.stringify([machineId, root])} machineId={machineId} root={root} />
             )}
         </aside>
     );
@@ -223,13 +222,12 @@ function GitPanel({ machineId, root }: { machineId: string; root: string }) {
     const [error, setError] = useState<string | null>(null);
     const [log, setLog] = useState<LogEntry[] | null>(null);
     const [open, setOpen] = useState<string | null>(null);
-    const [diff, setDiff] = useState<{ key: string; text: string | null; error: string | null } | null>(null);
+    const [logError, setLogError] = useState<string | null>(null);
+    const [history, setHistory] = useState(false);
     const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
     const [commitError, setCommitError] = useState<string | null>(null);
-    // a commit opens as its own page on phones and as a popup on desktop
     const [shown, setShown] = useState<LogEntry | null>(null);
-    const phone = useMediaQuery(PHONE);
 
     const load = useCallback(async () => {
         setError(null);
@@ -237,8 +235,13 @@ function GitPanel({ machineId, root }: { machineId: string; root: string }) {
             const r = await sessionRpc<{ snapshot?: ScmSnapshot }>(machineId, "scm.status.snapshot", { cwd: root });
             setSnap(r.snapshot ?? null);
             if (r.snapshot?.repo.isRepo) {
-                const l = await sessionRpc<{ entries?: LogEntry[] }>(machineId, "scm.log.list", { cwd: root, limit: 30 }).catch(() => ({ entries: [] }));
-                setLog(l.entries ?? []);
+                setLogError(null);
+                try {
+                    const l = await sessionRpc<{ entries?: LogEntry[] }>(machineId, "scm.log.list", { cwd: root, limit: 30 });
+                    setLog(l.entries ?? []);
+                } catch (e) {
+                    setLogError(errText(e));
+                }
             }
         } catch (e) {
             setError(errText(e));
@@ -247,18 +250,6 @@ function GitPanel({ machineId, root }: { machineId: string; root: string }) {
     useEffect(() => void load(), [load]);
 
     const rows = useMemo(() => (snap ? changeRows(snap) : []), [snap]);
-
-    const toggle = async (key: string, fetch: () => Promise<{ diff?: string }>) => {
-        if (open === key) return setOpen(null);
-        setOpen(key);
-        setDiff({ key, text: null, error: null });
-        try {
-            const r = await fetch();
-            setDiff({ key, text: r.diff ?? "", error: null });
-        } catch (e) {
-            setDiff({ key, text: null, error: errText(e) });
-        }
-    };
 
     const commit = async (e: FormEvent) => {
         e.preventDefault();
@@ -288,11 +279,10 @@ function GitPanel({ machineId, root }: { machineId: string; root: string }) {
         );
     if (!snap) return <p className="panel-note">{t("loading")}</p>;
     if (!snap.repo.isRepo) return <p className="panel-note">{t("notARepo")}</p>;
-    if (shown && phone) return <CommitPage machineId={machineId} root={root} commit={shown} onBack={() => setShown(null)} />;
 
     const b = snap.branch;
     return (
-        <div className="panel-body">
+        <div className="panel-body git-panel">
             <div className="git-branch" data-testid="git-branch">
                 <IconGit size={15} />
                 <span className="mono">{branchLabel(b)}</span>
@@ -304,46 +294,66 @@ function GitPanel({ machineId, root }: { machineId: string; root: string }) {
                 </button>
             </div>
 
-            <h3 className="panel-section">
-                {t("gitChanges")} <span className="count">{rows.length}</span>
-            </h3>
-            {rows.length === 0 && <p className="panel-note">{t("gitClean")}</p>}
-            <ul className="change-list" data-testid="git-changes">
-                {rows.map((r) => (
-                    <li key={r.path}>
-                        <ChangeItem row={r} expanded={open === `f:${r.path}`} onClick={() => void toggle(`f:${r.path}`, () => sessionRpc(machineId, "scm.diff.file", { cwd: root, path: r.path, area: "both" }))} />
-                        {open === `f:${r.path}` && diff?.key === `f:${r.path}` && <DiffView text={diff.text} error={diff.error} />}
-                    </li>
-                ))}
-            </ul>
+            <div className="git-switch">
+                <button aria-pressed={!history} onClick={() => setHistory(false)}>
+                    {t("gitChanges")} ({rows.length})
+                </button>
+                <button aria-pressed={history} onClick={() => setHistory(true)}>
+                    {t("gitHistory")}
+                </button>
+            </div>
+            <div className="git-content" key={String(history)}>
+                {!history ? (
+                    <>
+                        {rows.length === 0 && <p className="panel-note">{t("gitClean")}</p>}
+                        <ul className="change-list" data-testid="git-changes">
+                            {rows.map((r) => (
+                                <li key={r.path}>
+                                    <ChangeItem row={r} onClick={() => setOpen(r.path)} />
+                                </li>
+                            ))}
+                        </ul>
 
-            {rows.length > 0 && snap.capabilities?.writeCommit !== false && (
-                <form className="commit-box" onSubmit={commit}>
-                    <textarea className="input" rows={2} value={message} placeholder={t("commitMessage")} onChange={(e) => setMessage(e.target.value)} data-testid="commit-message" />
-                    {commitError && <p className="dialog-error">{commitError}</p>}
-                    <button className="btn btn-primary btn-small" disabled={busy || !message.trim()} data-testid="commit">
-                        {busy ? t("committing") : t("commitAll")}
-                    </button>
-                </form>
-            )}
-
-            {log && log.length > 0 && (
-                <>
-                    <h3 className="panel-section">{t("gitHistory")}</h3>
+                        {rows.length > 0 && snap.capabilities?.writeCommit !== false && (
+                            <form className="commit-box" onSubmit={commit}>
+                                <textarea
+                                    className="input"
+                                    rows={2}
+                                    value={message}
+                                    placeholder={t("commitMessage")}
+                                    onChange={(e) => setMessage(e.target.value)}
+                                    data-testid="commit-message"
+                                />
+                                {commitError && <p className="dialog-error">{commitError}</p>}
+                                <button className="btn btn-primary btn-small" disabled={busy || !message.trim()} data-testid="commit">
+                                    {busy ? t("committing") : t("commitAll")}
+                                </button>
+                            </form>
+                        )}
+                    </>
+                ) : logError ? (
+                    <p className="panel-note error">{logError}</p>
+                ) : !log ? (
+                    <p className="panel-note">{t("loading")}</p>
+                ) : !log.length ? (
+                    <p className="panel-note">{t("logEmpty")}</p>
+                ) : (
                     <ul className="change-list" data-testid="git-log">
                         {log.map((c) => (
                             <li key={c.sha}>
-                                <button className="change-row" onClick={() => setShown(c)} data-testid={`commit-${c.shortSha}`}>
+                                <button className="change-row git-entry" onClick={() => setShown(c)} data-testid={`commit-${c.shortSha}`}>
+                                    <strong>{c.subject}</strong>
                                     <span className="mono sha">{c.shortSha}</span>
-                                    <span className="name">{c.subject}</span>
+                                    <span className="name">{c.authorName}</span>
                                     <span className="size">{relativeTime(c.timestamp * (c.timestamp < 1e12 ? 1000 : 1), Date.now(), locale)}</span>
                                 </button>
                             </li>
                         ))}
                     </ul>
-                </>
-            )}
-            {shown && !phone && <CommitDialog machineId={machineId} root={root} commit={shown} onClose={() => setShown(null)} />}
+                )}
+            </div>
+            {open && <ChangesDialog machineId={machineId} root={root} rows={rows} initial={open} onClose={() => setOpen(null)} />}
+            {shown && <CommitDialog machineId={machineId} root={root} commit={shown} onClose={() => setShown(null)} />}
         </div>
     );
 }

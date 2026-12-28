@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { locale, t } from "@/i18n";
-import { relativeTime } from "@/sessions/sessionModel";
-import { commitBody, splitCommitDiff, type CommitFile } from "@/sessions/workspaceModel";
+import { commitBody, splitCommitDiff, type ChangeRow, type CommitFile } from "@/sessions/workspaceModel";
 import { rpcProblem } from "@/sessions/rpcProblemModel";
 import { sessionRpc } from "@/store/store";
 import { ChangeItem, DiffView } from "./DiffView";
@@ -19,8 +18,6 @@ const errText = (e: unknown) => {
     return e instanceof Error && e.message ? e.message : t("sessionUnreachable");
 };
 
-const when = (c: LogEntry) => relativeTime(c.timestamp * (c.timestamp < 1e12 ? 1000 : 1), Date.now(), locale);
-
 function useCommit(machineId: string, root: string, sha: string): Loaded {
     const [loaded, setLoaded] = useState<Loaded>(null);
     useEffect(() => {
@@ -36,120 +33,134 @@ function useCommit(machineId: string, root: string, sha: string): Loaded {
     return loaded;
 }
 
-/** The commit's message body (the subject is the title already) and who made it when. */
-function CommitMeta({ commit, message }: { commit: LogEntry; message: string | null }) {
-    const body = message ? commitBody(message) : "";
-    return (
-        <div className="commit-meta">
-            <div className="commit-byline">
-                <span className="mono sha">{commit.shortSha}</span>
-                <span>{commit.authorName}</span>
-                <span>{when(commit)}</span>
-            </div>
-            {body && <p className="commit-body">{body}</p>}
-        </div>
-    );
+type Source = { machineId: string; root: string; onClose: () => void };
+
+export function CommitDialog({ machineId, root, commit, onClose }: Source & { commit: LogEntry }) {
+    const loaded = useCommit(machineId, root, commit.sha);
+    return <DiffDialog commit={commit} loaded={loaded} onClose={onClose} />;
 }
 
-function FileList({ files, selected, onPick }: { files: CommitFile[]; selected: string | null; onPick: (path: string) => void }) {
-    return (
-        <>
-            <h3 className="panel-section">{t("filesChanged").replace("{n}", String(files.length))}</h3>
-            <ul className="change-list" data-testid="commit-files">
-                {files.map((f) => (
-                    <li key={f.path}>
-                        <ChangeItem row={f} selected={f.path === selected} onClick={() => onPick(f.path)} />
-                    </li>
-                ))}
-            </ul>
-        </>
-    );
+export function ChangesDialog({ machineId, root, rows, initial, onClose }: Source & { rows: ChangeRow[]; initial: string }) {
+    return <DiffDialog working={{ machineId, root, rows, initial }} onClose={onClose} />;
 }
 
-type Source = { machineId: string; root: string; commit: LogEntry };
-
-/** Desktop: a large popup, the commit's files on the left and the picked file's diff on the right. */
-export function CommitDialog({ machineId, root, commit, onClose }: Source & { onClose: () => void }) {
-    return <CommitDialogView commit={commit} loaded={useCommit(machineId, root, commit.sha)} onClose={onClose} />;
+function WorkingDiff({ machineId, root, path, binary }: Pick<Source, "machineId" | "root"> & { path: string; binary: boolean }) {
+    const [result, setResult] = useState<{ text: string | null; error: string | null }>({ text: null, error: null });
+    useEffect(() => {
+        let live = true;
+        sessionRpc<{ diff?: string }>(machineId, "scm.diff.file", { cwd: root, path, area: "both" })
+            .then((r) => live && setResult({ text: r.diff ?? "", error: null }))
+            .catch((e) => live && setResult({ text: null, error: errText(e) }));
+        return () => {
+            live = false;
+        };
+    }, [machineId, root, path]);
+    return <DiffView {...result} binary={binary || !!result.text?.includes("\nBinary files ")} />;
 }
 
-/** Phone: the commit as its own page in the panel; picking a file opens its diff as the next page. */
-export function CommitPage({ machineId, root, commit, onBack }: Source & { onBack: () => void }) {
-    return <CommitPageView commit={commit} loaded={useCommit(machineId, root, commit.sha)} onBack={onBack} />;
-}
+type Review =
+    | { commit: LogEntry; loaded: Loaded; working?: never }
+    | {
+          working: Pick<Source, "machineId" | "root"> & { rows: ChangeRow[]; initial: string };
+          commit?: never;
+          loaded?: never;
+      };
 
-export function CommitDialogView({ commit, loaded, onClose }: { commit: LogEntry; loaded: Loaded; onClose: () => void }) {
-    const [picked, setPicked] = useState<string | null>(null);
-    const files = loaded && "files" in loaded ? loaded.files : [];
-    const file = files.find((f) => f.path === picked) ?? files[0] ?? null;
-
-    // arrow keys walk the file list
-    const onKeyDown = (e: React.KeyboardEvent) => {
-        if (!file || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
-        const i = files.indexOf(file) + (e.key === "ArrowDown" ? 1 : -1);
-        const next = files[i];
-        if (!next) return;
-        e.preventDefault();
-        setPicked(next.path);
+function DiffDialog({ commit, loaded, working, onClose }: Review & { onClose: () => void }) {
+    const [picked, setPicked] = useState(working?.initial);
+    const [showDiff, setShowDiff] = useState(!!working);
+    const [copied, setCopied] = useState(false);
+    const patch = loaded && "files" in loaded ? loaded : null;
+    const files: (CommitFile | ChangeRow)[] = working?.rows ?? patch?.files ?? [];
+    const file = files.find((f) => f.path === picked) ?? files[0];
+    const list = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        list.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: "nearest" });
+    }, [file, showDiff]);
+    const body = commitBody(patch?.message ?? "");
+    const totals = files.reduce((sum, f) => ({ added: sum.added + f.added, removed: sum.removed + f.removed }), { added: 0, removed: 0 });
+    const pick = (path: string) => {
+        setPicked(path);
+        setShowDiff(true);
     };
-
+    const onKeyDown = (e: React.KeyboardEvent<HTMLDialogElement>) => {
+        if (!file || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+        e.preventDefault();
+        const index = files.indexOf(file) + (e.key === "ArrowDown" ? 1 : -1);
+        const next = files[index];
+        if (!next) return;
+        setPicked(next.path);
+        const button = e.currentTarget.querySelectorAll<HTMLButtonElement>(".commit-files button")[index];
+        button?.focus({ preventScroll: true });
+    };
     return (
-        <Dialog title={commit.subject} onClose={onClose} className="commit-dialog" closeButton testId="commit-dialog">
-            <CommitMeta commit={commit} message={loaded && "message" in loaded ? loaded.message : null} />
-            {!loaded && <p className="panel-note">{t("loading")}</p>}
-            {loaded && "error" in loaded && <p className="panel-note error">{loaded.error}</p>}
-            {loaded && "files" in loaded && (
-                <div className="commit-split">
-                    <div className="commit-files" onKeyDown={onKeyDown} tabIndex={-1} autoFocus>
-                        <FileList files={files} selected={file?.path ?? null} onPick={setPicked} />
+        <Dialog title={commit?.subject || t("gitChanges")} onClose={onClose} className="commit-dialog" closeButton testId="commit-dialog" onKeyDown={onKeyDown}>
+            <div className="commit-meta">
+                <div className="commit-byline">
+                    {commit && (
+                        <>
+                            <button
+                                className="mono sha"
+                                title={t("copy")}
+                                onClick={async () => {
+                                    try {
+                                        await navigator.clipboard.writeText(commit.sha);
+                                        setCopied(true);
+                                    } catch {
+                                        window.prompt(t("copy"), commit.sha);
+                                    }
+                                }}
+                            >
+                                {copied ? t("copied") : commit.shortSha}
+                            </button>
+                            <span>{commit.authorName}</span>
+                            <time>{new Date(commit.timestamp * (commit.timestamp < 1e12 ? 1000 : 1)).toLocaleString(locale)}</time>
+                        </>
+                    )}
+                    {(patch || working) && (
+                        <span className="git-total">
+                            {t("filesChanged").replace("{n}", String(files.length))} <b className="add">+{totals.added}</b>{" "}
+                            <b className="del">−{totals.removed}</b>
+                        </span>
+                    )}
+                </div>
+                {body && (
+                    <details>
+                        <summary>{t("details")}</summary>
+                        <p className="commit-body">{body}</p>
+                    </details>
+                )}
+            </div>
+            {loaded && "error" in loaded ? (
+                <p className="panel-note error">{loaded.error}</p>
+            ) : !file ? (
+                <p className="panel-note">{t(loaded ? "noDiff" : "loading")}</p>
+            ) : (
+                <div className="commit-split" data-diff={showDiff}>
+                    <div className="commit-files" ref={list}>
+                        <ul className="change-list" data-testid="commit-files">
+                            {files.map((f) => (
+                                <li key={f.path}>
+                                    <ChangeItem row={f} selected={f === file} onClick={() => pick(f.path)} />
+                                </li>
+                            ))}
+                        </ul>
                     </div>
-                    <div className="commit-diff">
-                        {file ? (
-                            <>
-                                <div className="commit-diff-path mono">
-                                    {file.previousPath ? `${file.previousPath} → ${file.path}` : file.path}
-                                </div>
-                                <DiffView key={file.path} text={file.diff} error={null} binary={file.binary} />
-                            </>
+                    <div className="commit-diff" key={file.path}>
+                        <div className="commit-diff-path mono">
+                            <button className="icon-btn" aria-label={t("back")} onClick={() => setShowDiff(false)}>
+                                <IconBack size={16} />
+                            </button>
+                            {file.previousPath ? `${file.previousPath} → ${file.path}` : file.path}
+                        </div>
+                        {"diff" in file ? (
+                            <DiffView text={file.diff} binary={file.binary} error={null} />
                         ) : (
-                            <p className="panel-note">{t("noDiff")}</p>
+                            working && <WorkingDiff machineId={working.machineId} root={working.root} path={file.path} binary={file.binary} />
                         )}
                     </div>
                 </div>
             )}
         </Dialog>
-    );
-}
-
-export function CommitPageView({ commit, loaded, onBack }: { commit: LogEntry; loaded: Loaded; onBack: () => void }) {
-    const [picked, setPicked] = useState<string | null>(null);
-    const file = loaded && "files" in loaded ? loaded.files.find((f) => f.path === picked) : undefined;
-
-    if (file)
-        return (
-            <div className="panel-body" data-testid="commit-file-page">
-                <div className="crumbs">
-                    <button className="icon-btn icon-btn-small" onClick={() => setPicked(null)} aria-label={t("back")} data-testid="commit-file-back">
-                        <IconBack size={15} />
-                    </button>
-                    <span className="mono file-title">{file.previousPath ? `${file.previousPath} → ${file.path}` : file.path}</span>
-                </div>
-                <DiffView text={file.diff} error={null} binary={file.binary} />
-            </div>
-        );
-
-    return (
-        <div className="panel-body" data-testid="commit-page">
-            <div className="crumbs">
-                <button className="icon-btn icon-btn-small" onClick={onBack} aria-label={t("back")} data-testid="commit-back">
-                    <IconBack size={15} />
-                </button>
-                <span className="commit-page-title">{commit.subject}</span>
-            </div>
-            <CommitMeta commit={commit} message={loaded && "message" in loaded ? loaded.message : null} />
-            {!loaded && <p className="panel-note">{t("loading")}</p>}
-            {loaded && "error" in loaded && <p className="panel-note error">{loaded.error}</p>}
-            {loaded && "files" in loaded && <FileList files={loaded.files} selected={null} onPick={setPicked} />}
-        </div>
     );
 }

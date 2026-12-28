@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type KeyboardEventHandler } from "react";
 
 import { t } from "@/i18n";
 import { IconClose } from "./icons";
@@ -14,6 +14,7 @@ export function Dialog({
     testId,
     className,
     closeButton,
+    onKeyDown,
 }: {
     title: string;
     onClose: () => void;
@@ -21,6 +22,7 @@ export function Dialog({
     testId?: string;
     className?: string;
     closeButton?: boolean;
+    onKeyDown?: KeyboardEventHandler<HTMLDialogElement>;
 }) {
     const ref = useRef<HTMLDialogElement>(null);
 
@@ -33,6 +35,7 @@ export function Dialog({
     return (
         <dialog
             ref={ref}
+            onKeyDown={onKeyDown}
             className={className ? `dialog ${className}` : "dialog"}
             data-testid={testId}
             aria-label={title}

@@ -147,12 +147,21 @@ export type CommitFile = {
     diff: string;
 };
 
-const unquote = (p: string) => (p.startsWith('"') && p.endsWith('"') ? p.slice(1, -1) : p);
-const stripSide = (p: string) => unquote(p).replace(/^[ab]\//, "");
+// Git quotes unusual paths using C escapes and octal UTF-8 bytes.
+function unquote(path: string): string {
+    if (!path.startsWith('"') || !path.endsWith('"')) return path;
+    const escapes: Record<string, string> = { t: "\t", n: "\n", r: "\r", b: "\b", a: "\x07", v: "\v", f: "\f" };
+    return path.slice(1, -1).replace(/(?:\\[0-7]{3})+|\\./g, (part) => {
+        if (part.length === 2) return escapes[part[1]!] ?? part[1]!;
+        const bytes = part.split("\\").slice(1).map((octal) => parseInt(octal, 8));
+        return new TextDecoder().decode(Uint8Array.from(bytes));
+    });
+}
+const stripSide = (p: string) => unquote(p.replace(/\t$/, "")).replace(/^[ab]\//, "");
 
 /** Splits `git show --format=fuller --patch` output into the commit message and one entry per changed file. */
 export function splitCommitDiff(text: string): { message: string; files: CommitFile[] } {
-    const lines = text.replace(/\n$/, "").split("\n");
+    const lines = text.replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n");
     const first = lines.findIndex((l) => l.startsWith("diff --git "));
     const head = first < 0 ? lines : lines.slice(0, first);
     // the header lines, a blank line, then the message indented by four spaces
@@ -167,9 +176,9 @@ export function splitCommitDiff(text: string): { message: string; files: CommitF
     const flush = () => {
         if (!cur) return;
         const ls = cur.lines;
-        const git = /^diff --git (?:"?a\/)(.+?)"? (?:"?b\/)(.+?)"?$/.exec(ls[0]!);
-        let from = git ? git[1]! : "";
-        let to = git ? git[2]! : "";
+        const git = /^diff --git ("?a\/.+?) ("?b\/.+)$/.exec(ls[0]!);
+        let from = git ? stripSide(git[1]!) : "";
+        let to = git ? stripSide(git[2]!) : "";
         let kind: CommitFile["kind"] = "modified";
         let binary = false;
         let added = 0;
@@ -184,8 +193,10 @@ export function splitCommitDiff(text: string): { message: string; files: CommitF
                 else if (l.startsWith("deleted file mode")) kind = "deleted";
                 else if (l.startsWith("rename from ")) (kind = "renamed"), (from = unquote(l.slice(12)));
                 else if (l.startsWith("rename to ")) to = unquote(l.slice(10));
-                else if (l.startsWith("--- ") && l !== "--- /dev/null") from = stripSide(l.slice(4));
-                else if (l.startsWith("+++ ") && l !== "+++ /dev/null") to = stripSide(l.slice(4));
+                else if (l === "--- /dev/null") kind = "added";
+                else if (l === "+++ /dev/null") kind = "deleted";
+                else if (l.startsWith("--- ")) from = stripSide(l.slice(4));
+                else if (l.startsWith("+++ ")) to = stripSide(l.slice(4));
                 else if (l.startsWith("Binary files ") || l === "GIT binary patch") binary = true;
             }
         }
