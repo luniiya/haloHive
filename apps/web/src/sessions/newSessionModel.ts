@@ -3,7 +3,7 @@
 import type { TerminalSpawnOptions } from "./settingsModel";
 import type { MachineRow } from "@/api/machines";
 import type { SessionRow } from "@/api/sessions";
-import type { PermissionMode } from "./controlsModel";
+import { choices, type PermissionMode } from "./controlsModel";
 
 type Rec = Record<string, unknown>;
 const isObject = (v: unknown): v is Rec => Boolean(v) && typeof v === "object" && !Array.isArray(v);
@@ -104,6 +104,7 @@ export function detectedAgents(response: unknown): string[] {
 }
 
 export type SpawnRequest = {
+    modelId?: string | null;
     directory: string;
     agentId: string;
     permissionMode: PermissionMode;
@@ -128,6 +129,7 @@ export function spawnParams(r: SpawnRequest): Rec {
         spawnNonce: r.nonce,
         permissionMode: r.permissionMode,
         permissionModeUpdatedAt: r.now,
+        ...(r.modelId && r.modelId !== "default" ? { modelId: r.modelId, modelUpdatedAt: r.now } : {}),
         ...(r.firstInput ? { pendingFirstInput: r.firstInput } : {}),
         ...(r.terminal ? { terminal: r.terminal } : {}),
         ...(r.profile ? { profileId: r.profile.id, environmentVariables: r.profile.env } : {}),
@@ -141,4 +143,20 @@ export function spawnOutcome(result: unknown): SpawnOutcome {
     if (result.type === "success" && str(result.sessionId)) return { kind: "started", sessionId: str(result.sessionId)! };
     if (result.type === "requestToApproveDirectoryCreation" && str(result.directory)) return { kind: "confirm-folder", directory: str(result.directory)! };
     return { kind: "error", message: str(result.errorMessage) ?? str(result.error) ?? "" };
+}
+
+export function probeModelsRequest(agentId: string, cwd: string, profileId?: string) {
+    return {
+        id: `cli.${agentId}`,
+        method: "probeModels",
+        params: { cwd, profileId, backendTarget: { kind: "builtInAgent", agentId } },
+    };
+}
+
+export function probedModels(response: unknown) {
+    if (!isObject(response) || response.ok !== true || !isObject(response.result)) return null;
+    const models = choices(response.result.availableModels);
+    const supportsFreeform = response.result.supportsFreeform === true;
+    if (!supportsFreeform && !models.some((m) => m.id !== "default")) return null;
+    return { models, supportsFreeform };
 }

@@ -127,6 +127,8 @@ export const ja: Messages = {
     modeYolo: "YOLO",
     permissionMode: "権限モード",
     model: "モデル",
+    freeModel: "無料",
+    recentModel: "最近",
     searchModels: "モデルを検索",
     customModel: "カスタムモデル",
     customModelHint: "エージェントが受け付ける任意のモデル ID",

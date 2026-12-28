@@ -125,6 +125,8 @@ export const en = {
     modeYolo: "YOLO",
     permissionMode: "Permission mode",
     model: "Model",
+    freeModel: "Free",
+    recentModel: "Recent",
     searchModels: "Search models",
     customModel: "Custom model",
     customModelHint: "Any model ID the agent accepts",

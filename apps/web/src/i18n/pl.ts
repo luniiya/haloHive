@@ -127,6 +127,8 @@ export const pl: Messages = {
     modeYolo: "YOLO",
     permissionMode: "Tryb uprawnień",
     model: "Model",
+    freeModel: "Bezpłatny",
+    recentModel: "Ostatnie",
     searchModels: "Szukaj modeli",
     customModel: "Własny model",
     customModelHint: "Dowolny identyfikator modelu akceptowany przez agenta",

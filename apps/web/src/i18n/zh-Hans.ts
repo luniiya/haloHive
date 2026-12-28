@@ -127,6 +127,8 @@ export const zhHans: Messages = {
     modeYolo: "YOLO",
     permissionMode: "权限模式",
     model: "模型",
+    freeModel: "免费",
+    recentModel: "最近",
     searchModels: "搜索模型",
     customModel: "自定义模型",
     customModelHint: "代理接受的任意模型 ID",

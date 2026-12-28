@@ -65,7 +65,7 @@ function newest(meta: Meta, keys: string[], list: string) {
 }
 const modelsState = (meta: Meta) => newest(meta, ["sessionModelsV1", "acpSessionModelsV1"], "availableModels");
 
-function choices(list: unknown): ModelChoice[] {
+export function choices(list: unknown): ModelChoice[] {
     const out: ModelChoice[] = [];
     for (const m of (Array.isArray(list) ? list : []) as unknown[]) {
         if (isObject(m) && typeof m.id === "string" && m.id && typeof m.name === "string")
@@ -206,13 +206,13 @@ export function withPermissionMode(meta: Meta, mode: PermissionMode, now: number
 }
 
 export function withModel(meta: Meta, modelId: string, now: number): Meta {
-    const prev = isObject(meta.modelOverrideV1) ? meta.modelOverrideV1.updatedAt : 0;
+    const prev = Math.max(num(modelsState(meta)?.updatedAt), isObject(meta.modelOverrideV1) ? num(meta.modelOverrideV1.updatedAt) : 0);
     return { ...meta, modelOverrideV1: { v: 1, updatedAt: nextStamp(prev, now), modelId } };
 }
 
 /** Requests an agent mode; the agent's runner applies it from metadata. */
 export function withAgentMode(meta: Meta, modeId: string, now: number): Meta {
-    const prev = Math.max(...[MODE_OVERRIDE_KEY, LEGACY_MODE_OVERRIDE_KEY].map((k) => (isObject(meta[k]) ? num((meta[k] as Meta).updatedAt) : 0)));
+    const prev = Math.max(num(newest(meta, ["sessionModesV1", "acpSessionModesV1"], "availableModes")?.updatedAt), ...[MODE_OVERRIDE_KEY, LEGACY_MODE_OVERRIDE_KEY].map((k) => (isObject(meta[k]) ? num((meta[k] as Meta).updatedAt) : 0)));
     return { ...meta, [MODE_OVERRIDE_KEY]: { v: 1, updatedAt: nextStamp(prev, now), modeId } };
 }
 

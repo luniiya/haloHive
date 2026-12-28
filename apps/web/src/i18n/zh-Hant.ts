@@ -127,6 +127,8 @@ export const zhHant: Messages = {
     modeYolo: "YOLO",
     permissionMode: "權限模式",
     model: "模型",
+    freeModel: "免費",
+    recentModel: "最近",
     searchModels: "搜尋模型",
     customModel: "自訂模型",
     customModelHint: "代理接受的任何模型 ID",

@@ -36,3 +36,15 @@ export function visibleToolInput(input: unknown): unknown {
     if (!input || typeof input !== "object" || Array.isArray(input)) return input;
     return Object.fromEntries(Object.entries(input).filter(([k]) => !k.startsWith("_")));
 }
+
+/** Only replace the raw tool body when every file has a renderable patch. */
+export function turnPatches(input: unknown) {
+    const files = (input as Rec | null)?.files;
+    if (!Array.isArray(files) || !files.length) return null;
+    const patches: { path: string; text: string }[] = [];
+    for (const file of files) {
+        if (typeof file?.file_path !== "string" || typeof file.unified_diff !== "string" || !/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/m.test(file.unified_diff)) return null;
+        patches.push({ path: file.file_path, text: file.unified_diff });
+    }
+    return patches;
+}

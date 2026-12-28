@@ -45,3 +45,12 @@ describe("ModelPickerPanel", () => {
         expect(renderToStaticMarkup(<ModelPickerPanel models={many} modelId="m1" onPick={noop} />)).toContain('data-testid="model-search"');
     });
 });
+
+it("labels providers and free rows without offering unsupported custom models", () => {
+    const models = Array.from({ length: 405 }, (_, i) => ({ id: `opencode/model-${i}-free`, name: `Flash ${i}` }));
+    const html = renderToStaticMarkup(<ModelPickerPanel models={models} modelId={null} supportsFreeform={false} onPick={noop} />);
+    expect(html).toContain('role="combobox"');
+    expect(html).toContain(">opencode</span>");
+    expect(html).toContain('class="model-free"');
+    expect(html).not.toContain('data-testid="model-custom"');
+});

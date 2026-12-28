@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { MachineRow } from "@/api/machines";
 import type { SessionRow } from "@/api/sessions";
-import { decodeMachineBlob, detectedAgents, expandHome, machineList, recentFolders, shortenHome, spawnOutcome, spawnParams } from "./newSessionModel";
+import { probedModels, probeModelsRequest, decodeMachineBlob, detectedAgents, expandHome, machineList, recentFolders, shortenHome, spawnOutcome, spawnParams } from "./newSessionModel";
 
 const b64 = (v: unknown) => btoa(JSON.stringify(v));
 const machine = (id: string, over: Partial<MachineRow> & { meta?: unknown } = {}): MachineRow => ({
@@ -101,4 +101,22 @@ describe("spawn", () => {
         expect(spawnOutcome({ type: "error", errorCode: "X", errorMessage: "no such agent" })).toEqual({ kind: "error", message: "no such agent" });
         expect(spawnOutcome({ type: "success" })).toEqual({ kind: "error", message: "" });
     });
+});
+
+it("discovers models in the selected backend, profile and working folder", () => {
+    expect(probeModelsRequest("opencode", "/work", "demo")).toEqual({
+        id: "cli.opencode", method: "probeModels",
+        params: { cwd: "/work", profileId: "demo", backendTarget: { kind: "builtInAgent", agentId: "opencode" } },
+    });
+    const model = { id: "opencode/flash-free", name: "Flash" };
+    const result = { availableModels: [null, model, { id: 1 }] };
+    expect(probedModels({ ok: true, result })).toEqual({ models: [model], supportsFreeform: false });
+    expect(probedModels({ ok: false, result })).toBeNull();
+    expect(probedModels({ ok: true, result: { availableModels: [{ id: "default", name: "Default" }] } })).toBeNull();
+});
+
+it("spawns with the full model id and timestamp even without a prompt", () => {
+    const modelId = "openrouter/deepseek/deepseek-v4.1-flash";
+    expect(spawnParams({ agentId: "opencode", modelId, directory: "/work", permissionMode: "default", approveNewDirectory: false, firstInput: null, now: 7, nonce: "n" }))
+        .toMatchObject({ modelId, modelUpdatedAt: 7 });
 });
