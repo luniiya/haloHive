@@ -5,8 +5,9 @@ import { palette, parts } from "./deepseekParts.json";
 // columns on either side leave room for the tail in a 16-pixel square.
 function compose(pose: Pose, step: number, facing: Facing): PixelMap {
     const walking = pose === "walk";
-    const back = walking && facing === "up";
-    const side = walking && (facing === "left" || facing === "right");
+    const turning = walking || pose === "idle";
+    const back = turning && facing === "up";
+    const side = turning && (facing === "left" || facing === "right");
     const work = pose === "work";
     const sleep = pose === "sleep";
     const swing = step % 2 === 0;

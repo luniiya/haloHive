@@ -23,7 +23,7 @@ export type Head = {
     /** The middle of each eye that shows. Unknown on a pack's own art. */
     eyes?: { x: readonly number[]; y: number };
 };
-/** `facing` only matters to a walk, and only to chibis that are drawn from more than the front. */
+/** `facing` only matters to chibis that are drawn from more than the front. */
 export type Chibi = {
     palette: Record<string, Ink>;
     frame: (pose: Pose, step: number, facing?: Facing) => PixelMap;
@@ -155,11 +155,18 @@ const codex: Chibi = {
     frame(pose, step, facing = "down") {
         if (pose === "sleep") return edit(CODEX, codexFace(["DBKKKKKKKKKKKKBD", "DBKKccKKKKccKKBD", "DBKKKKKKKKKKKKBD"]));
         if (pose === "work") {
+            if (facing === "up") {
+                const back = CODEX_BACK.map((row) => row.replaceAll("s", "B"));
+                return step % 2 ? edit(back, { 13: ".DBDBBBBBBBBDBD.", 14: "DBBDBBBBBBBBDBBD" }) : back;
+            }
             const face = edit(CODEX, codexFace(["DBKKKcKKKKcKKKBD", "DBKKKcKKKKcKKKBD", "DBKKKcKKKKcKKKBD"]));
             return step % 2 ? edit(face, { 13: ".DBDBBBBBBBBDBD.", 14: "DBBDBsBssBBBDBBD" }) : face;
         }
         if (pose === "walk") return codexWalk(step, facing);
-        return CODEX;
+        if (!facing || facing === "down") return CODEX;
+        if (facing === "up") return CODEX_BACK.map((row) => row.replaceAll("s", "B"));
+        if (facing === "right") return CODEX_SIDE;
+        return CODEX_SIDE.map((row) => [...row].reverse().join(""));
     },
 };
 
@@ -386,7 +393,12 @@ const opencode: Chibi = {
             const typing = edit(OPENCODE, { 9: code.replace(/^./, "k").replace(/.$/, "k") });
             return step % 2 ? edit(typing, { 8: "kkhsiiiiiiiisgkk", 9: code.replace(/^../, "ks").replace(/..$/, "gk"), 10: "kkhsiiiiiiiisgkk", 11: ".khssssssssssgk." }) : typing;
         }
-        if (pose === "idle" && step % 8 === 7) return edit(OPENCODE, { 4: ".khsKKKKKKKKsgk.", 6: ".khsKKKKKKKKsgk." }); // blink
+        if (pose === "idle") {
+            if (facing === "up") return [...OPENCODE_SIDES.back, ...OPENCODE_FEET];
+            if (facing === "right") return [...OPENCODE_SIDES.side, ...OPENCODE_FEET];
+            if (facing === "left") return mirror([...OPENCODE_SIDES.side, ...OPENCODE_FEET]);
+            if (step % 8 === 7) return edit(OPENCODE, { 4: ".khsKKKKKKKKsgk.", 6: ".khsKKKKKKKKsgk." }); // blink
+        }
         return OPENCODE;
     },
 };
