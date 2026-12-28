@@ -28,6 +28,12 @@ export const IconSettings = (p: P) => (
         <circle cx="8" cy="17" r="2" />
     </svg>
 );
+export const IconHourglass = (p: P) => (
+    <svg {...base(p)}>
+        <path d="M6 3.5h12M6 20.5h12" />
+        <path d="M7.5 3.5v3.4a2 2 0 0 0 .6 1.4L12 12l3.9-3.7a2 2 0 0 0 .6-1.4V3.5M7.5 20.5v-3.4a2 2 0 0 1 .6-1.4L12 12l3.9 3.7a2 2 0 0 1 .6 1.4v3.4" />
+    </svg>
+);
 export const IconSignOut = (p: P) => (
     <svg {...base(p)}>
         <path d="M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14" />

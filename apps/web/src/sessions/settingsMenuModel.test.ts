@@ -8,8 +8,8 @@ describe("menuGroups", () => {
     it("lists every group in order, admin row only for admins", () => {
         const all = menuGroups("", { isAdmin: false, texts });
         expect(all.map((g) => g.group)).toEqual(["account", "general", "agents", "sessions", "system"]);
-        expect(all[0]?.items.map((c) => c.id)).toEqual(["account", "machines"]);
-        expect(menuGroups("", { isAdmin: true, texts })[0]?.items.map((c) => c.id)).toEqual(["account", "admin", "machines"]);
+        expect(all[0]?.items.map((c) => c.id)).toEqual(["account", "machines", "stats"]);
+        expect(menuGroups("", { isAdmin: true, texts })[0]?.items.map((c) => c.id)).toEqual(["account", "admin", "machines", "stats"]);
     });
 
     it("filters rows by the texts of their page and drops empty groups", () => {

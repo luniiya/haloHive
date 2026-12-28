@@ -5,6 +5,8 @@ export function backTarget(path: string): string {
     const parts = path.split("/").filter(Boolean);
     const [top, second, third] = parts;
     if (top === "direct") return "/new";
+    // phones open Statistics from Settings
+    if (top === "stats") return "/settings";
     if (top === "settings") {
         if (second === "agent" && third) return "/settings/agents";
         return parts.length > 1 ? "/settings" : "/";

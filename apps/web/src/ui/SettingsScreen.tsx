@@ -5,7 +5,7 @@ import { t, type MessageKey } from "@/i18n";
 import { menuGroups, type SettingsCategoryId, type SettingsGroup } from "@/sessions/settingsMenuModel";
 import { useStore } from "@/store/store";
 import { actionsSearchTexts } from "./ActionsSettingsScreen";
-import { IconAgents, IconBack, IconBell, IconBolt, IconBrain, IconBug, IconChat, IconChevron, IconClock, IconGauge, IconHive, IconKey, IconList, IconLock, IconLog, IconMachine, IconPalette, IconPlug, IconPulse, IconShield, IconTerminal, IconUser } from "./icons";
+import { IconAgents, IconBack, IconBell, IconBolt, IconBrain, IconBug, IconChat, IconChevron, IconClock, IconGauge, IconHive, IconHourglass, IconKey, IconList, IconLock, IconLog, IconMachine, IconPalette, IconPlug, IconPulse, IconShield, IconTerminal, IconUser } from "./icons";
 import { notificationsSearchTexts } from "./NotificationsSettingsScreen";
 import { SearchField } from "./SearchField";
 import { profilesSearchTexts } from "./ProfilesSettingsScreen";
@@ -28,6 +28,7 @@ const ROWS: Partial<Record<SettingsCategoryId, Row>> = {
     account: { title: "account", hint: "accountHint", icon: IconUser, texts: accountSearchTexts },
     admin: { title: "serverAdmin", hint: "serverAdminHint", icon: IconLock },
     machines: { title: "machines", hint: "machinesHint", icon: IconMachine },
+    stats: { title: "statsTitle", hint: "statsLinkHint", icon: IconHourglass },
     appearance: { title: "appearance", hint: "appearanceHint", icon: IconPalette, texts: appearanceSearchTexts },
     bugs: { title: "bugsTitle", hint: "bugsHint", icon: IconBug, texts: bugsSearchTexts },
     hive: { title: "officeTitle", hint: "officeHint", icon: IconHive, texts: hiveSearchTexts },
