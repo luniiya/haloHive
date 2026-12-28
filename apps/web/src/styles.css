@@ -6757,7 +6757,6 @@ body[data-office-editing] .phone-nav {
 }
 .change-row[aria-current="true"] {
     background: color-mix(in srgb, var(--syn-function) 11%, transparent);
-    box-shadow: inset 3px 0 var(--syn-function);
 }
 .commit-diff {
     min-height: 0;
