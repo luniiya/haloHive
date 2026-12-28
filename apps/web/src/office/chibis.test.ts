@@ -46,6 +46,17 @@ describe("chibis", () => {
             }
         });
 
+        it.each(all)("keeps its feet small and tucked under the body headed %s", (facing) => {
+            const body = facing === "left" || facing === "right" ? [3, 12] : [2, 13];
+            for (const f of walk(facing)) {
+                for (const foot of feet(f).match(/[^.]+/g)!) expect(foot.length).toBeLessThanOrEqual(3);
+                for (const row of f.slice(-2)) {
+                    expect(row.search(/[^.]/)).toBeGreaterThanOrEqual(body[0]!);
+                    expect(row.length - 1 - [...row].reverse().join("").search(/[^.]/)).toBeLessThanOrEqual(body[1]!);
+                }
+            }
+        });
+
         it("lifts one foot, then the other", () => {
             const [, left, , right] = walk("down").map(feet);
             expect(left!.slice(8)).toBe("........");
