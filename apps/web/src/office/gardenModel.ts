@@ -2,7 +2,7 @@
 // gingham-pastel sky with its smiling sun and floating particles; by night its space theme. Pure shapes and pixel maps live here.
 
 import type { PixelMap } from "./chibis";
-import { tileAt, TILE, VOID, type Layout } from "./officeModel";
+import { tileAt, TILE, VOID, wallRises, type Layout } from "./officeModel";
 import { hash2 } from "./outsideModel";
 
 /** One round puff of the cloud under the room, in room art pixels. */
@@ -11,7 +11,7 @@ export type Puff = { x: number; y: number; r: number };
 /** The cloud around the office, for any room shape: puffs along every side that faces open sky, fatter underneath
  *  (it holds the room up) with a second row under the lowest edges. */
 export function cloudPuffs(l: Layout): Puff[] {
-    const solid = (c: number, r: number) => tileAt(l, c, r) !== VOID;
+    const solid = (c: number, r: number) => tileAt(l, c, r) !== VOID || wallRises(l, c, r);
     const out: Puff[] = [];
     // [towards the neighbour, where the edge's middle is, smallest radius]
     const sides: [number, number, number, number, number][] = [

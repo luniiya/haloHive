@@ -2,7 +2,7 @@
 
 import type { PixelMap } from "./chibis";
 import { HALO, cloudPuffs, FLOATIES, FLOATY_COLORS, floatyAt, RIBBON_COLORS, ribbonWisps, SEAL, SEAL_INK, SUN } from "./gardenModel";
-import { tileAt, TILE, VOID, type Layout } from "./officeModel";
+import { tileAt, TILE, VOID, wallRises, type Layout } from "./officeModel";
 import { hash2 } from "./outsideModel";
 import { canvas, Painter, type Sprite } from "./paint";
 import { mixHex, type Sky } from "./skyModel";
@@ -181,6 +181,6 @@ export function renderCloud(layout: Layout, night: boolean): Sprite {
     layer(-2, -3, body);
     layer(-9, -7, light);
     // nothing behind the room itself: its windows are see-through and should show sky
-    for (let r = 0; r < layout.rows; r++) for (let c = 0; c < layout.cols; c++) if (tileAt(layout, c, r) !== VOID) g.clearRect(c * TILE + CLOUD_PAD, r * TILE + CLOUD_PAD, TILE, TILE);
+    for (let r = 0; r < layout.rows; r++) for (let c = 0; c < layout.cols; c++) if (tileAt(layout, c, r) !== VOID || wallRises(layout, c, r)) g.clearRect(c * TILE + CLOUD_PAD, r * TILE + CLOUD_PAD, TILE, TILE);
     return { img: c, w, h };
 }

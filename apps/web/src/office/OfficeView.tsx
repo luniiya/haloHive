@@ -53,12 +53,12 @@ import { PUFF_MS, puffAt, wroteRecently, zzzAt, type ToolPuff } from "./particle
 import { bedSpot, lieOn, roomFor, tuckIn } from "./cozySleep";
 import { breathAt, isAsleep } from "./sleepModel";
 import { deskAtTile, deskTagText } from "./deskConfigModel";
-import { canRemoveItem, counterAt, escapeStep, fits, itemAtPoint, itemsOn, lineTiles, moveItem, paintTile, placeItem, problemsOf, reframe, RISE, removeItem, canRotate, rotateItem, setCounterFinish, setDeskChair, setDeskProject, setEntryDoor } from "./editorModel";
+import { canRemoveItem, counterAt, escapeStep, fits, itemAtPoint, itemsOn, lineTiles, moveItem, paintTile, placeItem, problemsOf, reframe, RISE, removeItem, rowAt, canRotate, rotateItem, setCounterFinish, setDeskChair, setDeskProject, setEntryDoor } from "./editorModel";
 import { OfficeDeskPanel, OfficeEmptyPanel } from "./OfficeDeskPanel";
 import { OfficeDoorPanel } from "./OfficeDoorPanel";
 import { OfficeItemPanel } from "./OfficeItemPanel";
 import { OfficeEditBar, type Tool } from "./OfficeEditBar";
-import { blockedGrid, doorFloorPoint, entryDoor, FLOOR_WORK, FOOTPRINT, isDeskKind, isDoorKind, isFloorTile, itemBottom, layerOf, placedChair, seatsOf, sizeOf, TILE, tileAt, VOID, WALL, type ChairKind, type CounterFinish, type Item, type ItemKind, type Layout, standsOn } from "./officeModel";
+import { blockedGrid, doorFloorPoint, entryDoor, FLOOR_WORK, FOOTPRINT, isDeskKind, isDoorKind, isFloorTile, itemBottom, layerOf, placedChair, seatsOf, sizeOf, TILE, tileAt, VOID, WALL, wallRises, type ChairKind, type CounterFinish, type Item, type ItemKind, type Layout, standsOn } from "./officeModel";
 import { officeLayout, withOfficeLayout, withOfficeStyle } from "./officeSettingsModel";
 import { OUTSIDE_VIEW_PAD } from "./outsideModel";
 import { OutsideRenderer } from "./outsideRender";
@@ -1325,7 +1325,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     function drawEditOverlay(g: CanvasRenderingContext2D, l: Layout, selected: string | null, problems: ReturnType<typeof problemsOf>, gh: Ghost | null, cg: ChairGhost | null) {
         const px = 1 / scale; // one device pixel
         g.fillStyle = "rgba(127, 127, 140, 0.16)";
-        for (let r = 0; r < l.rows; r++) for (let c = 0; c < l.cols; c++) if (tileAt(l, c, r) === VOID) g.fillRect(c * TILE, r * TILE, TILE, TILE);
+        for (let r = 0; r < l.rows; r++) for (let c = 0; c < l.cols; c++) if (tileAt(l, c, r) === VOID && !wallRises(l, c, r)) g.fillRect(c * TILE, r * TILE, TILE, TILE);
         g.fillStyle = "rgba(0, 0, 0, 0.14)";
         for (let c = 1; c < l.cols; c++) g.fillRect(c * TILE, 0, px, l.rows * TILE);
         for (let r = 1; r < l.rows; r++) g.fillRect(0, r * TILE, l.cols * TILE, px);
@@ -1368,7 +1368,9 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 chairGhost.current = null;
                 return;
             }
-            const { col, row } = to(e);
+            const at = to(e);
+            const { col } = at;
+            const row = tl.kind === "place" ? rowAt(d, tl.item, col, at.row) : at.row;
             if (tl.kind === "place") {
                 chairGhost.current = null;
                 ghost.current = { kind: tl.item, col, row, ok: fits(d, tl.item, col, row), finish: tl.finish, skin: tl.skin };

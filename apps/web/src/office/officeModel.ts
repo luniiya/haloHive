@@ -61,7 +61,7 @@ export const chairOf = (it: Pick<Item, "kind" | "chair">): ChairKind | null => (
 
 export const isDoorKind = (kind: ItemKind): boolean => kind === "door" || kind === "elevator";
 
-/** Tiles an item covers. Wall items sit on wall tiles and block nothing; `onCounter` items stand on a kitchen counter. */
+/** Tiles an item covers. Wall items hang on a wall's face (two tiles tall, also on a wall one tile deep) and block nothing; `onCounter` items stand on a kitchen counter. */
 export const FOOTPRINT: Record<ItemKind, { w: number; h: number; onWall?: boolean; onCounter?: boolean }> = {
     desk: { w: 2, h: 2 },
     itDesk: { w: 2, h: 2 },
@@ -163,6 +163,14 @@ export type Area = "work" | "rest";
 export type Layout = { cols: number; rows: number; tiles: Tile[]; items: Item[] };
 
 export const tileAt = (l: Layout, col: number, row: number): Tile => (col < 0 || row < 0 || col >= l.cols || row >= l.rows ? VOID : (l.tiles[row * l.cols + col] ?? VOID));
+
+/** Whether an empty tile is covered by the back wall below it: a wall's face is two tiles tall, so it rises over the open
+ *  air behind it. The rest of that run of wall (its corners) comes up along with the face, which keeps the roofline flat. */
+export function wallRises(l: Layout, col: number, row: number): boolean {
+    if (tileAt(l, col, row) !== VOID) return false;
+    for (const dir of [1, -1]) for (let c = col; isWallTile(tileAt(l, c, row + 1)); c += dir) if (isFloorTile(tileAt(l, c, row + 2))) return true;
+    return false;
+}
 
 /** Where an agent sits, in tile units (fractions allowed: a desk seat is in its middle). `front` = drawn over its
  *  furniture, `behind` = the furniture hides it. `project` = the desk's project (null: anyone's).

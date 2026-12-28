@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { canRemoveItem, escapeStep, fits, itemAt, itemAtPoint, lineTiles, MAX_SPAN, MIN_SIZE, moveItem, paintTile, parseLayout, placeItem, problemsOf, reframe, removeItem, rotateItem, setCounterFinish, setDeskChair, setDeskProject, setEntryDoor } from "./editorModel";
-import { sizeOf, blockedGrid, chairOf, defaultLayout, entryDoor, FLOOR_REST, FLOOR_WORK, GLASS_WALL, seatsOf, tileAt, VOID, WALL } from "./officeModel";
+import { canRemoveItem, escapeStep, fits, itemAt, itemAtPoint, lineTiles, MAX_SPAN, MIN_SIZE, moveItem, paintTile, parseLayout, placeItem, problemsOf, reframe, removeItem, rotateItem, rowAt, setCounterFinish, setDeskChair, setDeskProject, setEntryDoor } from "./editorModel";
+import { sizeOf, blockedGrid, FOOTPRINT, layerOf, chairOf, defaultLayout, entryDoor, FLOOR_REST, FLOOR_WORK, GLASS_WALL, seatsOf, tileAt, VOID, WALL, wallRises, type ItemKind, type Layout } from "./officeModel";
 
 const l = defaultLayout();
 const desk = l.items.find((i) => i.kind === "desk")!; // at (2, 3)
@@ -46,6 +46,71 @@ describe("placing furniture", () => {
         const switched = setEntryDoor(withElev, elev!.id);
         expect(entryDoor(switched)?.id).toBe(elev!.id);
         expect(switched.items.find((i) => i.id === door.id)?.entry).toBeUndefined();
+    });
+});
+
+describe("hanging things on a wall one tile deep", () => {
+    // open air in rows 0..1, the back wall in row 2, floor, the front wall in row 7
+    const room = (wall = WALL): Layout => ({
+        cols: 8,
+        rows: 8,
+        tiles: Array.from({ length: 64 }, (_, i) => {
+            const [c, r] = [i % 8, Math.floor(i / 8)];
+            return r < 2 ? VOID : r === 2 ? wall : r === 7 || c === 0 || c === 7 ? WALL : FLOOR_WORK;
+        }),
+        items: [],
+    });
+    const hung = (Object.keys(FOOTPRINT) as ItemKind[]).filter((kind) => layerOf(kind) === "wall");
+
+    it.each(hung)("%s goes on the back wall with nothing above it, and nowhere else", (kind) => {
+        for (const wall of [WALL, GLASS_WALL]) {
+            const l = room(wall);
+            expect(fits(l, kind, 3, 1)).toBe(true);
+            expect(placeItem(l, kind, 3, 1).items).toHaveLength(1);
+        }
+        const l = room();
+        expect(fits(l, kind, 3, 0)).toBe(false); // open air
+        expect(fits(l, kind, 3, 2)).toBe(false); // half on the floor
+        expect(fits(l, kind, 3, 4)).toBe(false); // mid-floor
+        expect(fits(l, kind, 3, 6)).toBe(false); // the front wall shows no face
+        expect(fits(l, kind, 0, 1)).toBe(false); // nor does a corner
+        expect(fits(l, kind, 7, 1)).toBe(false);
+        expect(fits(placeItem(l, kind, 3, 1), kind, 3, 1)).toBe(false); // taken
+    });
+    it("hangs on an inner wall one tile deep, over the floor behind it", () => {
+        let l = room();
+        for (let c = 1; c < 7; c++) l = paintTile(l, c, 5, WALL);
+        for (const kind of hung) expect(fits(l, kind, 3, 4), kind).toBe(true);
+    });
+    it("also takes the wall's foot as the place pointed at", () => {
+        const l = room();
+        expect([0, 1, 2, 3].map((row) => rowAt(l, "clock", 3, row))).toEqual([0, 1, 1, 3]);
+        expect(rowAt(l, "plant", 3, 3)).toBe(3);
+    });
+    it("lets the wall above be erased, but not the wall itself or the floor that shows its face", () => {
+        const bumped = placeItem(paintTile(room(), 3, 1, WALL), "clock", 3, 1);
+        const flat = paintTile(bumped, 3, 1, VOID);
+        expect(tileAt(flat, 3, 1)).toBe(VOID);
+        expect(paintTile(flat, 3, 2, VOID)).toBe(flat);
+        expect(paintTile(flat, 3, 3, VOID)).toBe(flat);
+        expect(tileAt(paintTile(flat, 3, 3, FLOOR_REST), 3, 3)).toBe(FLOOR_REST);
+    });
+    it("knows which open tiles the wall rises over, corners included", () => {
+        const l = room();
+        for (let c = 0; c < 8; c++) expect([0, 1, 2].map((r) => wallRises(l, c, r))).toEqual([false, true, false]);
+        expect(wallRises({ ...l, tiles: l.tiles.map((t) => (t === FLOOR_WORK ? VOID : t)) }, 3, 1)).toBe(false);
+    });
+    it("keeps the whole face when the room is cropped, with or without anything on it", () => {
+        const bare = reframe(room(), 0).layout;
+        expect([bare.rows, tileAt(bare, 3, 0), tileAt(bare, 3, 1)]).toEqual([7, VOID, WALL]);
+        expect(reframe(bare, 0).layout).toBe(bare);
+        const l = reframe(placeItem(room(), "elevator", 3, 1), 0).layout;
+        expect(l.items[0]).toMatchObject({ col: 3, row: 0 });
+        expect(parseLayout(JSON.parse(JSON.stringify(l)))).toEqual(l);
+        expect(problemsOf(l)).toEqual([]);
+        // already cut off at the top edge: the row comes back
+        const cut = { ...bare, rows: 6, tiles: bare.tiles.slice(8) };
+        expect(reframe(cut, 0).layout).toEqual(bare);
     });
 });
 
@@ -124,7 +189,7 @@ describe("painting", () => {
     });
     it("never paints out from under furniture", () => {
         expect(paintTile(l, 3, 4, WALL)).toBe(l); // under a desk
-        expect(paintTile(l, 12, 0, FLOOR_WORK)).toBe(l); // the door's wall
+        expect(paintTile(l, 12, 1, FLOOR_WORK)).toBe(l); // the door's wall
         expect(paintTile(l, 12, 2, WALL)).toBe(l); // the door's way in
         expect(paintTile(l, 3, 4, FLOOR_REST)).not.toBe(l); // a floor kind is fine
     });

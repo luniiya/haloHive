@@ -2,7 +2,7 @@
 // move and remove furniture, give desks a project, and check that everyone can still walk from the door to every seat. Pure, so it can
 // be tested; every edit returns a new layout, or the same one when the edit isn't allowed.
 
-import { FLOOR_KITCHEN, isFloorTile, isWallTile, TILE_MAX, approachTile, blockedGrid, DEFAULT_CHAIR, doorTile, entryDoor, findPath, FLOOR_WORK, FOOTPRINT, sizeOf, isChairKind, isCounterFinish, isDeskKind, isSkin, isDoorKind, layerOf, placedChair, seatsOf, tileAt, TURNS, rotOf, VOID, WALL, type ChairKind, type CounterFinish, type Item, type ItemKind, type ItemLayer, type Layout, type Tile } from "./officeModel";
+import { FLOOR_KITCHEN, isFloorTile, isWallTile, TILE_MAX, approachTile, blockedGrid, DEFAULT_CHAIR, doorTile, entryDoor, findPath, FLOOR_WORK, FOOTPRINT, sizeOf, isChairKind, isCounterFinish, isDeskKind, isSkin, isDoorKind, layerOf, placedChair, seatsOf, tileAt, TURNS, rotOf, VOID, WALL, wallRises, type ChairKind, type CounterFinish, type Item, type ItemKind, type ItemLayer, type Layout, type Tile } from "./officeModel";
 
 export const MIN_SIZE = 6;
 
@@ -27,16 +27,28 @@ const overlaps = (a: Pick<Item, "kind" | "col" | "row" | "rot">, b: Pick<Item, "
 /** Kitchen things only stand on kitchen floor. */
 const KITCHEN_ONLY: readonly ItemKind[] = ["fridge", "vending", "boba", "coffee", "snackTable", "toaster", "microwave", "counter", "espresso", "mugs", "pastries"];
 
-/** Whether an item of `kind` fits at (col, row): wall items on wall (doors/elevators also need floor below every
+/** Whether a wall item covering column `c` down to row `foot` has wall behind it. Its foot is on a wall tile; what is above
+ *  is wall too, or covered by the face of that tile, which shows (two tiles tall) wherever there is floor in front. */
+function hangs(l: Layout, c: number, top: number, foot: number): boolean {
+    if (!isWallTile(tileAt(l, c, foot))) return false;
+    if (isFloorTile(tileAt(l, c, foot + 1))) return true;
+    for (let r = top; r < foot; r++) if (!isWallTile(tileAt(l, c, r))) return false;
+    return true;
+}
+
+/** Whether an item of `kind` fits at (col, row): wall items on a wall's face (doors/elevators also need floor below every
  *  column of their opening), the rest on floor, never on top of another item of the same layer. Kitchen appliances
  *  go on a counter, or on free floor (they bring a counter with them, see `withCounters`). */
 export function fits(l: Layout, kind: ItemKind, col: number, row: number, ignore?: string, rot = 0): boolean {
     const f = sizeOf({ kind, rot });
-    const onWall = !!f.onWall;
     const kitchen = KITCHEN_ONLY.includes(kind);
-    for (const [c, r] of cells(kind, col, row, rot)) {
-        const t = tileAt(l, c, r);
-        if (onWall ? !isWallTile(t) : kitchen ? t !== FLOOR_KITCHEN : !isFloorTile(t)) return false;
+    if (f.onWall) {
+        for (let c = col; c < col + f.w; c++) if (!hangs(l, c, row, row + f.h - 1)) return false;
+    } else {
+        for (const [c, r] of cells(kind, col, row, rot)) {
+            const t = tileAt(l, c, r);
+            if (kitchen ? t !== FLOOR_KITCHEN : !isFloorTile(t)) return false;
+        }
     }
     if (isDoorKind(kind)) {
         for (let c = col; c < col + f.w; c++) if (!isFloorTile(tileAt(l, c, row + f.h))) return false;
@@ -45,6 +57,12 @@ export function fits(l: Layout, kind: ItemKind, col: number, row: number, ignore
     return !l.items.some(
         (it) => it.id !== ignore && (layerOf(it.kind) === layer || (layer === "counter" && layerOf(it.kind) === "floor" && it.kind !== "counter")) && overlaps(it, { kind, col, row, rot }),
     );
+}
+
+/** The row an item goes to when (col, row) is pointed at: a wall item also hangs when the pointer is on the wall's foot. */
+export function rowAt(l: Layout, kind: ItemKind, col: number, row: number): number {
+    const up = row - FOOTPRINT[kind].h + 1;
+    return layerOf(kind) === "wall" && !fits(l, kind, col, row) && fits(l, kind, col, up) ? up : row;
 }
 
 /** The counter on a tile. */
@@ -196,7 +214,7 @@ export function paintTile(l: Layout, col: number, row: number, tile: Tile): Layo
     const touched = l.items.filter(
         (it) =>
             cells(it.kind, it.col, it.row, rotOf(it)).some(([c, r]) => c === col && r === row) ||
-            (isDoorKind(it.kind) && row === it.row + FOOTPRINT[it.kind].h && col >= it.col && col < it.col + FOOTPRINT[it.kind].w),
+            (layerOf(it.kind) === "wall" && row === it.row + FOOTPRINT[it.kind].h && col >= it.col && col < it.col + FOOTPRINT[it.kind].w),
     );
     return touched.every((it) => fits(next, it.kind, it.col, it.row, it.id, rotOf(it))) ? next : l;
 }
@@ -212,11 +230,12 @@ export function lineTiles(a: { col: number; row: number }, b: { col: number; row
 /** Furthest the room can grow on each axis (tiles). Meant to never get in the way: a safety cap, not a size. */
 export const MAX_SPAN = 256;
 
-/** The tiles in use (anything that isn't empty, plus all furniture), as [c0, r0, c1, r1) or null for an empty room. */
+/** The tiles in use (anything that isn't empty, the faces of the back walls, plus all furniture), as [c0, r0, c1, r1) or null for an empty room. */
 export function contentBounds(l: Layout): [number, number, number, number] | null {
     let [c0, r0, c1, r1] = [Infinity, Infinity, -Infinity, -Infinity];
     const add = (c: number, r: number) => ([c0, r0, c1, r1] = [Math.min(c0, c), Math.min(r0, r), Math.max(c1, c + 1), Math.max(r1, r + 1)]);
-    for (let r = 0; r < l.rows; r++) for (let c = 0; c < l.cols; c++) if (tileAt(l, c, r) !== VOID) add(c, r);
+    // from -1: the face of a wall in the top row sticks out over it
+    for (let r = -1; r < l.rows; r++) for (let c = 0; c < l.cols; c++) if (tileAt(l, c, r) !== VOID || wallRises(l, c, r)) add(c, r);
     for (const it of l.items) for (const [c, r] of cells(it.kind, it.col, it.row)) add(c, r);
     return c0 === Infinity ? null : [c0, r0, c1, r1];
 }
