@@ -7,6 +7,20 @@ export type PixelMap = readonly string[];
 export type Ink = string | ((x: number, y: number, w: number, h: number) => string);
 /** Which way a walking agent is headed on screen. */
 export type Facing = "left" | "right" | "up" | "down";
+type Spot = readonly [x: number, y: number];
+/** Where things are worn. Rows count down from the top of the head, so they follow it when a walk bobs. */
+export type Head = {
+    /** The middle of the crown. */
+    top: Spot;
+    /** Where something grows, if not in the middle: a whale has its blowhole there. */
+    tuft?: Spot;
+    /** The outer foot of a left and a right ear. */
+    ears: readonly [Spot, Spot];
+    /** Where a bow or a clip is pinned. */
+    pin: Spot;
+    /** The middle of each eye that shows. Unknown on a pack's own art. */
+    eyes?: { x: readonly number[]; y: number };
+};
 /** `facing` only matters to a walk, and only to chibis that are drawn from more than the front. */
 export type Chibi = {
     palette: Record<string, Ink>;
@@ -17,6 +31,10 @@ export type Chibi = {
     chin: number;
     /** Rows of a work frame that are over the head, not part of it: hats sit below them. */
     above?: number;
+    /** `side` is headed right, for the chibis that turn when they walk. The others always show their front. */
+    head: { front: Head; side?: Head };
+    /** Dark or busy around the eyes, where glasses need a bright rim to show. */
+    brightRims?: boolean;
 };
 
 /** Replaces rows of a map (row index -> new row). */
@@ -37,6 +55,7 @@ const CLAUDE: PixelMap = [
     "...O.O....O.O...",
 ];
 const claude: Chibi = {
+    head: { front: { top: [7, 0], ears: [[3, 0], [12, 0]], pin: [11, 0], eyes: { x: [4, 11], y: 3 } } },
     chin: 6,
     palette: { o: "#d97757", O: "#bf6343", x: "#2b1a14" },
     frame(pose, step) {
@@ -120,6 +139,11 @@ function codexWalk(step: number, facing: Facing): PixelMap {
     return facing === "left" ? frame.map((row) => [...row].reverse().join("")) : frame;
 }
 const codex: Chibi = {
+    head: {
+        front: { top: [7, 1], ears: [[1, 2], [14, 2]], pin: [12, 1], eyes: { x: [4, 11], y: 7 } },
+        side: { top: [7, 1], ears: [[1, 2], [14, 2]], pin: [4, 1], eyes: { x: [7, 11], y: 7 } },
+    },
+    brightRims: true,
     chin: 11,
     // four steps in the time the others take for two
     walkMs: 125,
@@ -163,6 +187,8 @@ function rainbow(x: number, y: number, w: number, h: number): string {
     return u < 0.35 ? "#c8e03a" : "#3fb86f";
 }
 const agy: Chibi = {
+    head: { front: { top: [11, 1], tuft: [12, 0], ears: [[5, 4], [13, 2]], pin: [12, 2], eyes: { x: [6, 10], y: 6 } } },
+    brightRims: true,
     chin: 11,
     palette: { k: "#1c1c22", F: rainbow },
     frame(pose, step) {
@@ -189,6 +215,8 @@ const GROK: PixelMap = [
     "....gggggg....",
 ];
 const grok: Chibi = {
+    head: { front: { top: [6, 0], ears: [[2, 1], [10, 1]], pin: [3, 1], eyes: { x: [7, 11], y: 4 } } },
+    brightRims: true,
     chin: 8,
     palette: { k: "#0d0d10", g: "#3b3b46", w: "#ffffff" },
     frame(pose, step) {
@@ -219,6 +247,8 @@ function pearl(_x: number, y: number, _w: number, h: number): string {
     return v < 0.3 ? "#f6f2ff" : v < 0.55 ? "#e4ddff" : v < 0.75 ? "#c4e8f8" : "#93dfee";
 }
 const copilot: Chibi = {
+    head: { front: { top: [6, 0], ears: [[2, 1], [11, 1]], pin: [11, 1], eyes: { x: [4, 10], y: 6 } } },
+    brightRims: true,
     chin: 10,
     palette: { o: "#9aa6d6", F: pearl, k: "#1b1a2c", w: "#ffffff" },
     frame(pose, step) {
@@ -248,6 +278,7 @@ const QWEN: PixelMap = [
     "..oBBo....oBBo..",
 ];
 const qwen: Chibi = {
+    head: { front: { top: [7, 1], ears: [[1, 1], [14, 1]], pin: [12, 1], eyes: { x: [4, 11], y: 5 } } },
     chin: 10,
     palette: { o: "#4a3221", b: "#a87a52", B: "#8a6040", m: "#d1ab82", n: "#3a2618", e: "#2a1a10", w: "#ffffff", p: "#5b3fd1", P: "#8f7bf0" },
     frame(pose, step) {
@@ -334,6 +365,11 @@ const OPENCODE_LEGS: Legs = {
     ],
 };
 const opencode: Chibi = {
+    head: {
+        front: { top: [7, 0], ears: [[2, 0], [13, 0]], pin: [12, 0], eyes: { x: [5, 10], y: 5 } },
+        side: { top: [7, 0], ears: [[2, 0], [13, 0]], pin: [4, 0], eyes: { x: [8, 12], y: 5 } },
+    },
+    brightRims: true,
     chin: 8,
     walkMs: 125,
     palette: { k: "#24262d", h: "#f1f4f5", s: "#c9d0d4", g: "#98a2a9", G: "#737d85", K: "#14161b", i: "#4b545d", w: "#ffffff", e: "#7df3c4", E: "#3fae88" },
@@ -422,6 +458,11 @@ const SPOUT: readonly PixelMap[] = [
     ["....c.wwww.c....", "...c...cc...c...", "...w........w...", ".......cc......."],
 ];
 const deepseek: Chibi = {
+    head: {
+        front: { top: [7, 0], tuft: [4, 1], ears: [[3, 1], [12, 1]], pin: [12, 1], eyes: { x: [4, 11], y: 4 } },
+        side: { top: [9, 0], tuft: [8, 0], ears: [[6, 1], [13, 2]], pin: [7, 1], eyes: { x: [12], y: 4 } },
+    },
+    brightRims: true,
     chin: 8,
     walkMs: 125,
     above: SPOUT[0]!.length,
@@ -452,6 +493,7 @@ const BLOB: PixelMap = [
     "...kkkkkkkk...",
 ];
 const blob: Chibi = {
+    head: { front: { top: [6, 0], ears: [[3, 0], [10, 0]], pin: [10, 0], eyes: { x: [3, 10], y: 3 } } },
     chin: 6,
     palette: { k: "#6b6378", w: "#e9e4ef" },
     frame(pose) {

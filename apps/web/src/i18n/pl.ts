@@ -1070,4 +1070,13 @@ export const pl: Messages = {
     collectSucculent: "Mały sukulent",
     collectEnergy: "Energetyk",
     collectCrown: "Korona",
+    accessorySprout: "Mały kiełek",
+    accessoryStarClip: "Spinka z gwiazdką",
+    accessoryGlasses: "Okrągłe okulary",
+    accessoryBow: "Kokardka kawaii",
+    accessoryCatEars: "Kocie uszy",
+    accessoryHalo: "Mini aureola",
+    accessoryPutOn: "Załóż",
+    accessoryTakeOff: "Zdejmij",
+    accessoryReroll: "Wylosuj inny",
 };

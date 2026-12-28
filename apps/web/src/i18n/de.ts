@@ -1070,4 +1070,13 @@ export const de: Messages = {
     collectSucculent: "Mini-Sukkulente",
     collectEnergy: "Energy\u00addrink",
     collectCrown: "Krone",
+    accessorySprout: "Kleiner Spross",
+    accessoryStarClip: "Sternspange",
+    accessoryGlasses: "Runde Brille",
+    accessoryBow: "Kawaii-Schleife",
+    accessoryCatEars: "Katzenohren",
+    accessoryHalo: "Mini-Heiligenschein",
+    accessoryPutOn: "Anlegen",
+    accessoryTakeOff: "Ablegen",
+    accessoryReroll: "Neu auslosen",
 };

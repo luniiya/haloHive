@@ -2,6 +2,7 @@
 // Pure; `useInventory` keeps the bags in local storage.
 
 import type { MessageKey } from "@/i18n";
+import { parseWorn, type Worn } from "./accessoryModel";
 import type { Activity } from "./activityModel";
 import { lookOf, type Agent, type OfficeSession } from "./agentsModel";
 import type { ItemKind } from "./officeModel";
@@ -23,8 +24,8 @@ export const COLLECTIBLE_LABEL: Record<Collectible, MessageKey> = {
     crown: "collectCrown",
 };
 
-/** `got` = when each trigger last gave something; `at` = when the bag last changed. */
-export type Bag = { counts: Partial<Record<Collectible, number>>; held: Collectible | null; got: Partial<Record<Trigger, number>>; at: number };
+/** `got` = when each trigger last gave something; `at` = when the bag last changed; `accessory` = set once the owner changed it. */
+export type Bag = { counts: Partial<Record<Collectible, number>>; held: Collectible | null; got: Partial<Record<Trigger, number>>; at: number; accessory?: Worn };
 /** By session id. */
 export type Bags = Readonly<Record<string, Bag>>;
 /** What gave the item: a finished turn, or a visit to wherever that item comes from. */
@@ -152,7 +153,8 @@ export function parseBags(raw: string | null): Bags {
         if (!Object.keys(counts).length) continue;
         const got: Bag["got"] = {};
         for (const [trigger, at] of Object.entries(record(v.got))) if ((trigger === "turn" || isCollectible(trigger)) && isTime(at)) got[trigger] = at;
-        out[id] = { counts, held: isCollectible(v.held) && counts[v.held] ? v.held : null, got, at: isTime(v.at) ? v.at : 0 };
+        const accessory = parseWorn(v.accessory);
+        out[id] = { counts, held: isCollectible(v.held) && counts[v.held] ? v.held : null, got, at: isTime(v.at) ? v.at : 0, ...(accessory && { accessory }) };
     }
     return out;
 }

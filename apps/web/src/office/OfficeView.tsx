@@ -19,6 +19,8 @@ import { IconPencil } from "@/ui/icons";
 import { Dialog } from "@/ui/Dialog";
 import { PHONE, useMediaQuery } from "@/ui/useMediaQuery";
 import { loadPool, poolSignature, savePool } from "./agentPool";
+import { accessoryPixels, drawAccessory, inBed, outlinedHead, outlineOf, riseOver, seenHead } from "./accessoryArt";
+import { accessoryOf, outfit, previewAccessory, rerollAccessory, toggleAccessory } from "./accessoryModel";
 import { atDesk, type Activity } from "./activityModel";
 import { BEAT_MS, beatOf, goalsAt, replay, walk } from "./lifeModel";
 import { counterEdges } from "./counterModel";
@@ -420,6 +422,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     const [clock, setClock] = useState(() => Date.now());
     const quota = useQuotaMood(publicView, clock);
     const preview = useRef(previewSeason(window.location.search));
+    const accessoryPreview = useRef(previewAccessory(window.location.search));
     const pieces = useRef<{ key: string; sprite: ItemSprite | null } | null>(null);
     useEffect(() => {
         let timer = 0;
@@ -552,6 +555,8 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     // drawing: integer device-pixel scale so every art pixel stays square
     const wrap = useRef<HTMLDivElement>(null);
     const cv = useRef<HTMLCanvasElement>(null);
+    /** How far an accessory sticks out over its agent, by agent id: bubbles go above it. */
+    const rises = useRef(new Map<string, number>());
     const bubbleEls = useRef(new Map<string, HTMLElement>());
     const artW = layout.cols * TILE;
     const artH = layout.rows * TILE;
@@ -690,7 +695,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const el = bubbleEls.current.get(w.id);
                 if (!el) continue;
                 el.style.visibility = (w.wait ?? 0) > 0.12 || w.closing ? "hidden" : "";
-                const top = w.y * TILE - (packCharacter(kit, w, "idle", 0)?.h ?? chibiFor(lookOf(w)).frame("idle", 0).length) - 2;
+                const top = w.y * TILE - (packCharacter(kit, w, "idle", 0)?.h ?? chibiFor(lookOf(w)).frame("idle", 0).length) - (rises.current.get(w.id) ?? 0) - 2;
                 el.style.transform = `translate(${(w.x * TILE * scale) / dpr}px, ${(top * scale) / dpr}px) translate(-50%, -100%)`;
             }
         };
@@ -947,14 +952,34 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const bed = tucked && stateRef.current.dark ? shaded(tucked) : tucked;
                 const bedAt = couch && bed && bedSpot(couch, place, bed);
                 const head = bed && bedAt ? { x: bedAt.x + (lie === "left" ? 7 : lie === "right" ? bed.w - 7 : bed.w / 2), y: bedAt.y } : { x: w.x * TILE, y: w.y * TILE - sp.h };
+                const bag = a && inventory.latest.current[bagKey(a)];
+                const carried = bag?.held ?? null;
+                // the crown is worn, over whatever the season put there; hats are cut to the usual agents' heads
+                const crowned = carried === "crown" && !own;
+                const wears = a && accessoryOf(bagKey(a), bag);
+                const accessory = (a && accessoryPreview.current?.(as.indexOf(a))) ?? (wears && !wears.off ? wears.id : null);
+                const worn = outfit(accessory, own ? null : hatFor(season, w.id, new Date()), crowned);
+                const hat = own || bed ? null : worn.hat;
+                const seen = worn.accessory && (own ? outlinedHead(outlineOf(own)) : seenHead(chibi, chibi.frame(pose, beat % 8, facing), pose, facing));
+                /** The accessory, in the pixels of what is drawn. Glasses come off for a lie-down. */
+                const adorn = (step: number) => {
+                    if (!seen || !worn.accessory || (tucked && worn.accessory === "round_glasses")) return [];
+                    const px = accessoryPixels(worn.accessory, seen, step);
+                    return tucked && lie ? inBed(px, tucked, lie, sp.w) : px;
+                };
+                const adornment = adorn(reducedMotion.current ? 0 : tick);
+                const rise = riseOver(adorn(0), 0);
+                if (rise) rises.current.set(w.id, rise);
+                else rises.current.delete(w.id);
+                const wear = (left: number, top: number) => drawAccessory(g, adornment, Math.round(left), Math.round(top), stateRef.current.dark && worn.accessory !== "mini_halo");
                 // someone resting still gets the mail for the session it last worked on
                 const reads = sid ?? a?.lastSessionId;
                 if (reads && !w.closing && (sid || !heads.has(reads))) heads.set(reads, head);
                 // hidden during a comedy routine, whose props need the room over the head
                 const badge = pose === "work" && sid && s?.working && !bubbleEls.current.has(w.id) ? badgeAt(doings.activity[sid], wall) : null;
                 /** Everything else over the head moves up by this much, above the badge. */
-                const lifted = badge ? (BADGE_H * badgeSize()) / scale : 0;
-                if (badge) overhead.push(() => overText(g, tiny() ? "" : badge, head.x, head.y - 5, badgeSize(), 1, true, undefined, activityIcon(badge)));
+                const lifted = rise + (badge ? (BADGE_H * badgeSize()) / scale : 0);
+                if (badge) overhead.push(() => overText(g, tiny() ? "" : badge, head.x, head.y - rise - 5, badgeSize(), 1, true, undefined, activityIcon(badge)));
                 if (live && !liveCompact) {
                     liveCompact = true;
                     comment = undefined;
@@ -976,17 +1001,13 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                     overhead.push(() => overText(g, t(line.text), at.x, at.y - 6, size, 1, true));
                 }
                 if (pose === "work" && sid && puffs[sid]?.length) overhead.push(() => drawPuffs(g, puffs[sid]!, head.x, head.y - lifted));
-                else if (pose === "sleep" && !speaking && !live && !reducedMotion.current) overhead.push(() => drawZzz(g, head.x, head.y, Date.now() + phase));
+                else if (pose === "sleep" && !speaking && !live && !reducedMotion.current) overhead.push(() => drawZzz(g, head.x, head.y - rise, Date.now() + phase));
                 // sitting or standing on top of furniture is drawn over it; standing beside it sorts by feet
                 const onTop = !doing || doing.act === "tv" || doing.act === "run" || doing.act === "nap";
                 const aim = onTop && w.goal.kind === "seat" && w.goal.seat.layer === "front" ? w.goal.seat : undefined;
                 const target = aim && layout.items.find((i) => i.id === aim.itemId);
                 // climbing on counts too, or somebody coming from behind stays hidden behind it until they get there
                 const item = target && (seated || standsOn(target, w)) ? target : undefined;
-                const carried = a ? inventory.latest.current[bagKey(a)]?.held : null;
-                // the crown is worn, over whatever the season put there; hats are cut to the usual agents' heads
-                const crowned = carried === "crown" && !own;
-                const hat = own || bed ? null : crowned ? "crown" : hatFor(season, w.id, new Date());
                 // hands already full of a snack, a paddle, a book, ...
                 const handsFull = !!having || !!doing?.holding || handsBusy || doing?.act === "water" || doing?.act === "read";
                 const inHand = carried && !crowned && !handsFull && !squash && !bed ? itemSprite(carried, stateRef.current.dark) : null;
@@ -1008,6 +1029,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                         }
                         if (bed && bedAt) {
                             blit(bed, bedAt.x, bedAt.y);
+                            wear(bedAt.x, bedAt.y);
                             targets.current.push({ id: w.id, left: bedAt.x, top: bedAt.y, width: bed.w, height: bed.h });
                             return;
                         }
@@ -1031,6 +1053,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                             const bounds = drawHat(g, hat, chibi.frame(pose, beat % 8, facing).slice(above), Math.round(left), Math.round(top) + above, stateRef.current.dark);
                             targets.current.push({ id: w.id, ...bounds });
                         }
+                        wear(left, top);
                         if (squash) {
                             g.restore();
                             if (motion) drawParticles(g, motion.particles, head.x, w.y * TILE);
@@ -1553,6 +1576,13 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                     phone={phone}
                     bag={inventory.bags[bagKey(shown)]}
                     onToggleItem={(item) => inventory.change((bags) => toggleHeld(bags, bagKey(shown), item, Date.now()))}
+                    accessory={accessoryOf(bagKey(shown), inventory.bags[bagKey(shown)])}
+                    onToggleAccessory={() => inventory.change((bags) => toggleAccessory(bags, bagKey(shown), Date.now()))}
+                    onRerollAccessory={() => {
+                        // one roll, however often the change is applied
+                        const at = Math.random();
+                        inventory.change((bags) => rerollAccessory(bags, bagKey(shown), at, Date.now()));
+                    }}
                     onClose={() => setShownAgent(null)}
                 />
             )}

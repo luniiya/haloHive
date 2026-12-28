@@ -4808,6 +4808,50 @@ textarea,
     color: var(--muted);
 }
 
+/* the cute thing an agent rolled, if any */
+.agent-accessory {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.agent-chat + .agent-accessory {
+    padding: 8px 10px 0;
+    border-top: 1px solid var(--border);
+}
+
+.agent-accessory + .inventory {
+    border-top: 0;
+}
+
+.accessory-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border: 1px solid #f3a6c8;
+    border-radius: 999px;
+    background: color-mix(in srgb, #ff9ec7 18%, transparent);
+    color: var(--text);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.accessory-pill:hover {
+    background: color-mix(in srgb, #ff9ec7 30%, transparent);
+}
+
+.accessory-pill[aria-pressed="false"] {
+    border-color: var(--border);
+    background: transparent;
+    color: var(--muted);
+}
+
+.accessory-pill[aria-pressed="false"] > span {
+    filter: grayscale(1);
+    opacity: 0.5;
+}
+
 .agent-needs {
     display: grid;
     gap: 4px;
@@ -4882,7 +4926,7 @@ textarea,
     width: calc(100% + 12px);
 }
 
-.agent-chat + .inventory {
+.agent-chat ~ .inventory {
     padding: 10px;
     border-top: 1px solid var(--border);
 }

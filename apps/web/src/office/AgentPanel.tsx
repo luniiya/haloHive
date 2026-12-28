@@ -8,25 +8,51 @@ import { activityAt, displayPath, parseMetadata, relativeTime, sessionTitle } fr
 import { openTranscript, useStore } from "@/store/store";
 import { buildTranscript } from "@/transcript/transcriptModel";
 import { Dialog } from "@/ui/Dialog";
-import { IconClose } from "@/ui/icons";
+import { IconClose, IconRotate } from "@/ui/icons";
 import { agentName } from "@/ui/NewSessionScreen";
 import { TranscriptList } from "@/ui/TranscriptList";
+import { accessoryPixels, drawAccessory, seenHead } from "./accessoryArt";
+import { ACCESSORY_EMOJI, ACCESSORY_LABEL, type Accessory, type Worn } from "./accessoryModel";
 import { need } from "./activityModel";
 import { showsConversation, type Mood } from "./agentCardModel";
 import { chibiFor } from "./chibis";
 import { InventoryGrid } from "./InventoryGrid";
 import type { Bag, Collectible } from "./inventoryModel";
-import { mapSprite } from "./paint";
+import { mapSprite, Painter } from "./paint";
 
 const MOOD_LABEL: Record<Mood, MessageKey> = { needsYou: "statusNeedsYou", working: "statusWorking", idle: "agentResting", asleep: "agentIdle", resting: "agentResting" };
 const MOOD_DOT: Record<Mood, string> = { needsYou: "needs-you", working: "working", idle: "online", asleep: "online", resting: "offline" };
 
-function Portrait({ look }: { look: string }) {
+function Portrait({ look, accessory }: { look: string; accessory: Accessory | null }) {
     const src = useMemo(() => {
-        const { frame, palette } = chibiFor(look);
-        return mapSprite(frame("idle", 0), palette).img.toDataURL();
-    }, [look]);
+        const chibi = chibiFor(look);
+        const frame = chibi.frame("idle", 0);
+        const sp = mapSprite(frame, chibi.palette);
+        if (!accessory) return sp.img.toDataURL();
+        // as much room around it as the accessory sticks out
+        const px = accessoryPixels(accessory, seenHead(chibi, frame, "idle", "down"), 0);
+        const side = Math.max(0, ...px.map((p) => Math.max(-p.x, p.x + 1 - sp.w)));
+        const over = Math.max(0, ...px.map((p) => -p.y));
+        const p = new Painter(sp.w + 2 * side, sp.h + over).image(sp.img, side, over);
+        drawAccessory(p.g, px, side, over, false);
+        return p.done().img.toDataURL();
+    }, [look, accessory]);
     return <img className="agent-portrait" src={src} alt="" />;
+}
+
+/** What the agent rolled: a click takes it off or puts it back on, the button beside it rolls another. */
+function AccessoryPill({ worn, onToggle, onReroll }: { worn: Worn; onToggle: () => void; onReroll: () => void }) {
+    return (
+        <div className="agent-accessory">
+            <button type="button" className="accessory-pill" aria-pressed={!worn.off} title={t(worn.off ? "accessoryPutOn" : "accessoryTakeOff")} onClick={onToggle} data-testid="agent-accessory">
+                <span aria-hidden>{ACCESSORY_EMOJI[worn.id]}</span>
+                {t(ACCESSORY_LABEL[worn.id])}
+            </button>
+            <button type="button" className="icon-btn" aria-label={t("accessoryReroll")} title={t("accessoryReroll")} onClick={onReroll} data-testid="agent-accessory-reroll">
+                <IconRotate size={14} />
+            </button>
+        </div>
+    );
 }
 
 /** How refreshed, full and rested an agent is: the bars empty as it gets thirsty, hungry or tired. */
@@ -44,9 +70,9 @@ function Needs({ agentId }: { agentId: string }) {
     );
 }
 
-type Props = { agentId: string; sessionId: string | null; harness: string; look: string; mood: Mood; phone: boolean; bag?: Bag; onToggleItem: (item: Collectible) => void; onClose: () => void };
+type Props = { agentId: string; sessionId: string | null; harness: string; look: string; mood: Mood; phone: boolean; bag?: Bag; accessory: Worn | null; onToggleItem: (item: Collectible) => void; onToggleAccessory: () => void; onRerollAccessory: () => void; onClose: () => void };
 
-export function AgentPanel({ agentId, sessionId, harness, look, mood, phone, bag, onToggleItem, onClose }: Props) {
+export function AgentPanel({ agentId, sessionId, harness, look, mood, phone, bag, accessory, onToggleItem, onToggleAccessory, onRerollAccessory, onClose }: Props) {
     const row = useStore((s) => sessionId ? s.sessions[sessionId] : undefined);
     const messages = useStore((s) => sessionId ? s.transcripts[sessionId]?.messages : undefined);
     const meta = useMemo(() => parseMetadata(row?.metadata), [row?.metadata]);
@@ -75,11 +101,13 @@ export function AgentPanel({ agentId, sessionId, harness, look, mood, phone, bag
         </Link>
     );
     const inventory = bag && <InventoryGrid bag={bag} onToggle={onToggleItem} />;
+    const pill = accessory && <AccessoryPill worn={accessory} onToggle={onToggleAccessory} onReroll={onRerollAccessory} />;
     const card = (
         <div className="agent-card" data-testid="agent-card">
-            <Portrait look={look} />
+            <Portrait look={look} accessory={accessory && !accessory.off ? accessory.id : null} />
             <strong className="agent-name">{name}</strong>
             {status}
+            {pill}
             {(mood === "idle" || mood === "asleep" || mood === "resting") && <Needs agentId={agentId} />}
             {title && <p className="agent-task">{title}</p>}
             {inventory}
@@ -131,6 +159,7 @@ export function AgentPanel({ agentId, sessionId, harness, look, mood, phone, bag
                         </div>
                         <div ref={end} />
                     </div>
+                    {pill}
                     {inventory}
                     <div className="agent-chat-foot">
                         {status}

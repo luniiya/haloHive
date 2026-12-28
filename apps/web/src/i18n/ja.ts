@@ -1070,4 +1070,13 @@ export const ja: Messages = {
     collectSucculent: "多肉植物",
     collectEnergy: "エナジー缶",
     collectCrown: "王冠",
+    accessorySprout: "ちいさな芽",
+    accessoryStarClip: "星のヘアクリップ",
+    accessoryGlasses: "丸メガネ",
+    accessoryBow: "カワイイリボン",
+    accessoryCatEars: "ネコ耳",
+    accessoryHalo: "ミニ天使の輪",
+    accessoryPutOn: "つける",
+    accessoryTakeOff: "はずす",
+    accessoryReroll: "引き直す",
 };

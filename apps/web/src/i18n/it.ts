@@ -1070,4 +1070,13 @@ export const it: Messages = {
     collectSucculent: "Piantina grassa",
     collectEnergy: "Bibita ener\u00adgetica",
     collectCrown: "Corona",
+    accessorySprout: "Germoglietto",
+    accessoryStarClip: "Fermaglio a stella",
+    accessoryGlasses: "Occhiali tondi",
+    accessoryBow: "Fiocco kawaii",
+    accessoryCatEars: "Orecchie da gatto",
+    accessoryHalo: "Mini aureola",
+    accessoryPutOn: "Indossa",
+    accessoryTakeOff: "Togli",
+    accessoryReroll: "Estrai un altro",
 };

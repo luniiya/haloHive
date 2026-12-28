@@ -1070,4 +1070,13 @@ export const es: Messages = {
     collectSucculent: "Suculenta",
     collectEnergy: "Bebida ener\u00adgética",
     collectCrown: "Corona",
+    accessorySprout: "Brotecito",
+    accessoryStarClip: "Pinza de estrella",
+    accessoryGlasses: "Gafas redondas",
+    accessoryBow: "Lazo kawaii",
+    accessoryCatEars: "Orejas de gato",
+    accessoryHalo: "Mini halo",
+    accessoryPutOn: "Ponérselo",
+    accessoryTakeOff: "Quitárselo",
+    accessoryReroll: "Sacar otro",
 };
