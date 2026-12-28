@@ -13,6 +13,8 @@ export type Chibi = {
     frame: (pose: Pose, step: number, facing?: Facing) => PixelMap;
     /** Milliseconds per walk step, when it differs from the room's own tick. */
     walkMs?: number;
+    /** How many rows down the face ends: a blanket covers it from there. */
+    chin: number;
 };
 
 /** Replaces rows of a map (row index -> new row). */
@@ -33,6 +35,7 @@ const CLAUDE: PixelMap = [
     "...O.O....O.O...",
 ];
 const claude: Chibi = {
+    chin: 6,
     palette: { o: "#d97757", O: "#bf6343", x: "#2b1a14" },
     frame(pose, step) {
         if (pose === "sleep") return edit(CLAUDE, { 3: "...oooooooooo...", 4: "...oxxooooxxo..." });
@@ -115,6 +118,7 @@ function codexWalk(step: number, facing: Facing): PixelMap {
     return facing === "left" ? frame.map((row) => [...row].reverse().join("")) : frame;
 }
 const codex: Chibi = {
+    chin: 11,
     // four steps in the time the others take for two
     walkMs: 125,
     palette: { D: "#1f2f8f", b: "#6f8cff", B: "#4563e6", f: "#3148b8", K: "#151a3a", c: "#62e6f5", s: "#9fb3ff" },
@@ -157,6 +161,7 @@ function rainbow(x: number, y: number, w: number, h: number): string {
     return u < 0.35 ? "#c8e03a" : "#3fb86f";
 }
 const agy: Chibi = {
+    chin: 11,
     palette: { k: "#1c1c22", F: rainbow },
     frame(pose, step) {
         if (pose === "walk" && step % 2) return ["................", ...AGY.slice(0, -1)];
@@ -182,6 +187,7 @@ const GROK: PixelMap = [
     "....gggggg....",
 ];
 const grok: Chibi = {
+    chin: 8,
     palette: { k: "#0d0d10", g: "#3b3b46", w: "#ffffff" },
     frame(pose, step) {
         if (pose === "sleep") return edit(GROK, { 3: ".gkkkkkkkkkkg.", 4: "gkkkkkkkkkkkkg", 5: "gkkkkkkwwkwwkg" });
@@ -211,6 +217,7 @@ function pearl(_x: number, y: number, _w: number, h: number): string {
     return v < 0.3 ? "#f6f2ff" : v < 0.55 ? "#e4ddff" : v < 0.75 ? "#c4e8f8" : "#93dfee";
 }
 const copilot: Chibi = {
+    chin: 10,
     palette: { o: "#9aa6d6", F: pearl, k: "#1b1a2c", w: "#ffffff" },
     frame(pose, step) {
         if (pose === "sleep") return edit(COPILOT, { 5: "oFFFFFFFFFFFFo", 6: "oFFFkkFFFkkFFo", 7: "oFFFFFFFFFFFFo", 8: "oFFFFFkkFFFFFo", 9: "oFFFFFFFFFFFFo" });
@@ -239,6 +246,7 @@ const QWEN: PixelMap = [
     "..oBBo....oBBo..",
 ];
 const qwen: Chibi = {
+    chin: 10,
     palette: { o: "#4a3221", b: "#a87a52", B: "#8a6040", m: "#d1ab82", n: "#3a2618", e: "#2a1a10", w: "#ffffff", p: "#5b3fd1", P: "#8f7bf0" },
     frame(pose, step) {
         if (pose === "sleep") return edit(QWEN, { 5: ".obbbbbbbbbbbbo.", 6: ".obeebbbbbbeebo." });
@@ -265,6 +273,7 @@ const BLOB: PixelMap = [
     "...kkkkkkkk...",
 ];
 const blob: Chibi = {
+    chin: 6,
     palette: { k: "#6b6378", w: "#e9e4ef" },
     frame(pose) {
         return pose === "sleep" ? edit(BLOB, { 3: ".kwwwwwwwwwwk.", 4: ".kwkkwwwwkkwk." }) : BLOB;

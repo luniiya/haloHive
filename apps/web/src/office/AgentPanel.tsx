@@ -18,8 +18,8 @@ import { InventoryGrid } from "./InventoryGrid";
 import type { Bag, Collectible } from "./inventoryModel";
 import { canvas } from "./paint";
 
-const MOOD_LABEL: Record<Mood, MessageKey> = { needsYou: "statusNeedsYou", working: "statusWorking", idle: "agentIdle", resting: "agentResting" };
-const MOOD_DOT: Record<Mood, string> = { needsYou: "needs-you", working: "working", idle: "online", resting: "offline" };
+const MOOD_LABEL: Record<Mood, MessageKey> = { needsYou: "statusNeedsYou", working: "statusWorking", idle: "agentResting", asleep: "agentIdle", resting: "agentResting" };
+const MOOD_DOT: Record<Mood, string> = { needsYou: "needs-you", working: "working", idle: "online", asleep: "online", resting: "offline" };
 
 function Portrait({ harness }: { harness: string }) {
     const src = useMemo(() => {
@@ -91,7 +91,7 @@ export function AgentPanel({ agentId, sessionId, harness, mood, phone, bag, onTo
             <Portrait harness={harness} />
             <strong className="agent-name">{name}</strong>
             {status}
-            {(mood === "idle" || mood === "resting") && <Needs agentId={agentId} />}
+            {(mood === "idle" || mood === "asleep" || mood === "resting") && <Needs agentId={agentId} />}
             {title && <p className="agent-task">{title}</p>}
             {inventory}
             <dl>

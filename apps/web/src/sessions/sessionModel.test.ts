@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SessionRow } from "@/api/sessions";
-import { applySessionUpdate, displayPath, hostPath, parseMetadata, relativeTime, sessionLinkTarget, sessionStatus, sessionTitle, sortSessions } from "./sessionModel";
+import { applySessionUpdate, displayPath, hostPath, parseMetadata, quietSince, relativeTime, sessionLinkTarget, sessionStatus, sessionTitle, sortSessions } from "./sessionModel";
 
 const row = (over: Partial<SessionRow>): SessionRow => ({
     id: "s",
@@ -115,4 +115,11 @@ describe("sessionLinkTarget", () => {
         expect(sessionLinkTarget("/s/a/", "a")).toBe("/");
         expect(sessionLinkTarget("/s/ab", "a")).toBe("/s/a");
     });
+});
+
+it("counts a session as quiet from its last message or the end of its last turn, whichever came later", () => {
+    expect(quietSince(row({ updatedAt: 5 }))).toBe(5);
+    expect(quietSince(row({ updatedAt: 9, meaningfulActivityAt: 5, latestTurnStatusObservedAt: 7, latestReadyEventAt: null }))).toBe(7);
+    // the heartbeat of an open session is no activity
+    expect(quietSince(row({ updatedAt: 5, activeAt: 99 }))).toBe(5);
 });

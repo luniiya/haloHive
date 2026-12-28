@@ -20,7 +20,7 @@ export type Scene = { layout: Layout; blocked: readonly boolean[]; seats: readon
 /** Where everybody wants to be on the beat starting at `beat`, and what the idle ones are up to. */
 export function goalsAt({ layout, blocked, seats, agents }: Scene, beat: number): { goals: Map<string, Goal>; plan: Map<string, Activity> } {
     const goals = goalsFor(layout, blocked, agents, seats);
-    // only agents without a session roam: one whose session is still open stays at its desk (asleep between turns)
+    // only agents without a session roam: one whose session is still open stays at its desk (asleep when the next turn is long in coming)
     const idle = new Set(agents.filter((a) => !a.sessionId).map((a) => a.id));
     // couch places somebody with a session holds stay theirs
     const held = new Set(agents.filter((a) => !idle.has(a.id) && a.seatId).map((a) => a.seatId!));

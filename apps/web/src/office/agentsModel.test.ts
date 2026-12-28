@@ -133,6 +133,11 @@ describe("toOfficeSessions", () => {
         expect(toOfficeSessions([{ ...row, pinned: true }, { ...row, pinned: false }]).map((s) => Boolean(s.pinned))).toEqual([true, false]);
     });
 
+    it("carries along since when a session is quiet, if known", () => {
+        const row = { id: "a", status: "online" as const, harness: "claude", project: null, title: "A", archived: false };
+        expect(toOfficeSessions([{ ...row, quietSince: 7 }, row]).map((s) => s.quietSince)).toEqual([7, undefined]);
+    });
+
     it("drops archived sessions; every open session keeps a desk, only working ones type", () => {
         const rows = [
             { id: "a", status: "working" as const, harness: "claude", project: null, title: "A", archived: false },

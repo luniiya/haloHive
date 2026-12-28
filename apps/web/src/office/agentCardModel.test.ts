@@ -8,6 +8,8 @@ describe("agent card", () => {
         expect(agentMood(at, { working: true, needsYou: true })).toBe("needsYou");
         expect(agentMood(at, { working: true, needsYou: false })).toBe("working");
         expect(agentMood(at, { working: false, needsYou: false })).toBe("idle");
+        expect(agentMood(at, { working: false, needsYou: false }, true)).toBe("asleep");
+        expect(agentMood(at, { working: true, needsYou: false }, true)).toBe("working");
         expect(agentMood({ sessionId: null }, { working: true, needsYou: false })).toBe("resting");
     });
 

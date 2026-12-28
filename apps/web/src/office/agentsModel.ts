@@ -1,12 +1,14 @@
 // Who is in the office and where they go: an agent sits at a desk as long as its session is open (typing while it
-// works, asleep at the desk while it waits for a new message). When the session ends, the agent walks to the rest area and stays there (on a sofa, else standing around)
+// works, asleep at the desk once it has waited a while for a new message). When the session ends, the agent walks to the rest area and stays there (on a sofa, else standing around)
 // until a new task picks it up. Only the most recent resters stay; the rest leave through the door.
 
 import type { Seat } from "./officeModel";
 
 /** A session as the office sees it. `busy` = it holds a desk (the session is open); `working` = typing away right now;
  *  `pinned` = it gets the VIP desks first. */
-export type OfficeSession = { id: string; harness: string; project: string | null; busy: boolean; working: boolean; needsYou: boolean; title: string; pinned?: boolean };
+export type OfficeSession = { id: string; harness: string; project: string | null; busy: boolean; working: boolean; needsYou: boolean; title: string; pinned?: boolean;
+    /** When something last happened in it, if known: it falls asleep a while after (sleepModel). */
+    quietSince?: number };
 
 export type Agent = {
     id: string;
@@ -146,11 +148,11 @@ export function parseAgents(raw: string | null): Agent[] {
 /** The office view of the live sessions: archived ones are left out, the harness comes from the flavor. Every open session
  *  keeps its desk, idle ones too; only ended sessions give it up. */
 export function toOfficeSessions(
-    rows: readonly { id: string; status: "needs-you" | "working" | "online" | "offline"; harness: string | null; project: string | null; title: string; archived: boolean; pinned?: boolean }[],
+    rows: readonly { id: string; status: "needs-you" | "working" | "online" | "offline"; harness: string | null; project: string | null; title: string; archived: boolean; pinned?: boolean; quietSince?: number }[],
 ): OfficeSession[] {
     return rows
         .filter((r) => !r.archived)
-        .map((r) => ({ id: r.id, harness: r.harness ?? "other", project: r.project, busy: r.status !== "offline", working: r.status === "working", needsYou: r.status === "needs-you", title: r.title, ...(r.pinned ? { pinned: true } : {}) }));
+        .map((r) => ({ id: r.id, harness: r.harness ?? "other", project: r.project, busy: r.status !== "offline", working: r.status === "working", needsYou: r.status === "needs-you", title: r.title, ...(r.pinned ? { pinned: true } : {}), ...(r.quietSince === undefined ? {} : { quietSince: r.quietSince }) }));
 }
 
 /** What floats over an agent: only when something needs a look (or on hover: what it works on). */

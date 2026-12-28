@@ -8,7 +8,7 @@ import { t } from "@/i18n";
 import { machineList } from "@/sessions/newSessionModel";
 import { orgIndex } from "@/sessions/organizationModel";
 import { sessionProjectKey } from "@/sessions/projectsModel";
-import { parseMetadata, sessionStatus, sessionTitle } from "@/sessions/sessionModel";
+import { parseMetadata, quietSince, sessionStatus, sessionTitle } from "@/sessions/sessionModel";
 import { usageSignals } from "@/sessions/usagePaceModel";
 import { useAccountSettings } from "@/store/accountSettings";
 import { getState, loadMachines, useStore } from "@/store/store";
@@ -46,6 +46,8 @@ import { activityIcon, drawFlight } from "./flightArt";
 import { flightEnds, flightPhase, REACTION, type Pt } from "./messageFlightModel";
 import { badgeAt, type OfficeLive } from "./officeLiveModel";
 import { PUFF_MS, puffAt, wroteRecently, zzzAt, type ToolPuff } from "./particlesModel";
+import { bedSpot, lieOn, roomFor, tuckIn } from "./cozySleep";
+import { breathAt, isAsleep } from "./sleepModel";
 import { deskAtTile, deskTagText } from "./deskConfigModel";
 import { canRemoveItem, counterAt, escapeStep, fits, itemAtPoint, itemsOn, lineTiles, moveItem, paintTile, placeItem, problemsOf, reframe, RISE, removeItem, canRotate, rotateItem, setCounterFinish, setDeskChair, setDeskProject, setEntryDoor } from "./editorModel";
 import { OfficeDeskPanel, OfficeEmptyPanel } from "./OfficeDeskPanel";
@@ -87,7 +89,7 @@ function useOfficeSessions(publicSessions?: readonly OfficeSession[]): OfficeSes
             publicSessions ? [...publicSessions] : toOfficeSessions(
                 Object.values(sessions).map((row) => {
                     const meta = parseMetadata(row.metadata);
-                    return { id: row.id, status: sessionStatus(row), harness: agentMarkId(meta.flavor), project: sessionProjectKey(row), title: sessionTitle(meta), archived: row.archivedAt != null, pinned: pinned.has(row.id) };
+                    return { id: row.id, status: sessionStatus(row), harness: agentMarkId(meta.flavor), project: sessionProjectKey(row), title: sessionTitle(meta), archived: row.archivedAt != null, pinned: pinned.has(row.id), quietSince: quietSince(row) };
                 }),
             ),
         [sessions, publicSessions, pinned],
@@ -113,6 +115,9 @@ function chibiDay(harness: string, pose: Pose, tick: number, facing: Facing): Sp
     if (!s) chibiCache.set(key, (s = mapSprite(c.frame(pose, tick % 8, facing), c.palette)));
     return s;
 }
+
+/** A pixel Z, as runs of [x, y, width]. */
+const ZED = [[0, 0, 5], [3, 1, 1], [2, 2, 1], [1, 3, 1], [0, 4, 5]] as const;
 
 const nightChibis = new WeakMap<Sprite, Sprite>();
 /** After dark they dim with the room (lamps and screens light them up again, on top). Painted once per frame. */
@@ -878,8 +883,9 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                     const source = layout.items.find((i) => i.id === act?.itemId)?.kind;
                     const desk = w.goal.kind === "seat" && w.goal.seat.kind === "desk";
                     if (session?.needsYou) continue;
-                    const topic = session?.working ? "work" : desk ? "desk" : agent.sessionId ? null
-                        : act ? topicFor(act.act, act.holding ?? source) : w.goal.kind === "seat" ? "nap" : "wander";
+                    const asleep = w.goal.kind === "seat" && (!act || act.act === "nap") && isAsleep(agent, session, wall);
+                    const topic = session?.working ? "work" : asleep ? "nap" : desk ? "desk" : agent.sessionId || act?.act === "nap" ? null
+                        : act ? topicFor(act.act, act.holding ?? source) : w.goal.kind === "seat" ? null : "wander";
                     if (topic) people.push({ id: w.id, topic, source, x: w.x, y: w.y });
                 }
                 const show = reducedMotion.current ? null : showAt(people, slot);
@@ -890,6 +896,10 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
             const frame = show && !reducedMotion.current ? frameAt(show.trick, age) : null;
             let comment: (() => void) | undefined;
             let liveCompact = false;
+            // how many are on each couch: somebody with it to themselves stretches out
+            const couches = new Map(layout.items.filter((i) => i.kind === "sofa").map((i) => [i.id, i]));
+            const sitters = new Map<string, number>();
+            for (const w of walkers.current) if (w.arrived && w.goal.kind === "seat") sitters.set(w.goal.seat.itemId, (sitters.get(w.goal.seat.itemId) ?? 0) + 1);
             for (const w of walkers.current) {
                 const a = byId.get(w.id);
                 const s = a?.sessionId ? so.get(a.sessionId) : undefined;
@@ -899,8 +909,9 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const handsBusy = doing?.act === "lift" || doing?.act === "ping" || doing?.act === "arcade" || doing?.act === "sketch";
                 const sid = a?.sessionId;
                 const present = w.arrived && !w.closing && !s?.needsYou;
+                const asleep = !!a && seated && (!doing || doing.act === "nap") && isAsleep(a, s, wall);
                 const eligible = (p: Speaker) => present && p.id === w.id && p.x === w.x && p.y === w.y &&
-                    (p.topic === "work" ? s?.working : p.topic === "desk" ? !s?.working && !doing : !sid);
+                    (p.topic === "work" ? s?.working : p.topic === "nap" ? asleep : p.topic === "desk" ? !s?.working && !doing && !asleep : !sid);
                 const completed = sid && stateRef.current.compactTimes[sid];
                 const live = completed ? compactAt(wall - completed) : null;
                 const motion = show && !live && (eligible(show.lead) || (show.partner && eligible(show.partner))) ? frame : null;
@@ -912,13 +923,22 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const speaking = motion && show?.lead.id === w.id ? motion.text : line && eligible(line.speaker) ? line.text : null;
                 const pose: Pose = motion ? (motion.facing === "down" ? "idle" : "walk") : moving || doing?.act === "run" ? "walk"
                     : handsBusy || (seated && s?.working) ? "work"
-                    : seated && !s?.needsYou && (!doing || doing.act === "nap") ? "sleep" : "idle";
+                    : asleep ? "sleep" : "idle";
                 const own = k.character?.(w.harness, pose, tick) ?? null;
                 const { walkMs } = chibiFor(w.harness);
                 const beat = pose === "walk" && walkMs ? Math.floor(Date.now() / walkMs) : tick;
                 const facing = motion?.facing ?? (moving ? w.facing : "down");
                 const sp = chibiSprite(w.harness, pose, beat, facing, stateRef.current.dark, own);
-                const head = { x: w.x * TILE, y: w.y * TILE - sp.h };
+                // on a couch it lies down under a blanket; at a desk it just nods off
+                const phase = w.id.length * 397 + w.id.charCodeAt(w.id.length - 1) * 131;
+                const breath = pose === "sleep" && !reducedMotion.current ? breathAt(wall, phase) : 0;
+                const couch = pose === "sleep" && !live && w.goal.kind === "seat" ? couches.get(w.goal.seat.itemId) : undefined;
+                const place = couch && w.goal.kind === "seat" && w.goal.seat.id.endsWith(":1") ? 1 : 0;
+                const lie = couch && lieOn(couch, place);
+                const tucked = lie && tuckIn(own ?? chibiDay(w.harness, pose, beat, facing), lie, own ? Math.round(sp.h * 0.6) : chibiFor(w.harness).chin, roomFor(lie, sitters.get(couch.id) === 1), breath, place * 2 + (phase % 2));
+                const bed = tucked && stateRef.current.dark ? shaded(tucked) : tucked;
+                const bedAt = couch && bed && bedSpot(couch, place, bed);
+                const head = bed && bedAt ? { x: bedAt.x + (lie === "left" ? 7 : lie === "right" ? bed.w - 7 : bed.w / 2), y: bedAt.y } : { x: w.x * TILE, y: w.y * TILE - sp.h };
                 // someone resting still gets the mail for the session it last worked on
                 const reads = sid ?? a?.lastSessionId;
                 if (reads && !w.closing && (sid || !heads.has(reads))) heads.set(reads, head);
@@ -948,7 +968,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                     overhead.push(() => overText(g, t(line.text), at.x, at.y - 6, size, 1, true));
                 }
                 if (pose === "work" && sid && puffs[sid]?.length) overhead.push(() => drawPuffs(g, puffs[sid]!, head.x, head.y - lifted));
-                else if (pose === "sleep" && !speaking && !live && !reducedMotion.current) overhead.push(() => drawZzz(g, head.x, head.y, Date.now() + (w.id.length * 397 + w.id.charCodeAt(w.id.length - 1) * 131)));
+                else if (pose === "sleep" && !speaking && !live && !reducedMotion.current) overhead.push(() => drawZzz(g, head.x, head.y, Date.now() + phase));
                 // sitting or standing on top of furniture is drawn over it; standing beside it sorts by feet
                 const onTop = !doing || doing.act === "tv" || doing.act === "run" || doing.act === "nap";
                 const aim = onTop && w.goal.kind === "seat" && w.goal.seat.layer === "front" ? w.goal.seat : undefined;
@@ -958,10 +978,10 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const carried = a ? inventory.latest.current[bagKey(a)]?.held : null;
                 // the crown is worn, over whatever the season put there; hats are cut to the usual agents' heads
                 const crowned = carried === "crown" && !own;
-                const hat = own ? null : crowned ? "crown" : hatFor(season, w.id, new Date());
+                const hat = own || bed ? null : crowned ? "crown" : hatFor(season, w.id, new Date());
                 // hands already full of a snack, a paddle, a book, ...
                 const handsFull = !!having || !!doing?.holding || handsBusy || doing?.act === "water" || doing?.act === "read";
-                const inHand = carried && !crowned && !handsFull && !squash ? itemSprite(carried, stateRef.current.dark) : null;
+                const inHand = carried && !crowned && !handsFull && !squash && !bed ? itemSprite(carried, stateRef.current.dark) : null;
                 const carry = inHand && (() => drawCarried(g, inHand, head.x, w.y * TILE, moving && facing === "left"));
                 // behind a desk it stands on the desk
                 const deskOf = seated && !doing && w.goal.kind === "seat" && w.goal.seat.layer === "behind" ? w.goal.seat.itemId : null;
@@ -971,14 +991,20 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                 const pop = pickup && puffAt(wall - pickup.at, reducedMotion.current ? 0 : 14);
                 if (pickup && pop) overhead.push(() => overText(g, "+1", head.x, head.y - lifted - 8 + pop.dy, Math.max(12 * dpr, Math.min(18 * dpr, scale * 4)), pop.alpha, true, undefined, itemSprite(pickup.item), true));
                 things.push({
-                    y: item ? itemBottom(item) + 0.01 : w.y,
+                    // a couch along the room: the one lower down lies in front
+                    y: item ? itemBottom(item) + 0.01 + place * 0.001 : w.y,
                     draw: () => {
                         if (!seated) {
                             g.fillStyle = "rgba(40, 20, 60, 0.18)";
                             g.fillRect(Math.round(w.x * TILE - 5), Math.round(w.y * TILE - 1), 10, 2);
                         }
+                        if (bed && bedAt) {
+                            blit(bed, bedAt.x, bedAt.y);
+                            targets.current.push({ id: w.id, left: bedAt.x, top: bedAt.y, width: bed.w, height: bed.h });
+                            return;
+                        }
                         const left = w.x * TILE - sp.w / 2;
-                        const top = w.y * TILE - sp.h + (!motion && doing && w.arrived ? antic(doing.act, tick) : 0);
+                        const top = w.y * TILE - sp.h + (!motion && doing && w.arrived ? antic(doing.act, tick) : 0) + (pose === "sleep" ? 1 - breath : 0);
                         if (squash) {
                             g.save();
                             g.translate(head.x, w.y * TILE);
@@ -1140,7 +1166,21 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     /** z's drifting up from a sleeping agent. */
     function drawZzz(g: CanvasRenderingContext2D, x: number, top: number, ms: number) {
         const base = Math.max(13 * dpr, scale * 4.2);
-        for (const z of zzzAt(ms)) overText(g, "z", x + z.dx, top + 2 + z.dy, base * z.size, z.alpha, false);
+        const { ink, bubble } = stateRef.current.tokens;
+        g.save();
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        // drawn, not typed: no pixel font has a z that still reads as one this small
+        for (const z of zzzAt(ms)) {
+            const px = Math.max(1, Math.round((base * z.size) / 7));
+            const left = Math.round((x + z.dx) * scale - 2.5 * px);
+            const y = Math.round((top + 2 + z.dy) * scale - 2.5 * px);
+            g.globalAlpha = z.alpha;
+            for (const [color, edge] of [[bubble, Math.max(1, Math.round(px * 0.75))], [ink, 0]] as const) {
+                g.fillStyle = color;
+                for (const [dx, dy, w] of ZED) g.fillRect(left + dx * px - edge, y + dy * px - edge, w * px + 2 * edge, px + 2 * edge);
+            }
+        }
+        g.restore();
     }
 
     function drawItemBox(g: CanvasRenderingContext2D, kind: ItemKind, col: number, row: number, fill: string | null, stroke: string, rot = 0) {
@@ -1499,7 +1539,7 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
                     agentId={shown.id}
                     sessionId={shownSession?.id ?? null}
                     harness={shown.harness}
-                    mood={shownSession ? agentMood(shown, shownSession) : "resting"}
+                    mood={shownSession ? agentMood(shown, shownSession, isAsleep(shown, shownSession, clock)) : "resting"}
                     phone={phone}
                     bag={inventory.bags[bagKey(shown)]}
                     onToggleItem={(item) => inventory.change((bags) => toggleHeld(bags, bagKey(shown), item, Date.now()))}

@@ -2,7 +2,7 @@
 // furniture is in the room. Everything follows the clock and the agent's id, with no memory, so every screen (and a
 // visitor on the public Hive) sees the same thing, and work interrupts it at once.
 
-import { blockedGrid, doorTile, isFloorTile, sizeOf, tileAt, walkPath, type Item, type ItemKind, type Layout, type Seat } from "./officeModel";
+import { blockedGrid, couchPlaces, doorTile, isFloorTile, sizeOf, tileAt, walkPath, type Item, type ItemKind, type Layout, type Seat } from "./officeModel";
 
 export type Act = "eat" | "drink" | "tv" | "ping" | "run" | "lift" | "arcade" | "window" | "toaster" | "water" | "fish" | "read" | "dance" | "hop" | "wander" | "chat" | "deliver" | "nap" | "sketch" | "repair" | "break";
 /** What one agent is doing: where (a seat-like spot), and what it holds. */
@@ -100,7 +100,7 @@ export function spotsOf(l: Layout, it: Item): Seat[] {
         case "microwave":
             return [spot(it, 0, it.col + 0.5, below)];
         case "sofa":
-            return [spot(it, 0, it.col + 0.5, it.row + 0.75), spot(it, 1, it.col + 1.5, it.row + 0.75)];
+            return couchPlaces(it).map((place, n) => ({ ...spot(it, n, place.x, place.y), layer: place.layer }));
         case "cushion":
             return [spot(it, 0, it.col + 0.5, it.row + 0.7)];
         case "pingpong":
