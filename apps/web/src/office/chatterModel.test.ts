@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { CHAT_MS, lines, skits, conversation, lineAt, topicFor, type Speaker } from "./chatterModel";
+import { CHAT_MS, fuelLines, lines, skits, conversation, lineAt, topicFor, type Speaker } from "./chatterModel";
 
 const a: Speaker = { id: "a", topic: "coffee", x: 1, y: 1 };
 const b: Speaker = { id: "b", topic: "boba", x: 2, y: 1 };
@@ -39,7 +39,7 @@ it("occasionally compacts a wakeful agent", () => {
 });
 
 it("keeps every solo and exchange short enough for a pixel bubble", () => {
-    const solos = new Set(Object.values(lines).flat());
+    const solos = new Set([...Object.values(lines).flat(), ...fuelLines]);
     expect(solos.size).toBeGreaterThanOrEqual(80);
     expect(new Set(skits.map(([q]) => q)).size).toBeGreaterThanOrEqual(30);
     for (const text of [...solos, ...skits.flat()]) {
@@ -61,4 +61,12 @@ it("rotates the entire script between two different desk agents without overlap"
         expect(lineAt(talk, 3000)).toBeNull();
     });
     expect(conversation([desk, desk], 0)?.second).toBeUndefined();
+});
+
+it("mentions spare fuel only while there is some, and lets sleepers sleep", () => {
+    const said = (fuel: boolean, topic: Speaker["topic"] = "desk") => Array.from({ length: 60 }, (_, slot) => conversation([{ ...a, topic }], slot, fuel)!.text).filter((text) => fuelLines.includes(text));
+    expect(new Set(said(true)).size).toBe(fuelLines.length);
+    expect(said(true)).toHaveLength(10);
+    expect(said(false)).toEqual([]);
+    expect(said(true, "nap")).toEqual([]);
 });

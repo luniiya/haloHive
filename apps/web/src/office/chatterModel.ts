@@ -41,6 +41,8 @@ export const lines = {
     wander: dev,
     deliver: ["special delivery!", "on my way"],
 };
+/** Now and then, while most of the week's quota is still there. */
+export const fuelLines = ["7d fuel overflowing!", "plenty of weekly quota left", "tank's still full", "so much fuel left"];
 type Topic = keyof typeof lines;
 export type Speaker = { id: string; topic: Topic; x: number; y: number; source?: string };
 export function topicFor(act: Act, source?: string): Topic | null {
@@ -101,7 +103,7 @@ export const skits = [
     ["more coffee?", "already on #4"],
 ] as const;
 export const CHAT_MS = 5000;
-export function conversation(people: Speaker[], slot: number) {
+export function conversation(people: Speaker[], slot: number, fuelToSpare = false) {
     if (!people.length) return null;
     const sorted = [...people].sort((a, b) => a.id.localeCompare(b.id));
     const first = sorted[slot % sorted.length]!;
@@ -116,6 +118,7 @@ export function conversation(people: Speaker[], slot: number) {
             return { first: a, text: pair[0]!, second: b, reply: pair[1]!, compact: false };
         }
     }
+    if (fuelToSpare && slot % 6 === 2 && first.topic !== "nap") return { first, text: fuelLines[Math.floor(slot / 6) % fuelLines.length]!, compact: false };
     const pool = lines[first.topic];
     const compact = slot % 17 === 1 && first.topic !== "nap";
     return { first, text: compact ? "/compact" : pool[(Math.floor(slot / sorted.length) + slot % sorted.length) % pool.length]!, compact };
