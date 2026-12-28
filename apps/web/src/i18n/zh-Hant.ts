@@ -3,6 +3,7 @@ import type { Messages } from "./en";
 export const zhHant: Messages = {
     recordAudio: "錄製音訊",
     voiceMessage: "語音訊息",
+    noVoiceDetected: "未偵測到人聲，請檢查麥克風",
     recordAudioFailed: "無法錄音。請檢查麥克風權限。",
     username: "使用者名稱",
     password: "密碼",

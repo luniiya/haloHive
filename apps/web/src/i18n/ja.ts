@@ -3,6 +3,7 @@ import type { Messages } from "./en";
 export const ja: Messages = {
     recordAudio: "音声を録音",
     voiceMessage: "音声メッセージ",
+    noVoiceDetected: "声が検出されませんでした。マイクを確認してください",
     recordAudioFailed: "録音できません。マイクの権限を確認してください。",
     username: "ユーザー名",
     password: "パスワード",
