@@ -2598,47 +2598,30 @@ select.input {
     }
 }
 
-/* ---- terminal dock ---- */
+/* ---- Live CLI tab ---- */
+.session-col[data-terminal] > .session-head {
+    position: relative;
+}
+
+.session-col[data-terminal] > .session-head::before {
+    display: none;
+}
+
 .terminal-dock {
-    flex: none;
+    flex: 1;
     display: flex;
     flex-direction: column;
-    min-height: 120px;
-    border-top: 1px solid var(--border);
+    min-height: 0;
     background: var(--bg);
-    position: relative;
-    max-height: 80%;
-}
-
-.dock-grip {
-    position: absolute;
-    top: -5px;
-    left: 0;
-    right: 0;
-    height: 10px;
-    cursor: ns-resize;
-    touch-action: none;
-    z-index: 2;
-}
-
-.dock-grip::after {
-    content: "";
-    position: absolute;
-    left: 50%;
-    top: 3px;
-    width: 40px;
-    height: 4px;
-    margin-left: -20px;
-    border-radius: 2px;
-    background: var(--border-strong);
 }
 
 .dock-head {
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 36px;
-    padding: 0 6px 0 14px;
+    min-height: 48px;
+    padding: 8px 12px 8px 16px;
+    border-block: 1px solid var(--border);
     flex: none;
     color: var(--text-2);
     font-size: 13px;
@@ -2646,7 +2629,7 @@ select.input {
 
 /* what the terminal is showing: the live agent, or a shell */
 .dock-badge {
-    flex: none;
+    min-width: 0;
     max-width: 60%;
     display: inline-flex;
     align-items: center;
@@ -2659,6 +2642,16 @@ select.input {
     font-size: 12px;
     font-weight: 600;
     white-space: nowrap;
+}
+
+.dock-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dock-head > button,
+.dock-badge > :first-child {
+    flex: none;
 }
 
 .dock-badge[data-live="true"] .dot {
@@ -2684,7 +2677,8 @@ select.input {
 .dock-term {
     flex: 1;
     min-height: 0;
-    padding: 4px 0 6px 12px;
+    /* FitAddon measures the entire host, including padding. */
+    margin: 16px 8px 12px 18px;
     overflow: hidden;
 }
 
@@ -2699,37 +2693,21 @@ select.input {
 }
 
 @media (max-width: 640px) {
-    /* a tab of its own on phones: it takes the place of the chat, above the tab bar */
-    .session-col[data-terminal="true"] > :not(.session-head, .terminal-dock, .dock-missing, .tab-row) {
-        display: none;
-    }
-
-    .session-col[data-terminal="true"] > :is(.terminal-dock, .dock-missing) {
-        flex: 1;
-        height: auto !important;
-        max-height: none;
-        /* clear of the floating session header */
-        margin: 64px 0 8px;
-        border-top: 0;
-    }
-
-    /* room to read why it is a shell: the reason gets its own line */
-    .terminal-dock .dock-head {
-        height: auto;
-        min-height: 36px;
+    .dock-head {
+        padding: 8px;
+        gap: 4px;
         flex-wrap: wrap;
-        row-gap: 2px;
     }
 
-    .terminal-dock [data-testid="terminal-reason"] {
+    .dock-note {
         order: 1;
         flex-basis: 100%;
         white-space: normal;
+        overflow-wrap: anywhere;
     }
 
-    .terminal-dock .dock-grip,
-    .terminal-dock [data-testid="terminal-hide"] {
-        display: none;
+    .dock-term {
+        margin: 12px 4px 8px 10px;
     }
 }
 

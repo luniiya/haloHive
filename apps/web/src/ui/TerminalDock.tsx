@@ -2,16 +2,14 @@ import "@xterm/xterm/css/xterm.css";
 
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal, type ITheme } from "@xterm/xterm";
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { RpcCallError } from "@/api/socket";
 import { t } from "@/i18n";
-import { attachFailure, attachUnsupported, clampDockHeight, clampSize, foldEvents, folderName, agentOnScreen, launchParams, nextPollDelay, POLL_MIN_MS, type TerminalEvent, type TerminalMode } from "@/sessions/terminalModel";
+import { attachFailure, attachUnsupported, clampSize, foldEvents, folderName, agentOnScreen, launchParams, nextPollDelay, POLL_MIN_MS, type TerminalEvent, type TerminalMode } from "@/sessions/terminalModel";
 import { sessionRpc as rpc } from "@/store/store";
 import { onThemeChange } from "@/theme";
 import { IconClose, IconRetry, IconTerminal, IconTrash } from "./icons";
-
-const HEIGHT_KEY = "halohive.terminalHeight";
 
 type Status = { kind: "starting" } | { kind: "running" } | { kind: "exited"; code: number | null } | { kind: "error"; message: string };
 
@@ -41,10 +39,7 @@ function errText(e: unknown): string {
     return e instanceof Error && e.message && e.message !== "offline" ? e.message : t("sessionUnreachable");
 }
 
-/**
- * The agent's own TUI (`hh attach` on the machine), docked under the chat; a shell in the session's folder when there
- * is nothing to attach to. Hiding the dock detaches from the agent, which keeps running, as does the shell.
- */
+/** Leaving the tab detaches the client. The agent and any fallback shell keep running. */
 export function TerminalDock({ sid, machineId, cwd, active, onClose }: { sid: string; machineId: string; cwd: string; active: boolean; onClose: () => void }) {
     const host = useRef<HTMLDivElement>(null);
     const term = useRef<Terminal | null>(null);
@@ -59,7 +54,6 @@ export function TerminalDock({ sid, machineId, cwd, active, onClose }: { sid: st
     const [reason, setReason] = useState<string | null>(null);
     /** The attach this view holds: its terminal id once the daemon answers. */
     const attach = useRef<Promise<string | null> | null>(null);
-    const [height, setHeight] = useState(() => Number(localStorage.getItem(HEIGHT_KEY)) || 420);
 
     /** Closes this view's attach on the machine. That ends only the attached client, never the agent. */
     const detach = useCallback(() => {
@@ -161,7 +155,7 @@ export function TerminalDock({ sid, machineId, cwd, active, onClose }: { sid: st
                 // replay from the start of what the daemon kept, so a reused shell shows its recent output
                 session.current = { id: r.terminalId, cursor: 0, gen: myGen };
                 if (next === "shell") setStatus({ kind: "running" });
-                void rpc(machineId, "daemon.terminal.resize", { terminalId: r.terminalId, ...size }).catch(() => undefined);
+                void rpc(machineId, "daemon.terminal.resize", { terminalId: r.terminalId, ...clampSize(tm.cols, tm.rows) }).catch(() => undefined);
                 window.clearTimeout(loop.current.timer);
                 loop.current.kicked = false;
                 loop.current.delay = POLL_MIN_MS;
@@ -199,7 +193,7 @@ export function TerminalDock({ sid, machineId, cwd, active, onClose }: { sid: st
         const el = host.current;
         if (!el) return;
         const mono = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim();
-        const tm = new Terminal({ fontFamily: mono || "monospace", fontSize: 13, lineHeight: 1.2, cursorBlink: true, scrollback: 5000, theme: themeFromCss(), allowProposedApi: false });
+        const tm = new Terminal({ fontFamily: mono || "monospace", fontSize: 13, lineHeight: 1.2, minimumContrastRatio: 4.5, cursorBlink: true, scrollback: 5000, theme: themeFromCss(), allowProposedApi: false });
         const f = new FitAddon();
         tm.loadAddon(f);
         tm.open(el);
@@ -254,28 +248,13 @@ export function TerminalDock({ sid, machineId, cwd, active, onClose }: { sid: st
         setStatus({ kind: "exited", code: null });
     };
 
-    const onDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
-        const startY = e.clientY;
-        const startH = height;
-        const avail = (e.currentTarget.closest(".session-col") as HTMLElement | null)?.clientHeight ?? window.innerHeight;
-        const move = (ev: PointerEvent) => setHeight(clampDockHeight(startH + (startY - ev.clientY), avail));
-        const up = () => {
-            window.removeEventListener("pointermove", move);
-            window.removeEventListener("pointerup", up);
-            setHeight((h) => (localStorage.setItem(HEIGHT_KEY, String(h)), h));
-        };
-        window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", up);
-    };
-
     const restartLabel = mode === "attach" ? "liveCliReattach" : "terminalRestart";
     return (
-        <section className="terminal-dock" style={{ height }} data-testid="terminal-dock">
-            <div className="dock-grip" onPointerDown={onDrag} role="separator" aria-orientation="horizontal" aria-label={t("resize")} />
+        <section className="terminal-dock" data-testid="terminal-dock">
             <div className="dock-head">
                 <span className="dock-badge" data-mode={mode} data-live={(mode === "attach" && status.kind === "running") || undefined} title={mode === "shell" ? cwd : undefined} data-testid="terminal-mode">
                     {mode === "attach" ? <span className="dot" /> : <IconTerminal size={13} />}
-                    {mode === "attach" ? t("liveCli") : t("shellIn").replace("{dir}", folderName(cwd))}
+                    <span className="dock-label">{mode === "attach" ? t("liveCli") : t("shellIn").replace("{dir}", folderName(cwd))}</span>
                 </span>
                 {reason && status.kind === "running" && (
                     <span className="dock-note" title={reason} data-testid="terminal-reason">

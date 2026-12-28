@@ -7,13 +7,13 @@ import { RpcCallError } from "@/api/socket";
 import { sessionRpc } from "@/store/store";
 import { TerminalDock } from "./TerminalDock";
 
-const screen = vi.hoisted(() => ({ type: (_: string) => {} }));
+const screen = vi.hoisted(() => ({ resize: () => {}, rows: 30, type: (_: string) => {} }));
 vi.mock("@/store/store", () => ({ sessionRpc: vi.fn() }));
 vi.mock("@xterm/addon-fit", () => ({ FitAddon: class { fit() {} } }));
 vi.mock("@xterm/xterm", () => ({
     Terminal: class {
         cols = 100;
-        rows = 30;
+        get rows() { return screen.rows; }
         options = {};
         loadAddon() {}
         open() {}
@@ -48,7 +48,12 @@ const mount = async (active = true) => {
 beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    screen.rows = 30;
+    vi.stubGlobal("ResizeObserver", class {
+        constructor(callback: () => void) { screen.resize = callback; }
+        observe() {}
+        disconnect() {}
+    });
     vi.stubGlobal("localStorage", { getItem: () => null, setItem() {} });
     streams = { attach: [], shell: [] };
     vi.mocked(sessionRpc).mockImplementation(async (_scope, method, params) => {
@@ -119,4 +124,36 @@ it("opens the shell directly for a stopped session and leaves it running", async
     expect(box.querySelector('[data-testid="terminal-switch"]')).toBeNull();
     await act(async () => root.render(null));
     expect(calls("close")).toEqual([]);
+});
+
+function pendingAttach() {
+    let finish!: (result: { terminalId: string }) => void;
+    vi.mocked(sessionRpc).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    return finish;
+}
+
+it("uses the latest fitted grid when the pane changes during attach", async () => {
+    const finish = pendingAttach();
+    await mount();
+    expect(box.querySelector('[role="separator"]')).toBeNull();
+    screen.rows = 54;
+    screen.resize();
+    await settle();
+    finish({ terminalId: "attach" });
+    await settle();
+    expect(calls("resize")).toEqual([{ terminalId: "attach", cols: 100, rows: 54 }]);
+    screen.rows = 40;
+    screen.resize();
+    await settle();
+    expect(calls("resize").at(-1)).toMatchObject({ rows: 40 });
+});
+
+it("detaches a late attach response after returning to chat", async () => {
+    const finish = pendingAttach();
+    await mount();
+    await act(async () => root.render(null));
+    finish({ terminalId: "late" });
+    await settle();
+    expect(calls("close")).toEqual([{ terminalId: "late" }]);
+    expect(calls("resize")).toEqual([]);
 });

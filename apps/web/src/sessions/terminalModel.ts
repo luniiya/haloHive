@@ -73,10 +73,3 @@ export function attachFailure(output: string): string | null {
 
 /** Last part of a folder path, for "Shell in <dir>". */
 export const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? (path || "~");
-
-export const DOCK_MIN = 120;
-
-/** Dock height after a drag, kept between DOCK_MIN and 80% of the available height. */
-export function clampDockHeight(h: number, available: number): number {
-    return Math.round(Math.min(Math.max(DOCK_MIN, available * 0.8), Math.max(DOCK_MIN, h)));
-}
