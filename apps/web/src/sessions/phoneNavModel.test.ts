@@ -14,6 +14,7 @@ describe("backTarget", () => {
         expect(backTarget("/automations/a1")).toBe("/automations");
         expect(backTarget("/automations/a1/edit")).toBe("/automations/a1");
         expect(backTarget("/direct")).toBe("/new");
+        expect(backTarget("/stats")).toBe("/settings");
     });
 });
 

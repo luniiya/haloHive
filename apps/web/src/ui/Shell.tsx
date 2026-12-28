@@ -12,7 +12,7 @@ import { splitByRunning } from "@/sessions/projectsModel";
 import { ProjectsList, StoppedFold } from "./ProjectsList";
 import { AgentMark, agentMarkId } from "./AgentMark";
 import { Logotype, LogoMark } from "./Brand";
-import { IconArchive, IconBell, IconBookmark, IconCaret, IconChat, IconClock, IconFolder, IconMachine, IconMore, IconPlus, IconSettings, IconSidebar } from "./icons";
+import { IconArchive, IconBell, IconBookmark, IconCaret, IconChat, IconClock, IconFolder, IconHourglass, IconMachine, IconMore, IconPlus, IconSettings, IconSidebar } from "./icons";
 import { FolderEditDialog } from "./OrganizeDialogs";
 import { PillIndicator } from "./PillIndicator";
 import { SidebarLink } from "./SidebarLink";
@@ -69,6 +69,9 @@ export function Shell() {
                             <InboxLink />
                             <NavLink to="/settings" className="icon-btn" aria-label={t("settings")} title={t("settings")} data-testid="nav-settings">
                                 <IconSettings />
+                            </NavLink>
+                            <NavLink to="/stats" className="icon-btn" aria-label={t("statsTitle")} title={t("statsTitle")} data-testid="nav-stats">
+                                <IconHourglass />
                             </NavLink>
                             <NavLink to="/machines" className="icon-btn" aria-label={t("machines")} title={t("machines")} data-testid="nav-machines">
                                 <IconMachine />

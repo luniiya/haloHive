@@ -33,6 +33,7 @@ import { AutomationEditScreen, AutomationScreen, AutomationsScreen } from "./ui/
 import { SharedSessionScreen } from "./ui/SharedSessionScreen";
 import { Shell } from "./ui/Shell";
 import { BugsSettings } from "./ui/settings/BugsSettings";
+import { StatsScreen } from "./stats/StatsScreen";
 import { HiveScreen } from "./office/OfficeScreen";
 import { PublicHiveScreen } from "./office/PublicHiveScreen";
 
@@ -83,6 +84,7 @@ export function App() {
                 <Route path="/settings/status" element={<SystemStatusScreen />} />
                 <Route path="/new" element={<NewSessionScreen />} />
                 <Route path="/inbox" element={<InboxScreen />} />
+                <Route path="/stats" element={<StatsScreen />} />
                 <Route path="/machines" element={<MachinesScreen />} />
                 <Route path="/machines/:id" element={<MachineScreen />} />
                 <Route path="/automations" element={<AutomationsScreen />} />

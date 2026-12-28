@@ -8,6 +8,7 @@ export type SettingsCategoryId =
     | "account"
     | "admin"
     | "machines"
+    | "stats"
     | "appearance"
     | "hive"
     | "features"
@@ -39,6 +40,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     cat("account", "account"),
     cat("admin", "account", "/settings/admin", true),
     cat("machines", "account", "/machines"),
+    cat("stats", "account", "/stats"),
     cat("appearance", "general"),
     cat("hive", "general"),
     cat("agents", "agents"),
