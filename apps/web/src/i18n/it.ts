@@ -1,6 +1,11 @@
 import type { Messages } from "./en";
 
 export const it: Messages = {
+    vimMode: "Modalità Vim",
+    vimHint: "Premi ? per le scorciatoie. Sul computer premi Esc due volte per uscire dall’editor.",
+    vimUndo: "Annulla",
+    vimMove: "Spostati",
+    vimHints: "Mostra suggerimenti per link e pulsanti",
     recordAudio: "Registra audio",
     voiceMessage: "Messaggio vocale",
     noVoiceDetected: "Nessuna voce rilevata — controlla il microfono",

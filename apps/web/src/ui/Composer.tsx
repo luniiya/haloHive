@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 
+import { useVimComposer } from "./useVimComposer";
 import { recordNote } from "@/voice/recordNote";
 import { NOTE_SECONDS } from "@/voice/voiceNoteModel";
 import { t } from "@/i18n";
@@ -68,9 +69,18 @@ export function Composer({ sessionId, hidden, note, onSend, onSendNow, controls,
     const [active, setActive] = useState(0);
     // Escape (or leaving the field) hides the list until the typed word changes
     const [dismissed, setDismissed] = useState<string | null>(null);
+    const update = (v: string, at = v.length) => {
+        setText(v);
+        setCaret(at);
+        setActive(0);
+        if (v) sessionStorage.setItem(DRAFT_KEY(sessionId), v);
+        else sessionStorage.removeItem(DRAFT_KEY(sessionId));
+    };
+
+    const vim = useVimComposer(ref, update);
     const query = slashQuery(text, caret);
     const matches = useMemo(() => (commands && query !== null ? matchCommands(commands, query) : []), [commands, query]);
-    const suggesting = matches.length > 0 && dismissed !== query;
+    const suggesting = !vim.normal && matches.length > 0 && dismissed !== query;
     const list = useRef<HTMLDivElement>(null);
     useLayoutEffect(() => {
         list.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView?.({ block: "nearest" });
@@ -161,14 +171,6 @@ export function Composer({ sessionId, hidden, note, onSend, onSendNow, controls,
         return () => ro.disconnect();
     }, [text]);
 
-    const update = (v: string, at = v.length) => {
-        setText(v);
-        setCaret(at);
-        setActive(0);
-        if (v) sessionStorage.setItem(DRAFT_KEY(sessionId), v);
-        else sessionStorage.removeItem(DRAFT_KEY(sessionId));
-    };
-
     const recorder = useRef<ReturnType<typeof recordNote> | null>(null);
     const [elapsed, setElapsed] = useState<number | null>(null);
     const [bars, setBars] = useState(0);
@@ -249,7 +251,7 @@ export function Composer({ sessionId, hidden, note, onSend, onSendNow, controls,
             if (document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"]')) return;
             // Keep native taps (including a leading space) in the editor.
             if (e.target === field) {
-                if (field.value) return;
+                if (field.value || field.dataset.vimNormal) return;
             } else {
                 e.preventDefault();
             }
@@ -319,6 +321,7 @@ export function Composer({ sessionId, hidden, note, onSend, onSendNow, controls,
         if (voice) attachments.push(voice);
         if (!value && !attachments.length) return;
         fn(value, attachments);
+        vim.clear();
         update("");
         setFiles([]);
         setTooLarge(null);
@@ -344,6 +347,7 @@ export function Composer({ sessionId, hidden, note, onSend, onSendNow, controls,
     };
 
     const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+        if (vim.onKeyDown(e)) return;
         if (suggesting && !e.nativeEvent.isComposing) {
             const n = matches.length;
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -415,7 +419,9 @@ export function Composer({ sessionId, hidden, note, onSend, onSendNow, controls,
                 )}
                 {files.length > 0 && <FileChips files={files.map(({ file }) => ({ name: file.name, sizeBytes: file.size }))} onRemove={removeFile} />}
                 {files.map(({ file, silent }, index) => silent && <SilentNotePreview key={index} file={file} />)}
+                {vim.enabled && <span className="vim-mode" data-normal={vim.normal}>{vim.normal ? "NORMAL" : "INSERT"}</span>}
                 <textarea
+                    data-vim-normal={vim.normal || undefined}
                     ref={ref}
                     rows={1}
                     value={text}
@@ -423,7 +429,7 @@ export function Composer({ sessionId, hidden, note, onSend, onSendNow, controls,
                     aria-label={t("messagePlaceholder")}
                     onChange={(e) => update(e.target.value, e.target.selectionStart)}
                     onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-                    onBlur={() => setDismissed(query)}
+                    onBlur={() => { vim.onBlur(); setDismissed(query); }}
                     onFocus={() => setDismissed(null)}
                     aria-expanded={suggesting}
                     aria-autocomplete="list"

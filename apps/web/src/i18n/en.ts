@@ -1,4 +1,9 @@
 export const en = {
+    vimMode: "Vim mode",
+    vimHint: "Press ? for shortcuts. In the desktop composer, press Esc twice to leave.",
+    vimUndo: "Undo",
+    vimMove: "Move",
+    vimHints: "Show link and button hints",
     recordAudio: "Record audio",
     voiceMessage: "Voice message",
     noVoiceDetected: "No voice detected — check your mic",

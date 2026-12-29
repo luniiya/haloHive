@@ -1,6 +1,11 @@
 import type { Messages } from "./en";
 
 export const de: Messages = {
+    vimMode: "Vim-Modus",
+    vimHint: "? zeigt die Tastenkürzel. Am Desktop verlässt du das Eingabefeld mit zweimal Esc.",
+    vimUndo: "Rückgängig",
+    vimMove: "Bewegen",
+    vimHints: "Hinweise für Links und Schaltflächen",
     recordAudio: "Audio aufnehmen",
     voiceMessage: "Sprachnachricht",
     noVoiceDetected: "Keine Stimme erkannt — prüfe dein Mikrofon",

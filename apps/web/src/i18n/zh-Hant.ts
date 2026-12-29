@@ -1,6 +1,11 @@
 import type { Messages } from "./en";
 
 export const zhHant: Messages = {
+    vimMode: "Vim 模式",
+    vimHint: "按 ? 查看快捷鍵。在電腦上連按兩次 Esc 離開編輯器。",
+    vimUndo: "復原",
+    vimMove: "移動",
+    vimHints: "顯示連結和按鈕提示",
     recordAudio: "錄製音訊",
     voiceMessage: "語音訊息",
     noVoiceDetected: "未偵測到人聲，請檢查麥克風",

@@ -1,6 +1,11 @@
 import type { Messages } from "./en";
 
 export const ru: Messages = {
+    vimMode: "Режим Vim",
+    vimHint: "Нажмите ? для просмотра сочетаний клавиш. На компьютере дважды нажмите Esc для выхода из редактора.",
+    vimUndo: "Отменить",
+    vimMove: "Перемещение",
+    vimHints: "Подсказки для ссылок и кнопок",
     recordAudio: "Записать аудио",
     voiceMessage: "Голосовое сообщение",
     noVoiceDetected: "Голос не обнаружен — проверьте микрофон",

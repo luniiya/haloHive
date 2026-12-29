@@ -1,6 +1,11 @@
 import type { Messages } from "./en";
 
 export const ja: Messages = {
+    vimMode: "Vim モード",
+    vimHint: "? でショートカットを表示。パソコンでは Esc を2回押すと入力欄から移動できます。",
+    vimUndo: "元に戻す",
+    vimMove: "移動",
+    vimHints: "リンクとボタンのヒントを表示",
     recordAudio: "音声を録音",
     voiceMessage: "音声メッセージ",
     noVoiceDetected: "声が検出されませんでした。マイクを確認してください",

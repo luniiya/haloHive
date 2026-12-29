@@ -18,6 +18,8 @@ import { IconArchive, IconBell, IconBookmark, IconBrain, IconCaret, IconChat, Ic
 import { FolderEditDialog } from "./OrganizeDialogs";
 import { PillIndicator } from "./PillIndicator";
 import { SidebarLink } from "./SidebarLink";
+import { VimNav } from "./VimNav";
+import { useVim } from "./useVim";
 import { SearchField } from "./SearchField";
 import { SubscriptionUsage } from "./SubscriptionUsage";
 import { PhoneNav, useHasAutomations, useInboxCount } from "./PhoneNav";
@@ -40,6 +42,7 @@ export function useNow(intervalMs: number) {
 }
 
 export function Shell() {
+    const vim = useVim();
     const { pathname } = useLocation();
     const [saved, setSaved] = useState(() => localStorage.getItem(COLLAPSE_KEY) === "1");
     // a small window collapses the sidebar by itself; opening it there lasts until the window is wide again
@@ -61,6 +64,7 @@ export function Shell() {
 
     return (
         <div className="shell" data-detail={pathname !== "/"} ref={shell}>
+            {vim && <VimNav phone={phone} revealSidebar={() => { if (collapsed) toggle(); }} />}
             <aside className="sidebar" data-collapsed={collapsed}>
                 <div className="sidebar-head">
                     <Link to="/" aria-label="haloHive" className="sidebar-logo">

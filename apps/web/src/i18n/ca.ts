@@ -1,6 +1,11 @@
 import type { Messages } from "./en";
 
 export const ca: Messages = {
+    vimMode: "Mode Vim",
+    vimHint: "Prem ? per veure les dreceres. A l’editor d’escriptori, prem Esc dues vegades per sortir.",
+    vimUndo: "Desfés",
+    vimMove: "Desplaça’t",
+    vimHints: "Mostra pistes per a enllaços i botons",
     recordAudio: "Enregistra àudio",
     voiceMessage: "Missatge de veu",
     noVoiceDetected: "No s’ha detectat cap veu — comprova el micròfon",
