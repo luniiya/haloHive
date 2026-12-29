@@ -4,13 +4,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
+import { sessionsApi, type SessionRow } from "@/api/sessions";
 import { t } from "@/i18n";
 import { chatsShownWithSessions, isChatSession } from "@/sessions/chatModel";
 import { machineList } from "@/sessions/newSessionModel";
 import { orgIndex } from "@/sessions/organizationModel";
 import { sessionModel } from "@/sessions/controlsModel";
 import { sessionProjectKey } from "@/sessions/projectsModel";
-import { parseMetadata, quietSince, sessionStatus, sessionTitle } from "@/sessions/sessionModel";
+import { activityAt, parseMetadata, quietSince, sessionStatus, sessionTitle } from "@/sessions/sessionModel";
 import { usageSignals } from "@/sessions/usagePaceModel";
 import { useAccountSettings } from "@/store/accountSettings";
 import { getState, loadMachines, useStore } from "@/store/store";
@@ -43,7 +44,7 @@ import { dimSprite } from "./styles/night";
 import type { ItemSprite } from "./styles/types";
 import { agentMood } from "./agentCardModel";
 import { AgentPanel } from "./AgentPanel";
-import { assignAgents, bubbleOf, departureAt, lookOf, parseAgents, toOfficeSessions, type Agent, type BubbleKind, type OfficeSession } from "./agentsModel";
+import { IDLE_LEAVE_MS, assignAgents, bubbleOf, departureAt, lookOf, parseAgents, toOfficeSessions, type Agent, type BubbleKind, type OfficeSession } from "./agentsModel";
 import { bubbleLabel, loadBubbleFont, measureBubbleText } from "./bubbleFontModel";
 import { BODY, coverOf, focusOn, focusTarget, stepFocus, unfocus, type Focus } from "./cameraFocusModel";
 import { clampCam, fitCam, type Cam, type Cover, type View } from "./cameraModel";
@@ -92,6 +93,30 @@ function useScheme(): Scheme {
 /** The live sessions as the office sees them. */
 function useOfficeSessions(publicSessions?: readonly OfficeSession[]): OfficeSession[] {
     const sessions = useStore((s) => s.sessions);
+    const [archived, setArchived] = useState<SessionRow[]>([]);
+    const isPublic = !!publicSessions;
+    useEffect(() => {
+        if (isPublic) return;
+        let cancelled = false;
+        async function loadHistory() {
+            const cutoff = Date.now() - IDLE_LEAVE_MS;
+            const rows = new Map<string, SessionRow>();
+            let cursor: string | undefined;
+            while (!cancelled) {
+                const page = await sessionsApi.archived(cursor);
+                for (const row of page.sessions) {
+                    if (quietSince(row) > cutoff && !isChatSession(row)) rows.set(row.id, { ...row, active: false });
+                }
+                // The archive is ordered by meaningful activity, newest first.
+                if (!page.hasNext || !page.nextCursor || !page.sessions.length || activityAt(page.sessions.at(-1)!) <= cutoff) break;
+                cursor = page.nextCursor;
+            }
+            if (!cancelled) setArchived([...rows.values()]);
+        }
+        // Live sessions and the saved pool still work if the archive is unavailable.
+        void loadHistory().catch(() => undefined);
+        return () => { cancelled = true; };
+    }, [isPublic]);
     const org = useStore((s) => s.org);
     const pinned = useMemo(() => orgIndex(org).pinned, [org]);
     const { settings } = useAccountSettings(!publicSessions);
@@ -99,13 +124,14 @@ function useOfficeSessions(publicSessions?: readonly OfficeSession[]): OfficeSes
     return useMemo(
         () =>
             publicSessions ? [...publicSessions] : toOfficeSessions(
-                Object.values(sessions).map((row) => {
+                [...Object.values(sessions), ...archived.filter((row) => !sessions[row.id])].map((row) => {
                     const meta = parseMetadata(row.metadata);
                     const harness = agentMarkId(meta.flavor) ?? modelFamily(meta.flavor ?? "") ?? null;
-                    return { id: row.id, status: sessionStatus(row), harness, look: resolveChibiFlavor(harness, sessionModel(meta).modelId), project: sessionProjectKey(row), title: sessionTitle(meta), archived: row.archivedAt != null, pinned: pinned.has(row.id), quietSince: quietSince(row), chat: !withChats && isChatSession(row) };
+                    return { id: row.id, createdAt: row.createdAt, status: sessionStatus(row), harness, look: resolveChibiFlavor(harness, sessionModel(meta).modelId), project: sessionProjectKey(row), title: sessionTitle(meta), archived: row.archivedAt != null, pinned: pinned.has(row.id), quietSince: quietSince(row), chat: isChatSession(row) };
                 }),
+                withChats,
             ),
-        [sessions, publicSessions, pinned, withChats],
+        [sessions, archived, publicSessions, pinned, withChats],
     );
 }
 

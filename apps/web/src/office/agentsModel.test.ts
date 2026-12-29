@@ -129,6 +129,51 @@ describe("assignAgents", () => {
         expect(assignAgents(idle, history, [], 3 + IDLE_LEAVE_MS)).toEqual([]);
     });
 
+    const archivedRow = (id: string, createdAt: number, quietSince: number, harness = "codex") =>
+        ({ ...row, id, createdAt, quietSince, harness, archived: true, status: "offline" as const });
+
+    it("seeds each harness from its archived peak and expires each slot independently", () => {
+        const history = toOfficeSessions([
+            archivedRow("early", 12, 13),
+            archivedRow("a", 14, 17), archivedRow("b", 15, 19), archivedRow("c", 16, 18),
+            archivedRow("d", 14, 17, "claude"), archivedRow("e", 17, 18, "claude"),
+            archivedRow("old", -10, 0, "agy"),
+            { ...archivedRow("chat", 14, 19), chat: true },
+        ]);
+        const idle = assignAgents(parseAgents(null), history, seats, IDLE_LEAVE_MS);
+        expect(idle.map((a) => [a.harness, a.lastWorkedAt])).toEqual([
+            ["claude", 18], ["claude", 17], ["codex", 19], ["codex", 18], ["codex", 17],
+        ]);
+        expect(idle.every((a) => a.sessionId === null)).toBe(true);
+        expect(assignAgents(idle, history, seats, IDLE_LEAVE_MS)).toEqual(idle);
+        expect(assignAgents(idle, history, seats, IDLE_LEAVE_MS + 17).map((a) => a.lastWorkedAt)).toEqual([18, 19, 18]);
+        expect(assignAgents([], history, seats, IDLE_LEAVE_MS + 20)).toEqual([]);
+    });
+
+    it("excludes chat history even when chats are visible alongside sessions", () => {
+        const chats = toOfficeSessions([{ ...archivedRow("chat", 1, 2), chat: true }], true);
+        expect(chats).toHaveLength(1);
+        expect(assignAgents([], chats, seats, 3)).toEqual([]);
+    });
+
+    it("fills only missing slots when archive history arrives after a live assignment", () => {
+        const live = { ...sess("live", "codex"), createdAt: 1 };
+        const history = toOfficeSessions([archivedRow("a", 2, 8), archivedRow("b", 3, 7)]);
+        const initial = assignAgents([], [live, history[1]!], seats, 10);
+        const next = assignAgents(initial, [live, ...history], seats, 10);
+        expect(next.slice(0, 2)).toEqual(initial);
+        expect(next[2]).toMatchObject({ sessionId: null, lastSessionId: "a", lastWorkedAt: 8 });
+        expect(assignAgents(next, [live, ...history], seats, 10)).toEqual(next);
+    });
+
+    it("uses the last time each concurrency level was reached across separate bursts", () => {
+        const history = toOfficeSessions([
+            archivedRow("a", 1, 5), archivedRow("b", 2, 6), archivedRow("c", 3, 7),
+            archivedRow("d", 8, 10), archivedRow("e", 9, 11), archivedRow("f", 12, 13),
+        ]);
+        expect(assignAgents([], history, [], 15).map((a) => a.lastWorkedAt)).toEqual([13, 10, 5]);
+    });
+
     it("seats project sessions at their project's desks", () => {
         const a = assignAgents([], [sess("a", "claude", true, "proj")], seats, 0);
         expect(a[0]!.seatId).toBe("p1");
