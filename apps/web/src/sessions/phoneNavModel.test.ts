@@ -4,11 +4,12 @@ import { backTarget, hasPageNav, isRootPage } from "./phoneNavModel";
 
 describe("backTarget", () => {
     it("top pages go home", () => {
-        for (const p of ["/settings", "/machines", "/inbox", "/automations", "/new", "/archived"]) expect(backTarget(p)).toBe("/");
+        for (const p of ["/settings", "/inbox", "/automations", "/new", "/archived"]) expect(backTarget(p)).toBe("/");
     });
     it("sub pages go to their parent", () => {
         expect(backTarget("/settings/appearance")).toBe("/settings");
         expect(backTarget("/settings/agent/claude")).toBe("/settings/agents");
+        expect(backTarget("/machines")).toBe("/settings");
         expect(backTarget("/machines/m1")).toBe("/machines");
         expect(backTarget("/automations/new")).toBe("/automations");
         expect(backTarget("/automations/a1")).toBe("/automations");

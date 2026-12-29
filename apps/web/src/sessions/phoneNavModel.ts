@@ -5,8 +5,8 @@ export function backTarget(path: string): string {
     const parts = path.split("/").filter(Boolean);
     const [top, second, third] = parts;
     if (top === "direct") return "/new";
-    // phones open Statistics from Settings
-    if (top === "stats") return "/settings";
+    // phones open Statistics and Machines from Settings
+    if (top === "stats" || (top === "machines" && !second)) return "/settings";
     if (top === "settings") {
         if (second === "agent" && third) return "/settings/agents";
         return parts.length > 1 ? "/settings" : "/";
@@ -19,7 +19,7 @@ export function backTarget(path: string): string {
     return "/";
 }
 
-/** Places in the nav sit at the root of the app: no back bubble there. Machines opens from a bubble at home, so it has one. */
+/** Places in the nav sit at the root of the app: no back bubble there. */
 export const ROOT_PAGES: readonly string[] = ["/", "/inbox", "/hive", "/settings", "/automations"];
 
 export function isRootPage(path: string): boolean {

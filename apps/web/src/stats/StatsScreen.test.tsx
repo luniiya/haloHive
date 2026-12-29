@@ -6,7 +6,6 @@ import type { UsageStats } from "@/api/usage";
 import { StatsBody, StatsScreen } from "./StatsScreen";
 
 const state = vi.hoisted(() => ({ sessions: {} as Record<string, unknown> }));
-vi.mock("@/ui/useMediaQuery", () => ({ PHONE: "phone", useMediaQuery: () => true }));
 vi.mock("@/store/store", () => ({ useStore: (select: (s: typeof state) => unknown) => select(state) }));
 vi.mock("@/ui/NewSessionScreen", () => ({ agentName: (id: string) => id }));
 
@@ -37,7 +36,6 @@ beforeEach(() => {
 it("keeps the entire Statistics back header mobile-only", () => {
     const html = renderToStaticMarkup(<MemoryRouter><StatsScreen /></MemoryRouter>);
     expect(html).toMatch(/<header class="session-head mobile-only"><a [^>]*href="\/settings"/);
-    expect(html).toMatch(/data-testid="nav-inbox"[^>]*href="\/inbox".*<\/header>/);
     expect(html).toContain('</header><div class="page stats-page"');
 });
 

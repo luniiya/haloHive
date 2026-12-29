@@ -1497,7 +1497,7 @@ a {
         background: var(--bg);
     }
 
-    /* the usage wells fit between the logo and the bell */
+    /* the usage wells sit beside the logo, against the right edge */
     .sidebar-head .usage-wells {
         flex: 0 1 auto;
         flex-wrap: nowrap;
@@ -3861,7 +3861,7 @@ button.session-item.direct-item:hover:not(:disabled) {
 }
 
 .sidebar-actions .icon-btn[aria-current="page"],
-header .badge-host[aria-current="page"] {
+.phone-nav .menu-wrap > .icon-btn[aria-current="page"] {
     color: var(--text);
     background: var(--hover);
 }
@@ -5306,7 +5306,7 @@ textarea,
 
 /* ---- sidebar tabs, projects, stopped fold ---- */
 .sidebar-section:has(.sidebar-tabs) {
-    gap: 8px;
+    gap: 12px;
     padding: 4px 12px 8px;
 }
 
@@ -5324,13 +5324,23 @@ textarea,
         flex: 1;
         display: grid;
         grid-auto-flow: column;
-        grid-auto-columns: 1fr;
+        grid-auto-columns: auto;
     }
 
     .sidebar-tabs .pill-tab {
         width: auto;
         height: 34px;
-        padding: 0 10px;
+        min-width: 0;
+        padding: 0 4px;
+    }
+
+    .sidebar-tabs .pill-tab:focus:not(:focus-visible) {
+        outline: none;
+    }
+
+    .sidebar-tabs .pill-tab:focus-visible {
+        outline: 2px solid var(--muted);
+        outline-offset: -2px;
     }
 
     .sidebar-tabs .pill-tab svg {
@@ -5338,6 +5348,10 @@ textarea,
     }
 
     .sidebar-tabs .tab-label {
+        max-width: 100%;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
         display: inline;
     }
 }
@@ -6027,27 +6041,9 @@ button.chip-select[aria-expanded="true"] {
         flex: 0 100 52px;
     }
 
-    /* The Office edit button occupies the right spacer. */
-    .shell:has(.office-edit-btn) .phone-nav .tab-spacer:last-child {
-        flex-shrink: 0;
-        pointer-events: none;
-    }
-
     /* the bottom back bubble replaces the header's back arrow */
     .main .session-head:not(.mobile-only):has(> a.icon-btn:only-child) {
         display: none;
-    }
-
-    header .icon-btn.badge-host {
-        margin-left: auto;
-        width: 44px;
-        height: 44px;
-        flex-shrink: 0;
-    }
-
-    header .icon-btn.badge-host svg {
-        width: 20px;
-        height: 20px;
     }
 
     .session-head.mobile-only {

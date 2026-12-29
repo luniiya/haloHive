@@ -1,14 +1,21 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 
 import { t } from "@/i18n";
+import { buildInbox } from "@/sessions/inboxModel";
 import { backTarget, isRootPage } from "@/sessions/phoneNavModel";
 import { loadAutomationCount, setSidebarTab, useStore, type SidebarTab } from "@/store/store";
 import { useMarkAllRead } from "./InboxScreen";
 import { officeEnabled } from "@/office/officeSettingsModel";
 import { useAccountSettings } from "@/store/accountSettings";
-import { IconBack, IconBookmark, IconChat, IconChats, IconCheckAll, IconHive, IconMachinePlus, IconClock, IconMachine, IconPlus, IconSettings } from "./icons";
+import { IconBack, IconBell, IconBookmark, IconChat, IconChats, IconCheckAll, IconHive, IconMachinePlus, IconClock, IconPlus, IconSettings } from "./icons";
 import { PillIndicator } from "./PillIndicator";
+
+/** Sessions that need a look (the inbox count). */
+export function useInboxCount() {
+    const sessions = useStore((s) => s.sessions);
+    return useMemo(() => buildInbox(Object.values(sessions)).count, [sessions]);
+}
 
 /** True once at least one automation exists; until then Automations lives only in Settings. */
 export function useHasAutomations() {
@@ -26,8 +33,8 @@ const LISTS: readonly (readonly [SidebarTab, "sessionsTab" | "chatsTab" | "proje
 ];
 
 /**
- * Phone bottom bar, the same on every screen but a session: the app's places in one pill (the roots of the app), a back
- * bubble on the left on pages under a place (Machines at home), and the page's main action as a bubble on the right
+ * Phone bottom bar, the same on every screen but a session: the app's places in one pill (the roots of the app), a bell
+ * on the left (back on nested pages), and the page's main action as a bubble on the right
  * (new session at home, mark all read in the inbox, add machine in Machines).
  */
 export function PhoneNav() {
@@ -36,20 +43,21 @@ export function PhoneNav() {
     const home = pathname === "/";
     const root = isRootPage(pathname);
     const tab = useStore((s) => s.sidebarTab);
+    const inbox = useInboxCount();
     const automations = useHasAutomations();
     const { settings } = useAccountSettings();
     const hive = !!settings && officeEnabled(settings);
+    const inboxLabel = inbox > 0 ? `${t("inbox")} (${inbox})` : t("inbox");
 
     return (
         <div className="tab-row mobile-only phone-nav" data-home={home}>
-            {home ? (
+            {root ? (
                 <span className="menu-wrap">
-                    <Link to="/machines" className="icon-btn" aria-label={t("machines")} title={t("machines")} data-testid="phone-nav-machines">
-                        <IconMachine size={20} />
-                    </Link>
+                    <NavLink to="/inbox" className="icon-btn badge-host" aria-label={inboxLabel} title={inboxLabel} data-testid="phone-nav-inbox">
+                        <IconBell size={20} />
+                        {inbox > 0 && <span className="dot-badge" />}
+                    </NavLink>
                 </span>
-            ) : root ? (
-                <span className="tab-spacer" />
             ) : (
                 <Link to={backTarget(pathname)} className="tab-back" aria-label={t("back")} title={t("back")} data-testid="page-back">
                     <IconBack size={20} />

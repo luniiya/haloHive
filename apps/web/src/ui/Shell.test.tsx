@@ -12,7 +12,7 @@ const state = vi.hoisted(() => ({ sessions: {} as Record<string, unknown>, sessi
 const account = vi.hoisted(() => ({ settings: {} as AccountSettings | null }));
 vi.mock("@/store/store", () => ({ useStore: (select: (s: typeof state) => unknown) => select(state), loadSubscriptions: vi.fn(), archiveSession: vi.fn(), setSidebarTab: vi.fn() }));
 vi.mock("@/store/accountSettings", () => ({ useAccountSettings: () => ({ settings: account.settings, error: null, save: vi.fn() }) }));
-vi.mock("./PhoneNav", () => ({ PhoneNav: () => null, useHasAutomations: () => false }));
+vi.mock("./PhoneNav", () => ({ PhoneNav: () => null, useHasAutomations: () => false, useInboxCount: () => 0 }));
 vi.mock("./useRouteMotion", () => ({ useRouteMotion: () => undefined }));
 vi.mock("./ProjectsList", () => ({ ProjectsList: () => null, StoppedFold: () => null }));
 
@@ -86,18 +86,11 @@ describe("Chat tab", () => {
 });
 
 describe("Notifications", () => {
-    it.each(["/", "/hive", "/settings", "/automations", "/inbox"])("keeps the bell in the phone header on %s", (path) => {
+    it.each(["/", "/hive", "/settings", "/automations", "/inbox"])("leaves the phone header free of notifications on %s", (path) => {
         media.phone = true;
         const html = render(path);
-        expect(html).toMatch(/<header[^>]*>.*data-testid="nav-inbox"[^>]*href="\/inbox".*<\/header>/);
-        expect(html).not.toContain('data-testid="inbox-count"');
-        expect(html.includes('aria-current="page"')).toBe(path === "/inbox");
-    });
-
-    it("shows a dot and includes the unread count in the phone bell label", () => {
-        media.phone = true;
-        state.sessions = { one: { ...row("one", "/app", "Test"), latestReadyEventSeq: 2 } };
-        expect(render()).toMatch(/aria-label="[^"]+ \(1\)"[^>]*data-testid="nav-inbox".*data-testid="inbox-count"/);
+        expect(html).not.toMatch(/<header[^>]*>.*data-testid="nav-inbox".*<\/header>/);
+        expect(html.split('data-testid="nav-inbox"')).toHaveLength(2);
     });
 
     it("keeps the desktop bell in the sidebar", () => {
