@@ -691,7 +691,7 @@ export async function detectCliSnapshotOnDaemonPath(data: DetectCliRequest): Pro
         ? requestedCliNames
         : Object.keys(AGENTS) as DetectCliName[];
 
-    const pairs = await Promise.all(
+    const probes = await Promise.allSettled(
         names.map(async (name) => {
             const resolved = await resolveCliPathForName(name, pathEnv);
             if (!resolved) {
@@ -775,6 +775,12 @@ export async function detectCliSnapshotOnDaemonPath(data: DetectCliRequest): Pro
         }
     }
 
+    // A failed provider probe must not hide every other installed CLI.
+    const pairs = probes.flatMap((probe, index) => {
+        if (probe.status === 'fulfilled') return [probe.value];
+        logger.warn('[capabilities] CLI probe failed', { name: names[index] });
+        return [];
+    });
     const pairEntries = Object.fromEntries(pairs) as Partial<Record<DetectCliName, DetectCliEntry>>;
 
     return {
