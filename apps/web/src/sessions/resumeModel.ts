@@ -1,8 +1,18 @@
-import { isChatPath } from "./chatModel";
+import { CHAT_DIR, chatDirectory, isChatPath } from "./chatModel";
 
 type Rec = Record<string, unknown>;
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+/** Preserve the workspace and chat folder under the destination machine's home. */
+export function chatTargetPath(path: string | undefined, home: string | null | undefined) {
+    if (!home || !path || !isChatPath(path)) return path;
+    const normalized = path.replaceAll("\\", "/");
+    const marker = `/${CHAT_DIR}/`;
+    const relative = normalized.slice(normalized.indexOf(marker) + marker.length);
+    const base = chatDirectory(home, "");
+    return base + (base.endsWith("\\") ? relative.replaceAll("/", "\\") : relative);
+}
 
 /**
  * How an inactive session can be brought back. Each built-in agent persists its own
@@ -11,13 +21,14 @@ const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null
  */
 export type ResumePlan = { kind: "resumable"; machineId: string; params: Rec } | { kind: "not-resumable" };
 
-export function resumePlan(sessionId: string, meta: Rec, chatAgent?: string, importedId?: string): ResumePlan {
+export function resumePlan(sessionId: string, meta: Rec, chatAgent?: string, importedId?: string, chatMachineId?: string): ResumePlan {
     const chat = isChatPath(str(meta.path));
     const agentId = (chat && str(chatAgent)) || str(meta.flavor);
-    const machineId = str(meta.machineId);
+    const machineId = (chat && str(chatMachineId)) || str(meta.machineId);
     const directory = str(meta.path);
     if (!agentId || agentId.includes(":") || !machineId || !directory) return { kind: "not-resumable" };
-    const vendorId = str(meta[`${agentId}SessionId`]) ?? (chat ? str(importedId) : null);
+    const localId = machineId === str(meta.machineId) ? str(meta[`${agentId}SessionId`]) : null;
+    const vendorId = localId ?? (chat ? str(importedId) : null);
     if (!vendorId && !chat) return { kind: "not-resumable" };
     return {
         kind: "resumable",
