@@ -22,7 +22,7 @@ function setup() {
   const files = vi.fn<ChatWorkspaceApi['files']>().mockRejectedValue(new Error('ENETUNREACH'));
   const api = { files, put: vi.fn(), create: vi.fn() };
   const deps = {
-    home, api: vi.fn(async () => api), print: vi.fn(),
+    home, syncConversations: vi.fn(), api: vi.fn(async () => api), print: vi.fn(),
     installedAgents: vi.fn(async () => new Map<Agent, string>([['claude', 'claude'], ['codex', 'codex']])),
     launch: vi.fn(async (_binary: string, _args: string[], _cwd: string) => 0),
     pick: vi.fn(),
@@ -42,7 +42,8 @@ it('indexes renamed, metadata-only and nested chats, preserving original files a
   await fs.mkdir(path.join(root, 'study', 'chat-2'), { recursive: true });
   await fs.mkdir(path.join(root, '_workspaces', 'chat-hidden'), { recursive: true });
   await fs.symlink(dir, path.join(root, 'chat-link'));
-  await run('import', 'conversations');
+  await run('import', 'conversations', '--offline');
+  expect(deps.syncConversations).not.toHaveBeenCalled();
   const index = JSON.parse(await fs.readFile(path.join(root, '_index.json'), 'utf8'));
   expect(index).toHaveLength(3);
   expect(index[0]).toMatchObject({ title: 'A=B', created: '2023-11-14T22:13:20.000Z', agent: 'codex', directory: path.join('abcd1234', 'Original') });

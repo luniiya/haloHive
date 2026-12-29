@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { matchesQuery, orgIndex } from "./organizationModel";
 
 import type { SessionRow } from "@/api/sessions";
 import type { MachineInfo } from "./newSessionModel";
@@ -100,4 +101,18 @@ it("starts a chat in a fresh folder the daemon creates without asking", () => {
     expect(spawnParams(req)).toMatchObject({ type: "spawn-in-directory", approvedNewDirectoryCreation: true, directory: req.directory, backendTarget: { kind: "builtInAgent", agentId: "codex" } });
     const inWorkspace = chatSpawnRequest({ homeDir: "/home/user", workspace: "school", agentId: "codex", permissionMode: "default", now, nonce: "n2", rand: () => 0 });
     expect(inWorkspace.directory).toBe("/home/user/.config/lmchattydata/school/chat-20261229-0905-0000");
+});
+
+it("keeps imported chats searchable by workspace and out of coding sessions and the office", () => {
+    const chat = {
+        ...row("import"),
+        metadata: JSON.stringify({
+            kind: "chat", name: "Lesson", chatWorkspace: "teacher",
+            path: "/home/user/.config/lmchattydata/abcd1234/Original",
+        }),
+    };
+    const coding = row("code", "/home/user/project");
+    expect(splitChats([coding, chat]).chats).toEqual([chat]);
+    expect(codingSessions([coding, chat], false)).toEqual([coding]);
+    expect(matchesQuery(chat, orgIndex(null), "lesson teacher")).toBe(true);
 });

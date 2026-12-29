@@ -403,23 +403,14 @@ export async function getOrCreateSessionByTag(params: Readonly<{
     serverBaseUrl: serverUrl,
   });
 
-  const { encryptionKey, encryptionVariant, dataEncryptionKey } = resolveSessionEncryptionContext(params.credentials);
-
-  const metadataPayload =
-    desiredSessionEncryptionMode === 'plain'
-      ? JSON.stringify(projectSessionMetadataForWire(params.metadata))
-      : encodeBase64(encrypt(encryptionKey, encryptionVariant, projectSessionMetadataForWire(params.metadata)));
-  const agentStatePayload =
-    desiredSessionEncryptionMode === 'plain'
-      ? (params.agentState ? JSON.stringify(params.agentState) : null)
-      : (params.agentState ? encodeBase64(encrypt(encryptionKey, encryptionVariant, params.agentState)) : null);
-
-  const dataEncryptionKeyPayload =
-    desiredSessionEncryptionMode === 'plain'
-      ? null
-      : dataEncryptionKey
-        ? encodeBase64(dataEncryptionKey)
-        : null;
+  // Token-only accounts on plain relays have no session encryption keys.
+  const context = desiredSessionEncryptionMode === 'plain' ? null : resolveSessionEncryptionContext(params.credentials);
+  const encode = (value: unknown) => context
+    ? encodeBase64(encrypt(context.encryptionKey, context.encryptionVariant, value))
+    : JSON.stringify(value);
+  const metadataPayload = encode(projectSessionMetadataForWire(params.metadata));
+  const agentStatePayload = params.agentState ? encode(params.agentState) : null;
+  const dataEncryptionKeyPayload = context?.dataEncryptionKey ? encodeBase64(context.dataEncryptionKey) : null;
 
   const response = await axios.post(withConnectedServiceReaderSupport(`${serverUrl}/v1/sessions`), {
     tag: params.tag,
