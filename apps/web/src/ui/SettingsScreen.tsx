@@ -7,6 +7,8 @@ import { useStore } from "@/store/store";
 import { actionsSearchTexts } from "./ActionsSettingsScreen";
 import { IconAgents, IconBack, IconBell, IconBolt, IconBrain, IconBug, IconChat, IconChevron, IconClock, IconGauge, IconHive, IconHourglass, IconKey, IconList, IconLock, IconLog, IconMachine, IconPalette, IconPlug, IconPulse, IconShield, IconTerminal, IconUser } from "./icons";
 import { notificationsSearchTexts } from "./NotificationsSettingsScreen";
+import { setVim, useVim } from "./useVim";
+import { SwitchSetting } from "./SettingControls";
 import { SearchField } from "./SearchField";
 import { profilesSearchTexts } from "./ProfilesSettingsScreen";
 import { accountSearchTexts } from "./settings/AccountSettings";
@@ -51,6 +53,8 @@ const ROWS: Partial<Record<SettingsCategoryId, Row>> = {
 export function SettingsScreen() {
     const isAdmin = useStore((s) => s.auth.status === "signed-in" && !!s.auth.account.isAdmin);
     const [query, setQuery] = useState("");
+    const vim = useVim();
+    const showVim = t("vimMode").toLowerCase().includes(query.trim().toLowerCase());
     const groups = menuGroups(query, {
         isAdmin,
         available: (id) => !!ROWS[id],
@@ -71,7 +75,8 @@ export function SettingsScreen() {
                 <div className="column settings">
                     <h1>{t("settings")}</h1>
                     <SearchField value={query} onChange={setQuery} placeholder={t("searchSettings")} testId="settings-search" className="settings-search" bottom />
-                    {groups.length === 0 && (
+                    {showVim && <SwitchSetting label={t("vimMode")} hint={t("vimHint")} checked={vim} onChange={setVim} />}
+                    {!showVim && groups.length === 0 && (
                         <p className="field-note" data-testid="settings-no-match">
                             {t("noMatches")}
                         </p>
