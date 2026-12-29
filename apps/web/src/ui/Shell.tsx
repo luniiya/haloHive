@@ -14,7 +14,7 @@ import { useAccountSettings } from "@/store/accountSettings";
 import { ProjectsList, StoppedFold } from "./ProjectsList";
 import { AgentMark, agentMarkId } from "./AgentMark";
 import { Logotype, LogoMark } from "./Brand";
-import { IconArchive, IconBell, IconBookmark, IconCaret, IconChat, IconChats, IconClock, IconFolder, IconHourglass, IconMachine, IconMore, IconPlus, IconSettings, IconSidebar } from "./icons";
+import { IconArchive, IconBell, IconBookmark, IconBrain, IconCaret, IconChat, IconChats, IconClock, IconFolder, IconHourglass, IconMachine, IconMore, IconPlus, IconSettings, IconSidebar } from "./icons";
 import { FolderEditDialog } from "./OrganizeDialogs";
 import { PillIndicator } from "./PillIndicator";
 import { SidebarLink } from "./SidebarLink";
@@ -203,6 +203,12 @@ function SessionList({ collapsed }: { collapsed: boolean }) {
                 </nav>
             ) : (
             <nav className="session-list">
+                {chats && (
+                    <NavLink to="/chat/workspaces" className="nav-item workspaces-link" data-testid="nav-chat-workspaces">
+                        <IconBrain size={16} />
+                        <span>{t("workspacesTitle")}</span>
+                    </NavLink>
+                )}
                 {loaded && pool.length === 0 && (
                     <div className="sidebar-empty" data-testid={chats ? "chats-empty" : "sessions-empty"}>
                         <strong>{t(chats ? "noChats" : "noSessions")}</strong>

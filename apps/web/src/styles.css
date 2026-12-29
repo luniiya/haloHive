@@ -3353,6 +3353,28 @@ button.setting-link .label {
     color: var(--muted);
 }
 
+/* Chat tab: the way into workspaces and their memory, above the chats */
+.workspaces-link {
+    margin-bottom: 6px;
+    color: var(--muted);
+}
+
+/* New workspace, inline under the workspace choices */
+.workspace-new-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.workspace-new-row .input {
+    flex: 1;
+    min-width: 0;
+}
+
+.workspace-editor h2 {
+    overflow-wrap: anywhere;
+}
+
 /* Archived sessions */
 .archive-page {
     scrollbar-gutter: stable;

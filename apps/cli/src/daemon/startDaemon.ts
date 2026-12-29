@@ -256,6 +256,8 @@ import { serializeDaemonInitialGoalForEnv, HALOHIVE_DAEMON_INITIAL_GOAL_ENV_KEY 
 import { resolveExistingSessionAttachContext } from './sessionEncryption/resolveExistingSessionAttachContext';
 import { resolveWaitForAuthConfig } from './startup/waitForAuthConfig';
 import { ensureSessionDirectory } from './startup/ensureSessionDirectory';
+import { createChatWorkspaceHttpApi } from '@/chatWorkspaces/chatWorkspaceApi';
+import { createChatWorkspaceSyncer } from '@/chatWorkspaces/chatWorkspaceSync';
 import { waitForInitialCredentials } from './startup/waitForInitialCredentials';
 import { resolveDaemonDiagnosticSubsystemGates } from './startup/diagnosticSubsystemGates';
 import { createDaemonEventLoopStallMonitor } from './diagnostics/daemonEventLoopStallMonitor';
@@ -1701,6 +1703,12 @@ export async function startDaemon(options: Readonly<{ takeover?: boolean }> = {}
     logger.debug('[DAEMON RUN] Auth and machine setup complete');
 
     const api = await ApiClient.create(credentials);
+    // Chats share their workspace's AGENTS.md, CLAUDE.md and memory/ across machines.
+    const chatWorkspaces = createChatWorkspaceSyncer({
+      homeDir: os.homedir(),
+      api: createChatWorkspaceHttpApi({ token: () => credentials.token }),
+      log: (message, error) => logger.debug(message, error === undefined ? '' : serializeAxiosErrorForLog(error)),
+    });
     const resolveCurrentConnectedServiceCredentialRevision = async (
       serviceId: ConnectedServiceId,
       profileId: string | null,
@@ -3567,6 +3575,12 @@ export async function startDaemon(options: Readonly<{ takeover?: boolean }> = {}
                 return ensuredDirectory.response;
               }
               directoryCreated = ensuredDirectory.directoryCreated;
+              try {
+                const chat = await chatWorkspaces.prepare(resolvedDirectory);
+                if (chat) logger.debug(`[DAEMON RUN] Chat workspace ${chat.slug} ready (${chat.outcome}) for ${resolvedDirectory}`);
+              } catch (error) {
+                logger.warn('[DAEMON RUN] Could not prepare the chat workspace; the chat starts without it', serializeAxiosErrorForLog(error));
+              }
 
               try {
 
@@ -8919,10 +8933,12 @@ export async function startDaemon(options: Readonly<{ takeover?: boolean }> = {}
                 processEnv: { ...process.env, HALOHIVE_HOME_DIR: configuration.happyHomeDir },
               });
               const publishDaemonMetadata = cliUpdateMetadataPublisher.publish;
+              chatWorkspaces.start();
               connectedApiMachine.connect({
                 takeover: takeoverRequested,
                 onConnect: async () => {
                   if (shutdownInitiated) return;
+                  void chatWorkspaces.syncAll();
 
                   await reconcileSessionMachineAccessBindings();
 
@@ -9108,6 +9124,7 @@ export async function startDaemon(options: Readonly<{ takeover?: boolean }> = {}
           logger.debug(`[DAEMON RUN] Starting proper cleanup (source: ${source}, errorMessage: ${errorMessage})...`);
 
           stopCliAutoUpdate();
+          chatWorkspaces.stop();
           // Clear health check interval
           if (restartOnStaleVersionAndHeartbeat) {
             clearInterval(restartOnStaleVersionAndHeartbeat);

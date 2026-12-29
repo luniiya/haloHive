@@ -17,6 +17,7 @@ import { SessionsSettings } from "./ui/settings/SessionsSettings";
 import { TerminalSettings } from "./ui/settings/TerminalSettings";
 import { NewSessionScreen } from "./ui/NewSessionScreen";
 import { NewChatScreen } from "./ui/NewChatScreen";
+import { ChatWorkspacesScreen } from "./ui/ChatWorkspacesScreen";
 import { InboxScreen } from "./ui/InboxScreen";
 import { MachineScreen, MachinesScreen } from "./ui/MachinesScreen";
 import { AdminScreen } from "./ui/AdminScreen";
@@ -85,6 +86,8 @@ export function App() {
                 <Route path="/settings/status" element={<SystemStatusScreen />} />
                 <Route path="/new" element={<NewSessionScreen />} />
                 <Route path="/chat/new" element={<NewChatScreen />} />
+                <Route path="/chat/workspaces" element={<ChatWorkspacesScreen />} />
+                <Route path="/chat/workspaces/:slug" element={<ChatWorkspacesScreen />} />
                 <Route path="/inbox" element={<InboxScreen />} />
                 <Route path="/stats" element={<StatsScreen />} />
                 <Route path="/machines" element={<MachinesScreen />} />

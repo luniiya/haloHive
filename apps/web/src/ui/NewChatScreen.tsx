@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router";
 
 import { t } from "@/i18n";
 import { chatSpawnRequest, pickChatMachine } from "@/sessions/chatModel";
+import { DEFAULT_WORKSPACE, pickWorkspace } from "@/sessions/chatWorkspacesModel";
 import { machineList, probedModels, probeModelsRequest } from "@/sessions/newSessionModel";
 import { profileChoices, sessionEnv } from "@/sessions/profilesModel";
 import { enabledAgents } from "@/sessions/providerSettingsModel";
@@ -13,9 +14,10 @@ import { detectAgents, ensureSession, loadMachines, machineCall, patchMetadata, 
 import { IconBack } from "./icons";
 import { ModelPicker } from "./ModelPicker";
 import { agentName, readLast as readLastSession } from "./NewSessionScreen";
+import { useChatWorkspaces, WorkspacePicker } from "./WorkspacePicker";
 
 const LAST_KEY = "halohive.newChat";
-type Last = { machineId?: string; agent?: string };
+type Last = { machineId?: string; agent?: string; workspace?: string };
 const readLast = (): Last => {
     try {
         return JSON.parse(localStorage.getItem(LAST_KEY) ?? "{}") as Last;
@@ -47,6 +49,10 @@ export function NewChatScreen() {
     const [agents, setAgents] = useState<string[] | null>(null);
     const [agent, setAgent] = useState(last.agent ?? "claude");
     const [title, setTitle] = useState("");
+    const workspaces = useChatWorkspaces();
+    const [picked, setPicked] = useState<string | null>(null);
+    // until the list is in, the last workspace used stands
+    const workspace = picked ?? (workspaces.list ? pickWorkspace(workspaces.list, last.workspace) : (last.workspace ?? DEFAULT_WORKSPACE));
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -113,6 +119,7 @@ export function NewChatScreen() {
                 machine.id,
                 chatSpawnRequest({
                     homeDir: home,
+                    workspace,
                     agentId: agent,
                     modelId: current?.modelId,
                     permissionMode: defaultPermissionMode(settings ?? {}, agent),
@@ -122,7 +129,7 @@ export function NewChatScreen() {
                 }),
             );
             if (outcome.kind === "started") {
-                localStorage.setItem(LAST_KEY, JSON.stringify({ machineId: machine.id, agent } satisfies Last));
+                localStorage.setItem(LAST_KEY, JSON.stringify({ machineId: machine.id, agent, workspace } satisfies Last));
                 setSidebarTab("chats");
                 if (title.trim()) void nameChat(outcome.sessionId, title);
                 navigate(`/s/${outcome.sessionId}`);
@@ -185,6 +192,11 @@ export function NewChatScreen() {
                                     ))}
                                     {machine?.online && agents === null && <span className="field-note">{t("detectingAgents")}</span>}
                                 </div>
+                            </div>
+
+                            <div className="field">
+                                <span>{t("workspace")}</span>
+                                <WorkspacePicker workspaces={workspaces.list ?? []} value={workspace} onPick={setPicked} onCreated={workspaces.add} disabled={busy} />
                             </div>
 
                             {current && (

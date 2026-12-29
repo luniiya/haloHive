@@ -3857,3 +3857,4 @@ export {
   type ClaudeSessionRetentionReportV1,
 } from './providers/claude/sessionRetention.js';
 export { modelPricing, priceUsage, priceHistory } from './modelPricing.js';
+export * from './chatWorkspaces.js';

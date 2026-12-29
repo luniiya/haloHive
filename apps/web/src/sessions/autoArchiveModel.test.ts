@@ -19,4 +19,12 @@ describe("staleSessions", () => {
         const now = 100 * H;
         expect(staleSessions([row("a", now - 30 * H, { meaningfulActivityAt: now - H })], new Set(), now)).toEqual([]);
     });
+
+    it("never archives chats", () => {
+        const now = 100 * H;
+        const chat = row("chat", now - 300 * H, { metadata: JSON.stringify({ path: "/home/user/.config/lmchattydata/chat-1" }) });
+        const inWorkspace = row("ws", now - 300 * H, { metadata: JSON.stringify({ path: "/home/user/.config/lmchattydata/school/chat-2" }) });
+        const coding = row("code", now - 300 * H, { metadata: JSON.stringify({ path: "/home/user/code/app" }) });
+        expect(staleSessions([chat, inWorkspace, coding], new Set(), now).map((r) => r.id)).toEqual(["code"]);
+    });
 });

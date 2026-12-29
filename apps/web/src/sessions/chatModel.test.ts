@@ -76,6 +76,9 @@ describe("chat folders", () => {
         expect(chatDirectory("/home/user/", "c1")).toBe("/home/user/.config/lmchattydata/c1");
         expect(chatDirectory("C:\\Users\\user", "c1")).toBe("C:\\Users\\user\\.config\\lmchattydata\\c1");
         expect(isChatPath(chatDirectory("/home/user", "c1"))).toBe(true);
+        expect(chatDirectory("/home/user", "c1", "default")).toBe("/home/user/.config/lmchattydata/c1");
+        expect(chatDirectory("/home/user", "c1", "school")).toBe("/home/user/.config/lmchattydata/school/c1");
+        expect(isChatPath(chatDirectory("/home/user", "c1", "school"))).toBe(true);
     });
 });
 
@@ -95,4 +98,6 @@ it("starts a chat in a fresh folder the daemon creates without asking", () => {
     const req = chatSpawnRequest({ homeDir: "/home/user", agentId: "codex", modelId: "gpt-5", permissionMode: "default", now, nonce: "n1", rand: () => 0 });
     expect(req).toMatchObject({ directory: "/home/user/.config/lmchattydata/chat-20261229-0905-0000", agentId: "codex", modelId: "gpt-5", approveNewDirectory: true, firstInput: null, profile: null });
     expect(spawnParams(req)).toMatchObject({ type: "spawn-in-directory", approvedNewDirectoryCreation: true, directory: req.directory, backendTarget: { kind: "builtInAgent", agentId: "codex" } });
+    const inWorkspace = chatSpawnRequest({ homeDir: "/home/user", workspace: "school", agentId: "codex", permissionMode: "default", now, nonce: "n2", rand: () => 0 });
+    expect(inWorkspace.directory).toBe("/home/user/.config/lmchattydata/school/chat-20261229-0905-0000");
 });

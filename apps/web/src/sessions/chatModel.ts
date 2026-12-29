@@ -6,6 +6,7 @@
 
 import type { SessionRow } from "@/api/sessions";
 import type { AccountSettings } from "@/api/settings";
+import { DEFAULT_WORKSPACE } from "./chatWorkspacesModel";
 import type { PermissionMode } from "./controlsModel";
 import type { MachineInfo, SpawnRequest } from "./newSessionModel";
 
@@ -60,12 +61,17 @@ export function newChatId(now: number, rand: () => number = Math.random): string
     return `chat-${day}-${time}-${tail}`;
 }
 
-/** The chat's folder on a machine; the daemon creates it (and its parents) when the chat starts. */
-export function chatDirectory(homeDir: string, id: string): string {
+/**
+ * The chat's folder on a machine; the daemon creates it (and its parents) when the chat starts. Chats of the default
+ * workspace sit right in the chat folder, others one level down in `<workspace>/`; the daemon links the workspace's
+ * shared files into it.
+ */
+export function chatDirectory(homeDir: string, id: string, workspace: string = DEFAULT_WORKSPACE): string {
     const windows = !homeDir.includes("/") && homeDir.includes("\\");
     const sep = windows ? "\\" : "/";
     const home = homeDir.replace(/[\\/]+$/, "");
-    return [home, ...CHAT_DIR.split("/"), id].join(sep);
+    const ws = workspace === DEFAULT_WORKSPACE ? [] : [workspace];
+    return [home, ...CHAT_DIR.split("/"), ...ws, id].join(sep);
 }
 
 /** The machine a new chat starts on: the last one used if it is online, else the first online one, else the first. */
@@ -75,6 +81,8 @@ export function pickChatMachine(machines: readonly MachineInfo[], lastId: string
 
 export type ChatStart = {
     homeDir: string;
+    /** Workspace slug; the default workspace when left out. */
+    workspace?: string;
     agentId: string;
     modelId?: string | null;
     permissionMode: PermissionMode;
@@ -87,7 +95,7 @@ export type ChatStart = {
 /** The spawn for a new chat: its own fresh folder, created without asking, no first message. */
 export function chatSpawnRequest(c: ChatStart): SpawnRequest {
     return {
-        directory: chatDirectory(c.homeDir, newChatId(c.now, c.rand)),
+        directory: chatDirectory(c.homeDir, newChatId(c.now, c.rand), c.workspace),
         agentId: c.agentId,
         modelId: c.modelId ?? null,
         permissionMode: c.permissionMode,
