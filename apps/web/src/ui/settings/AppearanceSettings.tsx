@@ -4,6 +4,7 @@ import { dictionaries, locale, t, type Locale, type MessageKey } from "@/i18n";
 import { LOCALE_KEY, readLocale, readTheme, THEME_KEY, THEME_PREFS, writePref, type ThemePref } from "@/sessions/prefsModel";
 import { applyTheme } from "@/theme";
 import { SettingsPage, SettingsSection } from "./SettingsPage";
+import { SelectSetting } from "../SettingControls";
 
 const THEME_LABEL: Record<ThemePref, MessageKey> = { system: "themeSystem", light: "themeLight", dark: "themeDark" };
 
@@ -52,22 +53,14 @@ export function AppearanceSettings() {
                         ))}
                     </div>
                 </div>
-                <label className="setting">
-                    <div className="text">
-                        <div className="label">{t("language")}</div>
-                        <div className="desc">{t("languageHint")}</div>
-                    </div>
-                    <select className="input setting-select" value={chosenLocale && chosenLocale in dictionaries ? chosenLocale : "system"} onChange={(e) => pickLanguage(e.target.value)} data-testid="settings-language">
-                        <option value="system">
-                            {t("themeSystem")} ({languageName(locale)})
-                        </option>
-                        {languages.map(([l, name]) => (
-                            <option key={l} value={l}>
-                                {name}
-                            </option>
-                        ))}
-                    </select>
-                </label>
+                <SelectSetting
+                    label={t("language")}
+                    hint={t("languageHint")}
+                    value={chosenLocale && chosenLocale in dictionaries ? chosenLocale : "system"}
+                    options={[{ value: "system", label: `${t("themeSystem")} (${languageName(locale)})` }, ...languages.map(([value, label]) => ({ value, label }))]}
+                    onChange={pickLanguage}
+                    testId="settings-language"
+                />
             </SettingsSection>
         </SettingsPage>
     );

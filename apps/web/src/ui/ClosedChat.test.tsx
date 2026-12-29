@@ -85,19 +85,26 @@ async function send() {
     await click("button.send");
 }
 
-const picker = (label: "machine" | "agent") => box.querySelector<HTMLSelectElement>(`select[aria-label="${t(label)}"]`)!;
-const choose = (label: "machine" | "agent", value: string) => act(async () => {
-    const select = picker(label);
-    select.value = value;
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-});
+type Picker = "machine" | "agent";
+const picker = (label: Picker) => box.querySelector<HTMLButtonElement>(`[role="combobox"][aria-label="${t(label)}"]`)!;
+const chosen = (label: Picker) => picker(label).dataset.value;
+async function optionsOf(label: Picker) {
+    await act(async () => picker(label).click());
+    const values = Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'), (o) => o.dataset.value);
+    await act(async () => picker(label).click());
+    return values;
+}
+async function choose(label: Picker, value: string) {
+    await act(async () => picker(label).click());
+    await act(async () => document.querySelector<HTMLElement>(`[role="option"][data-value="${value}"]`)!.click());
+}
 
 it("pairs machine and harness controls and sends with the new machine's selected harness", async () => {
     await open();
-    expect(picker("machine").value).toBe("m");
+    expect(chosen("machine")).toBe("m");
     expect(picker("machine").nextElementSibling).toBe(picker("agent"));
     await choose("machine", "other");
-    expect(Array.from(picker("agent").options, (o) => o.value)).toEqual(["codex", "gemini"]);
+    expect(await optionsOf("agent")).toEqual(["codex", "gemini"]);
     await choose("agent", "gemini");
     await send();
     expect(resumeSession).toHaveBeenCalledWith(expect.objectContaining({
@@ -109,8 +116,13 @@ it("pairs machine and harness controls and sends with the new machine's selected
 it("falls back to an online machine when the original is offline", async () => {
     state.machines[0]!.active = false;
     await open();
-    expect(picker("machine").value).toBe("other");
-    expect(picker("agent").value).toBe("codex");
+    expect(chosen("machine")).toBe("other");
+    expect(chosen("agent")).toBe("codex");
+    await act(async () => picker("machine").click());
+    const offline = document.querySelector<HTMLElement>('[role="option"][data-value="m"]')!;
+    expect(offline.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => offline.click());
+    expect(chosen("machine")).toBe("other");
 });
 
 it("keeps the controls visible and blocks sending while all machines are offline", async () => {
@@ -142,8 +154,7 @@ it("opens synced history immediately and resumes the same chat with a different 
     expect(box.textContent).toContain("Earlier question");
     expect(directCandidates).not.toHaveBeenCalled();
     expect(resumeSession).not.toHaveBeenCalled();
-    const select = picker("agent");
-    expect(Array.from(select.options, (o) => o.value)).toEqual(["claude", "codex", "agy"]);
+    expect(await optionsOf("agent")).toEqual(["claude", "codex", "agy"]);
     await choose("agent", "agy");
     await send();
     expect(resumeSession).toHaveBeenCalledWith({
@@ -207,7 +218,7 @@ it("keeps the picker and composer available if the provider cannot supply histor
     vi.mocked(directCandidates).mockRejectedValueOnce(new Error("offline"));
     await open();
     expect(box.textContent).toContain(t("directLoadFailed"));
-    expect(box.querySelector("select")).toBeTruthy();
+    expect(box.querySelector('[role="combobox"]')).toBeTruthy();
     await send();
     expect(resumeSession).toHaveBeenCalledOnce();
 });

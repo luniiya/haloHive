@@ -28,6 +28,8 @@ import { Dialog } from "./Dialog";
 import { IconBack, IconChevron } from "./icons";
 import { agentName, KNOWN_AGENTS } from "./NewSessionScreen";
 import { SwitchSetting } from "./SettingControls";
+import { AgentMark, agentMarkId } from "./AgentMark";
+import { Select } from "./Select";
 
 const KIND_LABEL = { apiKey: "profKindApiKey", token: "profKindToken", password: "profKindPassword", other: "profKindOther" } as const satisfies Record<KeyKind, MessageKey>;
 const PROBLEM = { name: "profProblemName", envLine: "profProblemLine", envName: "profProblemVarName", keyName: "profProblemVarName" } as const satisfies Record<DraftProblem, MessageKey>;
@@ -201,13 +203,14 @@ function ProfileDialog({
                         <label className="field-label" htmlFor="prof-agent">
                             {t("agent")}
                         </label>
-                        <select id="prof-agent" className="input" value={draft.agent} onChange={(e) => set({ agent: e.target.value })} data-testid="prof-agent">
-                            {KNOWN_AGENTS.map((a) => (
-                                <option key={a} value={a}>
-                                    {agentName(a)}
-                                </option>
-                            ))}
-                        </select>
+                        <Select
+                            id="prof-agent"
+                            className="input"
+                            value={draft.agent}
+                            options={KNOWN_AGENTS.map((a) => ({ value: a, label: agentName(a), icon: <AgentMark agent={agentMarkId(a)} size={14} /> }))}
+                            onChange={(agent) => set({ agent })}
+                            testId="prof-agent"
+                        />
                         <label className="field-label" htmlFor="prof-env">
                             {t("profEnv")}
                         </label>
@@ -247,14 +250,13 @@ function ProfileDialog({
                         {keyNames.map((n) => (
                             <label key={n} className="field">
                                 <span className="mono">{n}</span>
-                                <select className="input" value={links[n] ?? ""} onChange={(e) => setLinks((l) => ({ ...l, [n]: e.target.value }))} data-testid={`prof-link-${n}`}>
-                                    <option value="">{t("profFromMachineOpt")}</option>
-                                    {keys.map((k) => (
-                                        <option key={k.id} value={k.id}>
-                                            {k.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                <Select
+                                    className="input"
+                                    value={links[n] ?? ""}
+                                    options={[{ value: "", label: t("profFromMachineOpt") }, ...keys.map((k) => ({ value: k.id, label: k.name }))]}
+                                    onChange={(id) => setLinks((l) => ({ ...l, [n]: id }))}
+                                    testId={`prof-link-${n}`}
+                                />
                             </label>
                         ))}
                         {keys.length === 0 && <p className="dialog-hint">{t("profNoKeysYet")}</p>}
@@ -321,13 +323,7 @@ function KeyDialog({ keyItem, onClose, onSave }: { keyItem: SavedKey | null; onC
                 <label className="field-label" htmlFor="key-kind">
                     {t("profKeyKind")}
                 </label>
-                <select id="key-kind" className="input" value={kind} onChange={(e) => setKind(e.target.value as KeyKind)} data-testid="key-kind">
-                    {KEY_KINDS.map((k) => (
-                        <option key={k} value={k}>
-                            {t(KIND_LABEL[k])}
-                        </option>
-                    ))}
-                </select>
+                <Select id="key-kind" className="input" value={kind} options={KEY_KINDS.map((k) => ({ value: k, label: t(KIND_LABEL[k]) }))} onChange={setKind} testId="key-kind" />
                 <label className="field-label" htmlFor="key-value">
                     {t("profKeyValue")}
                 </label>

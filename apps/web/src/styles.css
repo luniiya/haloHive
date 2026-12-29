@@ -1835,6 +1835,119 @@ a {
     white-space: nowrap;
 }
 
+/* the shared dropdown (ui/Select.tsx): a trigger styled like the control it stands in for, and a floating list */
+.select-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    text-align: left;
+    font: inherit;
+    color: var(--text);
+    cursor: pointer;
+}
+
+.select-trigger:disabled {
+    cursor: default;
+}
+
+.input.select-trigger {
+    padding-right: 12px;
+}
+
+.input.select-trigger[aria-expanded="true"] {
+    border-color: var(--text);
+}
+
+.choice.select-trigger[aria-expanded="true"] {
+    background: var(--hover);
+    color: var(--text);
+}
+
+.select-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.select-placeholder {
+    color: var(--muted);
+}
+
+.select-icon {
+    display: inline-flex;
+    flex: none;
+    color: var(--muted);
+}
+
+.select-caret {
+    flex: none;
+    margin-left: auto;
+    opacity: 0.55;
+    transition: rotate 0.15s ease;
+}
+
+.select-trigger[aria-expanded="true"] .select-caret {
+    rotate: 180deg;
+}
+
+.select-list {
+    position: fixed;
+    inset: auto;
+    z-index: 1000;
+    max-width: calc(100vw - 16px);
+    margin: 0;
+    padding: 5px;
+    list-style: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+}
+
+.select-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    color: var(--text-2);
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+}
+
+.select-option[data-active="true"] {
+    background: var(--hover);
+    color: var(--text);
+}
+
+.select-option[aria-selected="true"] {
+    color: var(--text);
+    font-weight: 550;
+}
+
+.select-option[aria-disabled="true"] {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.select-check {
+    flex: none;
+    margin-left: auto;
+    visibility: hidden;
+}
+
+.select-option[aria-selected="true"] .select-check {
+    visibility: visible;
+}
+
 .dialog {
     width: min(440px, calc(100vw - 24px));
     max-height: calc(100dvh - 48px);
@@ -2058,16 +2171,6 @@ a {
     word-break: break-all;
     line-height: 1.5;
     font-size: 12.5px;
-}
-
-select.input {
-    appearance: none;
-    font: inherit;
-    color: var(--text);
-    padding-right: 36px;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: right 12px center;
 }
 
 .input.textarea {
@@ -3416,16 +3519,20 @@ button.setting-link .label {
     min-width: 0;
 }
 
-.archive-tools select {
+.archive-tools .select-trigger {
     max-width: 40%;
     height: 38px;
-    padding: 0 12px;
+    padding: 0 12px 0 14px;
     border-radius: 20px;
     border: 1px solid var(--border);
-    font: inherit;
     font-size: 13px;
     background: var(--surface-2);
     color: var(--text-2);
+}
+
+.archive-tools .select-trigger:hover,
+.archive-tools .select-trigger[aria-expanded="true"] {
+    color: var(--text);
 }
 
 .archive-page h2 {
@@ -5972,6 +6079,16 @@ button.chip-select[aria-expanded="true"] {
 
 .model-picker {
     animation: pop-up 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.select-list[data-placement="bottom"] {
+    transform-origin: top left;
+    animation: pop-in 0.14s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.select-list[data-placement="top"] {
+    transform-origin: bottom left;
+    animation: pop-up 0.14s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 .dialog[open] {
