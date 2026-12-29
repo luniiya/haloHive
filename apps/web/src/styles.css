@@ -3882,7 +3882,8 @@ button.session-item.direct-item:hover:not(:disabled) {
     margin: 4px auto 2px;
 }
 
-.sidebar-actions .icon-btn[aria-current="page"] {
+.sidebar-actions .icon-btn[aria-current="page"],
+.phone-nav .menu-wrap > .icon-btn[aria-current="page"] {
     color: var(--text);
     background: var(--hover);
 }
@@ -5327,7 +5328,7 @@ textarea,
 
 /* ---- sidebar tabs, projects, stopped fold ---- */
 .sidebar-section:has(.sidebar-tabs) {
-    gap: 8px;
+    gap: 12px;
     padding: 4px 12px 8px;
 }
 
@@ -5345,13 +5346,23 @@ textarea,
         flex: 1;
         display: grid;
         grid-auto-flow: column;
-        grid-auto-columns: 1fr;
+        grid-auto-columns: auto;
     }
 
     .sidebar-tabs .pill-tab {
         width: auto;
         height: 34px;
-        padding: 0 10px;
+        min-width: 0;
+        padding: 0 4px;
+    }
+
+    .sidebar-tabs .pill-tab:focus:not(:focus-visible) {
+        outline: none;
+    }
+
+    .sidebar-tabs .pill-tab:focus-visible {
+        outline: 2px solid var(--muted);
+        outline-offset: -2px;
     }
 
     .sidebar-tabs .pill-tab svg {
@@ -5359,6 +5370,10 @@ textarea,
     }
 
     .sidebar-tabs .tab-label {
+        max-width: 100%;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
         display: inline;
     }
 }

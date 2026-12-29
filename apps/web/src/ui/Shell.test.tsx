@@ -6,6 +6,8 @@ import type { AccountSettings } from "@/api/settings";
 import type { SessionRow } from "@/api/sessions";
 import { Shell } from "./Shell";
 
+const media = vi.hoisted(() => ({ phone: false }));
+vi.mock("./useMediaQuery", () => ({ PHONE: "phone", useMediaQuery: (q: string) => q === "phone" && media.phone }));
 const state = vi.hoisted(() => ({ sessions: {} as Record<string, unknown>, sessionsLoaded: true, connected: true, org: null, sidebarTab: "sessions", subscriptions: [] }));
 const account = vi.hoisted(() => ({ settings: {} as AccountSettings | null }));
 vi.mock("@/store/store", () => ({ useStore: (select: (s: typeof state) => unknown) => select(state), loadSubscriptions: vi.fn(), archiveSession: vi.fn(), setSidebarTab: vi.fn() }));
@@ -29,6 +31,7 @@ const row = (id: string, path: string, title: string) =>
     ({ id, active: true, activeAt: 1, updatedAt: 1, archivedAt: null, metadata: JSON.stringify({ path, host: "box", homeDir: "/home/user", summary: { text: title } }) }) as unknown as SessionRow;
 
 beforeEach(() => {
+    media.phone = false;
     state.sidebarTab = "sessions";
     state.sessions = {};
     account.settings = {};
@@ -85,5 +88,20 @@ describe("Chat tab", () => {
         const html = render();
         expect(html).toContain('data-testid="row-code"');
         expect(html).toContain('data-testid="row-chat"');
+    });
+});
+
+describe("Notifications", () => {
+    it.each(["/", "/hive", "/settings", "/automations", "/inbox"])("leaves the phone header free of notifications on %s", (path) => {
+        media.phone = true;
+        const html = render(path);
+        expect(html).not.toMatch(/<header[^>]*>.*data-testid="nav-inbox".*<\/header>/);
+        expect(html.split('data-testid="nav-inbox"')).toHaveLength(2);
+    });
+
+    it("keeps the desktop bell in the sidebar", () => {
+        const html = render("/inbox");
+        expect(html).toMatch(/<nav class="sidebar-actions".*data-testid="nav-inbox"[^>]*aria-current="page"/);
+        expect(html).not.toContain("<header");
     });
 });

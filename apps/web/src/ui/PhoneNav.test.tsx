@@ -9,9 +9,10 @@ vi.mock("@/store/store", () => ({ useStore: (select: (s: typeof state) => unknow
 vi.mock("@/store/accountSettings", () => ({ useAccountSettings: () => ({ settings: {}, error: null, save: vi.fn() }) }));
 vi.mock("./InboxScreen", () => ({ useMarkAllRead: () => ({ count: 0, busy: false, failed: false, markAll: vi.fn() }) }));
 
-const render = () => renderToStaticMarkup(<MemoryRouter initialEntries={["/"]}><PhoneNav /></MemoryRouter>);
+const render = (path = "/") => renderToStaticMarkup(<MemoryRouter initialEntries={[path]}><PhoneNav /></MemoryRouter>);
 
 beforeEach(() => {
+    state.sessions = {};
     state.sidebarTab = "sessions";
 });
 
@@ -27,4 +28,29 @@ it("starts a chat from the + bubble while Chat is open", () => {
     expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="nav-chats"/);
     expect(html).toContain('href="/chat/new"');
     expect(html).not.toContain('data-testid="phone-new-session"');
+});
+
+it.each(["/", "/hive", "/settings", "/automations", "/inbox"])("puts the bell before the pill on %s", (path) => {
+    const html = render(path);
+    const [left, rest] = html.split("<nav");
+    expect(left).toContain('href="/inbox"');
+    expect(left?.includes('aria-current="page"')).toBe(path === "/inbox");
+    expect(rest).not.toContain('href="/inbox"');
+    expect(html).not.toContain('href="/machines"');
+    expect(html).not.toContain("dot-badge");
+});
+
+it("shows unread notifications and keeps mark all read on the inbox", () => {
+    state.sessions = { one: { id: "one", active: true, archivedAt: null, latestReadyEventSeq: 2 } };
+    const html = render("/inbox");
+    expect(html).toMatch(/aria-label="[^"]+ \(1\)"[^>]*data-testid="phone-nav-inbox".*dot-badge/);
+    expect(html).toContain('data-testid="phone-mark-all-read"');
+    expect(html).not.toContain('aria-pressed="true"');
+});
+
+it("returns from Machines to Settings in place of the bell", () => {
+    const html = render("/machines");
+    expect(html).toMatch(/data-testid="page-back"[^>]*href="\/settings"/);
+    expect(html).not.toContain("phone-nav-inbox");
+    expect(html).toContain("phone-add-machine");
 });
