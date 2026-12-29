@@ -1,6 +1,8 @@
+import { getSprite } from "chibi-agents";
 import { describe, expect, it } from "vitest";
 import { deepseek } from "./deepseekModel";
-import { rows, wagRows } from "./deepseekA2.json";
+
+const { idle: rows, tail_wag2: wagRows } = getSprite("deepseek").frames;
 
 const detail = deepseek.detail!;
 

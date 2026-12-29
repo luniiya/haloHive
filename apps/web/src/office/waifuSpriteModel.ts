@@ -1,5 +1,5 @@
+import { getSprite } from "chibi-agents";
 import type { Chibi, Facing, Head, PixelMap, Pose } from "./chibis";
-import sprites from "./waifuSprites.json";
 
 type Compose = (pose: Pose, step: number, facing: Facing) => PixelMap;
 
@@ -39,8 +39,22 @@ export function detailedChibi(palette: Chibi["palette"], head: Chibi["head"], co
 // The nine centered designs share eye and shoe positions. A2 has its own offset layout.
 const front: Head = { top: [7, 0], ears: [[2, 3], [13, 3]], pin: [12, 3], eyes: { x: [5, 10], y: 8 } };
 
-export function waifuSprite(key: keyof typeof sprites): Chibi {
-    const { rows, palette } = sprites[key];
+/** The Pastel Chibi ids in chibi-agents that the office shows as waifus. */
+export type WaifuKey = "gpt" | "gemini" | "glm" | "claude" | "qwen" | "grok" | "meta" | "kimi" | "minimax";
+
+/** The office's Gemini winks with her right eye (x 18-23, rows 14-18); chibi-agents draws it open. */
+const GEMINI_WINK = ["bbbbbb", "SSSSSb", "SSDDDS", "SDSSSD", "SSSSSL"];
+
+/** The front idle frame and palette from chibi-agents. The office composes its own poses from that frame. */
+export function pastelArt(key: WaifuKey | "deepseek"): { rows: string[]; palette: Record<string, string> } {
+    const { frames, palette } = getSprite(key);
+    const rows = frames.idle!;
+    if (key === "gemini") GEMINI_WINK.forEach((ink, i) => (rows[14 + i] = rows[14 + i]!.slice(0, 18) + ink + rows[14 + i]!.slice(24)));
+    return { rows, palette };
+}
+
+export function waifuSprite(key: WaifuKey): Chibi {
+    const { rows, palette } = pastelArt(key);
     return detailedChibi(palette, { front, side: front }, (pose, step, facing) => {
         const pixels = rows.slice();
         function stamp(x: number, y: number, ink: string) {

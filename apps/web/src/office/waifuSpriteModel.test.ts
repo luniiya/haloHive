@@ -2,10 +2,11 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import { chibiFor } from "./chibis";
 import { tuckIn } from "./cozySleep";
-import deepseek from "./deepseekA2.json";
 import { chibiSpriteMap } from "./paint";
 import { waifuFamily } from "./waifuModel";
-import sprites from "./waifuSprites.json";
+import { pastelArt } from "./waifuSpriteModel";
+
+const KEYS = ["gpt", "gemini", "glm", "claude", "qwen", "grok", "meta", "kimi", "minimax", "deepseek"] as const;
 
 beforeEach(() => {
     vi.stubGlobal("document", {
@@ -17,7 +18,13 @@ beforeEach(() => {
     return () => vi.unstubAllGlobals();
 });
 
-it.each(Object.entries({ ...sprites, deepseek }))("paints %s at half scale in the room and portrait", (key, art) => {
+it("keeps Gemini's wink over the open eye chibi-agents draws", () => {
+    const rows = pastelArt("gemini").rows;
+    expect(rows.slice(14, 19).map((row) => row.slice(18, 24))).toEqual(["bbbbbb", "SSSSSb", "SSDDDS", "SDSSSD", "SSSSSL"]);
+    expect(rows.every((row) => row.length === 32)).toBe(true);
+});
+
+it.each(KEYS.map((key) => [key, pastelArt(key)] as const))("paints %s at half scale in the room and portrait", (key, art) => {
     const chibi = chibiFor(`waifu:${key}`);
     const family = waifuFamily(key, "opencode-45");
     expect(chibiFor(`waifu:${family}`)).toBe(chibi);
