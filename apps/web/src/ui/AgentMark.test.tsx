@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { AGENT_MARKS } from "./agentMarks";
 import { agentMarkId } from "./AgentMark";
 
 describe("agentMarkId", () => {
@@ -16,4 +17,8 @@ describe("agentMarkId", () => {
         expect(agentMarkId(undefined)).toBeNull();
         expect(agentMarkId("")).toBeNull();
     });
+});
+
+it("keeps source comments out of the monochrome SVG marks", () => {
+    for (const mark of Object.values(AGENT_MARKS)) expect(mark.svg).toMatch(/^</);
 });

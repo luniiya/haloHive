@@ -2,12 +2,14 @@ import { memo } from "react";
 
 import { AGENT_MARKS } from "./agentMarks";
 
+const markIds = new Map(Object.keys(AGENT_MARKS).map((id) => [id.toLowerCase(), id]));
+markIds.set("antigravity", "agy");
+
 /** Agent id from a session flavor (`claude`, `codex`, `agy`, ...); null when there is no mark for it. */
 export function agentMarkId(flavor: string | null | undefined): string | null {
-    const id = flavor?.split(":")[0]?.trim();
-    if (!id) return null;
-    if (id === "antigravity") return "agy";
-    return id in AGENT_MARKS ? id : null;
+    if (typeof flavor !== "string") return null;
+    const id = flavor.split(":", 1)[0]?.trim().toLowerCase();
+    return id ? markIds.get(id) ?? null : null;
 }
 
 /** The agent's logo in currentColor; agents without one fall back to a plain dot. */

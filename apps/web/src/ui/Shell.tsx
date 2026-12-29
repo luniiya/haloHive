@@ -5,7 +5,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { locale, t } from "@/i18n";
 import type { SessionRow } from "@/api/sessions";
 import { groupSessions, matchesQuery, orgIndex, railSessions, tagLabels } from "@/sessions/organizationModel";
-import { displayPath, parseMetadata, sessionLinkTarget, sessionStatus, sessionTitle, activityAt, relativeTime } from "@/sessions/sessionModel";
+import { type SessionMetadata, displayPath, parseMetadata, sessionLinkTarget, sessionStatus, sessionTitle, activityAt, relativeTime } from "@/sessions/sessionModel";
 import { archiveSession, setSidebarTab, useStore } from "@/store/store";
 import { staleSessions } from "@/sessions/autoArchiveModel";
 import { splitByRunning } from "@/sessions/projectsModel";
@@ -262,6 +262,14 @@ function SessionList({ collapsed }: { collapsed: boolean }) {
     );
 }
 
+function SessionMark({ meta, size }: { meta: SessionMetadata; size: number }) {
+    const flavor = agentMarkId(meta.flavor);
+    if (!isChatPath(meta.path)) return <AgentMark agent={flavor} size={size} />;
+
+    const agent = flavor ?? agentMarkId(meta.agentId) ?? agentMarkId(meta.agent) ?? agentMarkId(meta.harness);
+    return agent ? <AgentMark agent={agent} size={size} /> : <IconChat size={size} />;
+}
+
 export function SessionLink({ row, now, tags = [], pinned }: { pinned?: boolean; row: SessionRow; now: number; tags?: string[] }) {
     const meta = parseMetadata(row.metadata);
     const status = sessionStatus(row);
@@ -276,7 +284,7 @@ export function SessionLink({ row, now, tags = [], pinned }: { pinned?: boolean;
     const content = (
         <>
             <span className="session-mark" data-status={dotStatus(row, status)} title={statusLabel(status)}>
-                <AgentMark agent={agentMarkId(meta.flavor)} size={15} />
+                <SessionMark meta={meta} size={15} />
             </span>
             <span className="title">{sessionTitle(meta) || row.id.slice(0, 8)}</span>
             <span className="when">{relativeTime(activityAt(row), now, locale)}</span>
@@ -325,7 +333,7 @@ export function SessionRail({ rows, pins }: { pins: Set<string>; rows: readonly 
                         onBlur={() => setTip(null)}
                     >
                         <span className="session-mark" data-status={dotStatus(row, status)}>
-                            <AgentMark agent={agentMarkId(meta.flavor)} size={18} />
+                            <SessionMark meta={meta} size={18} />
                         </span>
                     </SidebarLink>
                 );
