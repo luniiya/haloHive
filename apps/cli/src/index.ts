@@ -48,7 +48,7 @@ async function main() {
     packageName: updatePackageName,
     env: process.env,
   });
-  maybeAutoUpdateNotice({
+  if (normalizedArgv[0] !== 'chat') maybeAutoUpdateNotice({
     argv: normalizedArgv,
     isTTY: Boolean(process.stderr.isTTY),
     homeDir: configuration.happyHomeDir,

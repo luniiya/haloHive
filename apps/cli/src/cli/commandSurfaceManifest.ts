@@ -109,6 +109,12 @@ const COMMAND_SURFACE_MANIFEST: readonly CliCommandSurfaceEntry[] = [
     allowTmux: false,
   },
   {
+    command: 'chat',
+    rootHelpLabel: 'hh chat',
+    rootHelpDescription: 'Start, resume or import local chats',
+    allowTmux: false,
+  },
+  {
     command: 'doctor',
     rootHelpLabel: 'hh doctor',
     rootHelpDescription: 'System diagnostics & troubleshooting',

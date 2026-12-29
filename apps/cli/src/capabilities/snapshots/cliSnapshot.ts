@@ -183,7 +183,7 @@ function buildCliSnapshotCacheKey(params: DetectCliRequest, pathEnv: string | nu
     return `${includeLoginStatus}:${verifyVersion}:${requestedCliNames}:${pathExt}:${path}:${home}:${userProfile}:${halohiveHomeDir}:${sourcePrefs}:${authEnvFingerprint}:${pathOverrides}:${resolutionEnv}`;
 }
 
-async function resolveCommandOnPath(command: string, pathEnv: string | null): Promise<string | null> {
+export async function resolveCommandOnPath(command: string, pathEnv: string | null): Promise<string | null> {
     if (!pathEnv) return null;
 
     if (process.platform === 'win32') {

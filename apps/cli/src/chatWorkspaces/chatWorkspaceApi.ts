@@ -18,6 +18,7 @@ export type ChatWorkspacePutResult =
 
 /** What the sync needs from the server. Network failures throw; the caller falls back to the local mirror. */
 export type ChatWorkspaceApi = {
+  create?(slug: string): Promise<void>;
   files(slug: string): Promise<ChatWorkspaceFilesResponse | null>;
   put(slug: string, writes: readonly PushWrite[]): Promise<ChatWorkspacePutResult>;
 };
@@ -27,10 +28,15 @@ export function createChatWorkspaceHttpApi(opts: { token: () => string; baseUrl?
   const config = () => ({
     headers: { Authorization: `Bearer ${opts.token()}`, 'Content-Type': 'application/json' },
     timeout: opts.timeoutMs ?? 15_000,
+    signal: AbortSignal.timeout(opts.timeoutMs ?? 15_000),
     validateStatus: () => true,
   });
   const url = (slug: string) => `${base()}/v1/chat-workspaces/${encodeURIComponent(slug)}/files`;
   return {
+    async create(slug) {
+      const res = await axios.post(`${base()}/v1/chat-workspaces`, { name: slug, slug }, config());
+      if (![200, 201, 409].includes(res.status)) throw new Error(`Create workspace: HTTP ${res.status}`);
+    },
     async files(slug) {
       const res = await axios.get(url(slug), config());
       if (res.status === 404) return null;
