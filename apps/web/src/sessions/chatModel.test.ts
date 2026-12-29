@@ -6,6 +6,8 @@ import type { MachineInfo } from "./newSessionModel";
 import { spawnParams } from "./newSessionModel";
 import {
     chatDirectory,
+    chatEmoji,
+    withChatIcon,
     chatSpawnRequest,
     chatsShownWithSessions,
     codingSessions,
@@ -115,4 +117,16 @@ it("keeps imported chats searchable by workspace and out of coding sessions and 
     expect(splitChats([coding, chat]).chats).toEqual([chat]);
     expect(codingSessions([coding, chat], false)).toEqual([coding]);
     expect(matchesQuery(chat, orgIndex(null), "lesson teacher")).toBe(true);
+});
+
+it("keeps one emoji grapheme and drops only the icon on reset", () => {
+    expect(chatEmoji(" 👩🏽‍🚀🚀")).toBe("👩🏽‍🚀");
+    expect(chatEmoji("🇫🇷")).toBe("🇫🇷");
+    expect(chatEmoji("hello")).toBe("");
+    expect(chatEmoji({})).toBe("");
+    const original = { name: "Plans", pinned: true };
+    const custom = withChatIcon(original, "☕");
+    expect(custom.chatIcon).toBe("☕");
+    expect(withChatIcon(custom, "")).toEqual(original);
+    expect(custom.chatIcon).toBe("☕");
 });

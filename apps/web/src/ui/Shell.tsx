@@ -1,3 +1,4 @@
+import { ChatIcon } from "./ChatIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
@@ -263,11 +264,8 @@ function SessionList({ collapsed }: { collapsed: boolean }) {
 }
 
 function SessionMark({ meta, size }: { meta: SessionMetadata; size: number }) {
-    const flavor = agentMarkId(meta.flavor);
-    if (!isChatPath(meta.path)) return <AgentMark agent={flavor} size={size} />;
-
-    const agent = flavor ?? agentMarkId(meta.agentId) ?? agentMarkId(meta.agent) ?? agentMarkId(meta.harness);
-    return agent ? <AgentMark agent={agent} size={size} /> : <IconChat size={size} />;
+    if (isChatPath(meta.path)) return <ChatIcon icon={meta.chatIcon} size={size} />;
+    return <AgentMark agent={agentMarkId(meta.flavor)} size={size} />;
 }
 
 export function SessionLink({ row, now, tags = [], pinned }: { pinned?: boolean; row: SessionRow; now: number; tags?: string[] }) {

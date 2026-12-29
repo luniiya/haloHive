@@ -1,11 +1,12 @@
-import { Fragment, useEffect, useLayoutEffect, useCallback, useRef, useState, type FormEvent } from "react";
+import { RenameDialog } from "./RenameDialog";
+import { Fragment, useEffect, useLayoutEffect, useCallback, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
 import type { SessionRow } from "@/api/sessions";
 import { sessionLinkTarget } from "@/sessions/sessionModel";
 import { locale, t, type MessageKey } from "@/i18n";
-import { infoRows, resumeCommand, sessionActions, setupQuery, withSummary, type InfoField, type SessionAction } from "@/sessions/sessionActionsModel";
-import { archiveSession, deleteSession, patchMetadata, setPinned, stopSession, unarchiveSession, useStore } from "@/store/store";
+import { infoRows, resumeCommand, sessionActions, setupQuery, type InfoField, type SessionAction } from "@/sessions/sessionActionsModel";
+import { archiveSession, deleteSession, setPinned, stopSession, unarchiveSession, useStore } from "@/store/store";
 import { CopyButton } from "./CopyButton";
 import { Dialog } from "./Dialog";
 import { FolderDialog, TagsDialog } from "./OrganizeDialogs";
@@ -229,7 +230,7 @@ export function SessionMenu({ row, meta, title, project, className, context, pan
                 </span>
             )}
 
-            {open === "rename" && <RenameDialog title={title} busy={busy} error={error} onClose={close} onSave={(name) => run(() => patchMetadata(row.id, (m) => withSummary(m, name, Date.now())))} />}
+            {open === "rename" && <RenameDialog sid={row.id} meta={meta} title={title} onClose={close} />}
 
             {open === "tags" && <TagsDialog sid={row.id} onClose={close} />}
             {open === "folder" && <FolderDialog sid={row.id} onClose={close} />}
@@ -258,31 +259,6 @@ export function SessionMenu({ row, meta, title, project, className, context, pan
                 </Dialog>
             )}
         </div>
-    );
-}
-
-function RenameDialog({ title, busy, error, onClose, onSave }: { title: string; busy: boolean; error: string | null; onClose: () => void; onSave: (name: string) => void }) {
-    const [name, setName] = useState(title);
-    const submit = (e: FormEvent) => {
-        e.preventDefault();
-        onSave(name);
-    };
-    return (
-        <Dialog title={t("renameSession")} onClose={onClose} testId="rename-dialog">
-            <form onSubmit={submit} className="dialog-form">
-                <input className="input" autoFocus value={name} maxLength={200} onChange={(e) => setName(e.target.value)} aria-label={t("sessionName")} data-testid="rename-input" onFocus={(e) => e.target.select()} />
-                <p className="dialog-hint">{t("renameHint")}</p>
-                {error && <p className="dialog-error">{error}</p>}
-                <div className="dialog-actions">
-                    <button type="button" className="btn" onClick={onClose} disabled={busy}>
-                        {t("cancel")}
-                    </button>
-                    <button type="submit" className="btn btn-primary" disabled={busy} data-testid="rename-save">
-                        {t("save")}
-                    </button>
-                </div>
-            </form>
-        </Dialog>
     );
 }
 
