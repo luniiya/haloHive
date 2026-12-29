@@ -72,3 +72,45 @@ it('replays dated links by stable ID with plain token-only credentials and serve
   });
   expect(put).toHaveBeenCalledWith(server + '/v2/session-organization/pins/s1', { pinned: true }, expect.anything());
 });
+
+vi.mock('@/api/session/sockets', () => ({
+  createSessionScopedSocket: () => ({ connect() {}, disconnect() {}, close() {} }),
+}));
+vi.mock('@/session/transport/socket/waitForSocketConnect', () => ({
+  waitForSocketConnect: async () => { throw new Error('Use HTTP fallback'); },
+}));
+
+it('creates with an icon, backfills missing icons once and preserves web choices', async () => {
+  const dir = path.join(chatDataRoot(home), 'abcd1234');
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(path.join(dir, '.lmchatty-meta'), 'icon=🃏\ncreated=1700000000');
+  let stored: string | undefined;
+  vi.spyOn(axios, 'post').mockImplementation(async (_, body) => {
+    const resolution = stored ? 'existing' : 'created';
+    stored ??= (body as { metadata: string }).metadata;
+    return { status: 200, data: { resolution, session: {
+      id: 's1', seq: 0, createdAt: 1, updatedAt: 1, active: false, activeAt: 1, metadata: stored, metadataVersion: 4,
+      agentState: null, agentStateVersion: 0, dataEncryptionKey: null, encryptionMode: 'plain',
+    } } };
+  });
+  const patch = vi.spyOn(axios, 'patch').mockImplementation(async (_, body) => {
+    stored = (body as { metadata: { ciphertext: string } }).metadata.ciphertext;
+    return { status: 200, data: { success: true, metadata: { version: 5 } } };
+  });
+  const sync = () => runChat(['import', 'conversations']);
+  await sync();
+  expect(JSON.parse(stored!)).toMatchObject({ chatIcon: '🃏' });
+  await sync();
+  expect(patch).not.toHaveBeenCalled();
+
+  stored = JSON.stringify({ title: 'Edited' });
+  await sync();
+  expect(JSON.parse(stored)).toMatchObject({ title: 'Edited', chatIcon: '🃏' });
+  expect(patch).toHaveBeenCalledWith(server + '/v2/sessions/s1', {
+    metadata: { expectedVersion: 4, ciphertext: stored },
+  }, expect.anything());
+  await sync();
+  stored = JSON.stringify({ chatIcon: '🌿' });
+  await sync();
+  expect(patch).toHaveBeenCalledTimes(1);
+});

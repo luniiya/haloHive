@@ -14,6 +14,7 @@ export type Chat = {
   workspace: string;
   directory: string;
   title: string;
+  chatIcon?: string;
   created: string;
   agent?: Agent;
   pinned: boolean;
@@ -63,6 +64,7 @@ async function describe(root: string, workspace: string, relative: string): Prom
     id, workspace: legacy.workspace && isChatWorkspaceSlug(legacy.workspace) ? legacy.workspace : workspace,
     directory: child ? path.join(relative, child) : relative,
     title: legacy.title || (typeof saved.title === 'string' && saved.title) || child || id,
+    chatIcon: legacy.chatIcon,
     created: legacy.created ?? (date.getTime() > 0 ? date : (await fs.stat(dir)).mtime).toISOString(),
     agent: agentName(saved.agent) ?? legacy.agent,
     pinned: legacy.pinned,

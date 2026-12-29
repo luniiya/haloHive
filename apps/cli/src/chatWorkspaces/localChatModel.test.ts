@@ -13,3 +13,10 @@ it('selects the native resume command', () => {
     expect(resumeArgs(agent)).toEqual(['--continue']);
   }
 });
+
+it('keeps custom icons intact and omits the default white square', () => {
+  expect(parseLegacyMeta('icon= 🖨️ \r\n').chatIcon).toBe('🖨️');
+  for (const raw of ['', 'icon=', 'icon=  ', 'icon=⬜']) {
+    expect(parseLegacyMeta(raw).chatIcon).toBeUndefined();
+  }
+});
