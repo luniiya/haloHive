@@ -198,7 +198,7 @@ export async function sendMessage(sid: string, typed: string, before?: () => Pro
     const progress: SendProgress = { remaining: files, uploaded: [], interrupt: options?.interrupt };
     const pending = { localId: crypto.randomUUID(), text: typed, createdAt: Date.now(), failed: false, sending: true, progress, ...(chips.length ? { files: chips } : {}) };
     patchTranscript(sid, (t) => ({ ...t, pending: [...t.pending, pending] }));
-    await deliver(sid, pending, before);
+    return deliver(sid, pending, before);
 }
 
 function updatePending(sid: string, localId: string, changes: Partial<PendingSend>) {
@@ -274,8 +274,10 @@ async function deliver(sid: string, pending: PendingSend & { progress: SendProgr
         setTimeout(() => {
             if (stillPending()) void catchUp(sid);
         }, 4000);
+        return true;
     } catch (e) {
         updatePending(sid, localId, { sending: false, failed: true, error: e instanceof Error ? e.message : undefined });
+        return false;
     }
 }
 

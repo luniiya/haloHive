@@ -4,8 +4,8 @@
  * opens them, and carries them in meta so the transcript can show them as chips.
  */
 export type UploadedFile = { name: string; path: string; mimeType?: string; sizeBytes: number; sha256?: string };
-export type AudioAttachment = { name: string; path: string; mimeType: string };
-export type FileChip = { name: string; sizeBytes: number; audio?: AudioAttachment };
+export type MediaAttachment = { name: string; path: string; mimeType: string };
+export type FileChip = { name: string; sizeBytes: number; audio?: MediaAttachment; video?: MediaAttachment };
 
 const audioTypes: Record<string, string> = {
     wav: "audio/wav", mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac",
@@ -57,9 +57,14 @@ export function readFileChips(meta: unknown): FileChip[] {
         const chip: FileChip = { name: r.name, sizeBytes: typeof r.sizeBytes === "number" ? r.sizeBytes : 0 };
         const ext = /\.([a-z0-9]+)$/i.exec(r.name)?.[1]?.toLowerCase();
         const mimeType = ext && Object.hasOwn(audioTypes, ext) && audioTypes[ext];
-        if (mimeType && typeof r.path === "string" && /(?:^|\/)\.halohive\/uploads\//.test(r.path)
+        const videoType = ext === "mp4" || ext === "webm" ? "video/" + ext : null;
+        if (typeof r.path === "string" && /(?:^|\/)\.halohive\/uploads\//.test(r.path)
             && !r.path.includes("\\") && !r.path.split("/").includes("..")) {
-            chip.audio = { name: r.name, path: r.path, mimeType };
+            if (videoType && (typeof r.mimeType !== "string" || r.mimeType === "application/octet-stream" || r.mimeType.split(";")[0]?.toLowerCase() === videoType)
+                && r.path.toLowerCase().endsWith("." + ext)) {
+                chip.video = { name: r.name, path: r.path, mimeType: videoType };
+            }
+            if (mimeType) chip.audio = { name: r.name, path: r.path, mimeType };
         }
         return [chip];
     });

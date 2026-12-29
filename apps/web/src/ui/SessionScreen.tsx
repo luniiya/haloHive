@@ -1,7 +1,7 @@
 import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
-import { readVoiceNote } from "@/api/readVoiceNote";
+import { readRecording } from "@/api/readRecording";
 import { t } from "@/i18n";
 import { sendFailureDetail } from "@/sessions/rpcProblemModel";
 import { parseMeta, readControls } from "@/sessions/controlsModel";
@@ -125,14 +125,14 @@ function SessionView({ id }: { id: string }) {
     }, [id, seq]);
 
     const meta = useMemo(() => parseMetadata(row?.metadata), [row?.metadata]);
-    // Tool images and uploaded audio are read through the session machine.
+    // Tool images and uploaded media are read through the session machine.
     const loadMedia = useMemo(() => {
         const machineId = meta.machineId;
         const root = meta.path ?? "";
         return sessionMediaLoader(async (path) => {
             if (!machineId) throw new Error("offline");
             const absolute = toolImageFilePath(root, path);
-            if (/\.wav$/i.test(path)) return readVoiceNote((method, params) => sessionRpc(machineId, method, params), absolute);
+            if (/\.(wav|webm|mp4)$/i.test(path)) return readRecording((method, params) => sessionRpc(machineId, method, params), absolute);
             const r = await sessionRpc<{ content: string }>(machineId, "readFile", { path: absolute });
             return r.content;
         });
@@ -265,7 +265,7 @@ function SessionView({ id }: { id: string }) {
                 : undefined;
     };
     const send = (text: string, files: File[] = []) => {
-        void sendMessage(id, text, prepareSend(), files);
+        return sendMessage(id, text, prepareSend(), files);
     };
     const sendNow = (text: string, files: File[] = []) => {
         atBottom.current = true;
@@ -388,6 +388,7 @@ function SessionView({ id }: { id: string }) {
                 </div>
             ) : (
             <Composer
+                hidden={terminalOpen}
                 sessionId={id}
                 note={composerNote}
                 onSend={send}

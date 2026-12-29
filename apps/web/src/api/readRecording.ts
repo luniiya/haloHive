@@ -18,8 +18,8 @@ async function openChunk(chunk: Chunk, id: string, index: number, secret: Uint8A
     ));
 }
 
-/** Keep short notes on readFile. Longer WAVs exceed the daemon's inline read limit. */
-export async function readVoiceNote(rpc: Rpc, path: string): Promise<string> {
+/** Keep short recordings on readFile. Longer files exceed the daemon's inline read limit. */
+export async function readRecording(rpc: Rpc, path: string): Promise<string> {
     try {
         return (await rpc<{ content: string }>("readFile", { path })).content;
     } catch (error) {
@@ -32,7 +32,7 @@ export async function readVoiceNote(rpc: Rpc, path: string): Promise<string> {
     });
     try {
         if (!Number.isSafeInteger(sizeBytes) || sizeBytes <= 0 || sizeBytes > MAX_ATTACHMENT_BYTES) {
-            throw new Error("Invalid voice note size");
+            throw new Error("Invalid recording size");
         }
         const bytes = new Uint8Array(sizeBytes);
         let offset = 0;
@@ -41,7 +41,7 @@ export async function readVoiceNote(rpc: Rpc, path: string): Promise<string> {
             const data = await openChunk(chunk, downloadId, index, recipient.secretKey);
             bytes.set(data, offset);
             offset += data.length;
-            if (!data.length || chunk.isLast !== (offset === sizeBytes)) throw new Error("Invalid voice note length");
+            if (!data.length || chunk.isLast !== (offset === sizeBytes)) throw new Error("Invalid recording length");
         }
         await rpc("daemon.bulkTransfer.download.finalize", { downloadId });
         return toB64(bytes);

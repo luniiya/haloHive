@@ -2,13 +2,13 @@ import { useCallback, useRef, useState } from "react";
 
 import { t } from "@/i18n";
 import { ComposerPopover } from "./ComposerPopover";
-import { IconFile, IconImage, IconPlus } from "./icons";
+import { IconCamera, IconFile, IconImage, IconPlus } from "./icons";
 
 /**
  * The composer's + button: a small menu with Photos (an `image/*` picker, which Android answers
  * with its gallery/camera chooser) and Files (the plain file picker).
  */
-export function AttachMenu({ onFiles }: { onFiles: (files: FileList | null) => void }) {
+export function AttachMenu({ onFiles, onCamera }: { onCamera?: () => void; onFiles: (files: FileList | null) => void }) {
     const [open, setOpen] = useState(false);
     const wrap = useRef<HTMLDivElement>(null);
     const photos = useRef<HTMLInputElement>(null);
@@ -41,6 +41,13 @@ export function AttachMenu({ onFiles }: { onFiles: (files: FileList | null) => v
             {open && (
                 <ComposerPopover anchor={wrap} onClose={dismiss}>
                     <div className="menu menu-up" role="menu">
+                        {onCamera && <button type="button" role="menuitem" className="menu-item menu-item-icon" onClick={() => {
+                            dismiss();
+                            onCamera();
+                        }}>
+                            <IconCamera size={16} />
+                            {t("liveCamera")}
+                        </button>}
                         <button type="button" role="menuitem" className="menu-item menu-item-icon" data-testid="attach-photos" onClick={() => pick(photos.current)}>
                             <IconImage size={16} />
                             {t("attachPhotos")}

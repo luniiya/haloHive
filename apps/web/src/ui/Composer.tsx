@@ -10,9 +10,10 @@ import { applyCommand, matchCommands, slashQuery, type SlashCommand } from "@/se
 import { useAccountSettings } from "@/store/accountSettings";
 import { coarsePointer } from "./pointer";
 import { FileChips } from "./FileChips";
+import { LiveCamera } from "./LiveCamera";
 import { AttachMenu } from "./AttachMenu";
 import { ScrollStrip } from "./ScrollStrip";
-import { IconBolt, IconMic, IconTrash, IconSend, IconStop, IconToBackground } from "./icons";
+import { IconBolt, IconCamera, IconMic, IconTrash, IconSend, IconStop, IconToBackground } from "./icons";
 
 const DRAFT_KEY = (sid: string) => `halohive.draft.${sid}`;
 
@@ -36,8 +37,9 @@ function SilentNotePreview({ file }: { file: File }) {
 
 type Props = {
     sessionId: string;
+    hidden?: boolean;
     note?: string | null;
-    onSend: (text: string, files: File[]) => void;
+    onSend: (text: string, files: File[]) => void | Promise<boolean | undefined>;
     /** Set while the agent works and cannot steer mid-turn: interrupts the turn and sends immediately (Alt+Enter). */
     onSendNow?: (text: string, files: File[]) => void;
     /** Chips shown under the text field (mode, model). */
@@ -53,12 +55,14 @@ type Props = {
     commands?: readonly SlashCommand[];
 };
 
-export function Composer({ sessionId, note, onSend, onSendNow, controls, aside, onStop, onBackground, stopping, commands }: Props) {
+export function Composer({ sessionId, hidden, note, onSend, onSendNow, controls, aside, onStop, onBackground, stopping, commands }: Props) {
     const { settings } = useAccountSettings();
     const [text, setText] = useState(() => sessionStorage.getItem(DRAFT_KEY(sessionId)) ?? "");
     const ref = useRef<HTMLTextAreaElement>(null);
     const [files, setFiles] = useState<Attached[]>([]);
     const [tooLarge, setTooLarge] = useState<string | null>(null);
+    const [camera, setCamera] = useState(false);
+    useLayoutEffect(() => { if (hidden) setCamera(false); }, [hidden]);
     const [dragging, setDragging] = useState(false);
     const [caret, setCaret] = useState(0);
     const [active, setActive] = useState(0);
@@ -379,6 +383,7 @@ export function Composer({ sessionId, note, onSend, onSendNow, controls, aside, 
             {note && <p className="composer-note">{note}</p>}
             {recordFailed && <p role="alert" className="composer-note">{t("recordAudioFailed")}</p>}
             {tooLarge && <p className="composer-note">{tooLarge}</p>}
+            {camera && !hidden && <LiveCamera key={sessionId} onClose={() => setCamera(false)} onSend={onSend} />}
             <form
                 className="composer"
                 data-dragging={dragging}
@@ -445,9 +450,13 @@ export function Composer({ sessionId, note, onSend, onSendNow, controls, aside, 
                 ) : (
                     <div className="composer-bar">
                         <ScrollStrip className="composer-controls">
-                            <AttachMenu onFiles={(list) => addFiles(list)} />
+                            <AttachMenu onCamera={() => setCamera(true)} onFiles={(list) => addFiles(list)} />
                             <button className="icon-btn note-mic" type="button" aria-label={t("recordAudio")} title={t("recordAudio")} onClick={startRecording}>
                                 <IconMic size={20} />
+                            </button>
+                            <button type="button" className="icon-btn" aria-label={t("liveCamera")} title={t("liveCamera")}
+                                aria-expanded={camera} onClick={() => setCamera(true)}>
+                                <IconCamera size={20} />
                             </button>
                             {controls}
                         </ScrollStrip>
