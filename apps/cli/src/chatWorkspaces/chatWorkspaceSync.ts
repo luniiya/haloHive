@@ -33,12 +33,16 @@ type Log = (message: string, error?: unknown) => void;
  * changed on both. Offline (or any server error) leaves the mirror as it is; a mirror that does not exist yet is
  * seeded locally so a chat started offline still has its instructions and memory folder.
  */
-export async function syncChatWorkspace(opts: { homeDir: string; slug: string; api: ChatWorkspaceApi; log?: Log }): Promise<ChatWorkspaceSyncOutcome> {
+export async function syncChatWorkspace(opts: { homeDir: string; slug: string; api: ChatWorkspaceApi; log?: Log; importPaths?: ReadonlySet<string> }): Promise<ChatWorkspaceSyncOutcome> {
   const dir = mirrorDir(opts.homeDir, opts.slug);
   await fsp.mkdir(dir, { recursive: true });
   try {
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-      const remote = await opts.api.files(opts.slug);
+      let remote = await opts.api.files(opts.slug);
+      if (!remote && opts.importPaths && opts.api.create) {
+        await opts.api.create(opts.slug);
+        remote = await opts.api.files(opts.slug);
+      }
       if (!remote) {
         await seedIfEmpty(dir, opts.slug);
         return 'missing';
@@ -46,6 +50,15 @@ export async function syncChatWorkspace(opts: { homeDir: string; slug: string; a
       const remoteFiles = new Map<string, FileState>(remote.files.map((f) => [f.path, { hash: f.hash, content: f.content }]));
       const manifest = await readManifest(dir);
       const local = await readMirror(dir);
+      // A new server workspace contains starter instructions. Import over untouched
+      // starters, while still merging any real edits on either side.
+      if (opts.importPaths) {
+        for (const seed of chatWorkspaceSeedFiles(remote.workspace.name)) {
+          if (opts.importPaths.has(seed.path) && remoteFiles.get(seed.path)?.content === seed.content) {
+            manifest.base[seed.path] = chatWorkspaceContentHash(seed.content);
+          }
+        }
+      }
       const plan = planSync(local, remoteFiles, manifest.base);
 
       for (const w of plan.local) await writeMirrorFile(dir, w.path, w.content);

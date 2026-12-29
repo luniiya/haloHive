@@ -78,6 +78,10 @@ export const commandRegistry: Readonly<Record<string, CommandHandler>> = {
   bridge: handleMcpCliCommand,
   connect: handleConnectCliCommand,
   daemon: handleDaemonCliCommand,
+  chat: async ({ args }) => {
+    const { runChat } = await import('@/chatWorkspaces/chatCommand');
+    process.exitCode = await runChat(args.slice(1));
+  },
   doctor: handleDoctorCliCommand,
   herdr: handleHerdrCliCommand,
   install: handleInstallCliCommand,
