@@ -9,7 +9,9 @@ export type OfficeSession = { id: string; harness: string; project: string | nul
     /** The mascot of its model, when that is not the harness's own (`resolveChibiFlavor`). */
     look?: string;
     /** When something last happened in it, if known: it falls asleep a while after (sleepModel). */
-    quietSince?: number };
+    quietSince?: number;
+    createdAt?: number;
+    chat?: boolean };
 
 export type Agent = {
     isMythicWaifu?: boolean;
@@ -64,6 +66,36 @@ function deskPool(seats: readonly Seat[], project: string | null): Seat[] {
 /** VIP desks a pinned session may claim, even when its project has desks of its own: any but another project's. */
 const vipPool = (seats: readonly Seat[], project: string | null): Seat[] => seats.filter((s) => s.kind === "desk" && s.vip && (s.project === null || s.project === project));
 
+/** Sweep backwards. Each new high records the latest instant that many workers
+ * were needed. Count ends before starts at a tie for closed intervals. */
+function peakSlots(sessions: readonly OfficeSession[], now: number) {
+    type Slot = { session: OfficeSession; end: number };
+    const events: { time: number; delta: number; session: OfficeSession }[] = [];
+    for (const session of sessions) {
+        if (session.chat) continue;
+        const end = session.busy ? now : session.quietSince;
+        if (end === undefined || end <= now - IDLE_LEAVE_MS) continue;
+        const time = Math.min(now, end);
+        events.push({ time, delta: 1, session });
+        events.push({ time: Math.min(session.createdAt ?? time, time), delta: -1, session });
+    }
+    events.sort((a, b) => b.time - a.time || b.delta - a.delta ||
+        Number(b.session.busy) - Number(a.session.busy) || a.session.id.localeCompare(b.session.id));
+    const peaks = new Map<string, Slot[]>();
+    const counts = new Map<string, number>();
+    for (const { time, delta, session } of events) {
+        const { harness } = session;
+        const count = (counts.get(harness) ?? 0) + delta;
+        counts.set(harness, count);
+        const slots = peaks.get(harness) ?? [];
+        if (count > slots.length) {
+            slots.push({ session, end: time });
+            peaks.set(harness, slots);
+        }
+    }
+    return peaks;
+}
+
 /**
  * Next office state from the previous agents and the live sessions. Pure: same input, same output.
  * A new task goes to the agent that last worked on that session, else the most recently busy rester of the
@@ -98,16 +130,21 @@ export function assignAgents(prev: readonly Agent[], sessions: readonly OfficeSe
         }
     }
 
-    // On first visit, recent idle rows prove at least one worker was here.
-    // Only observed concurrency can justify more slots for that harness.
-    const represented = new Set(agents.map((a) => a.harness));
-    const recent = sessions.filter((s) => !s.busy && s.quietSince !== undefined && s.quietSince + IDLE_LEAVE_MS > now)
-        .sort((a, b) => b.quietSince! - a.quietSince! || a.id.localeCompare(b.id));
-    for (const s of recent) {
-        if (represented.has(s.harness)) continue;
-        represented.add(s.harness);
-        agents.push({ id: newId(s.harness, new Set(agents.map((a) => a.id))), harness: s.harness, sessionId: null,
-            lastSessionId: s.id, seatId: null, lastWorkedAt: Math.min(now, s.quietSince!), ...(s.look && { look: s.look }) });
+    // Match saved workers to their own slots first, then count any others
+    // against the most recent slots. Only fill the deficit.
+    const takenIds = new Set(agents.map((a) => a.id));
+    for (const [harness, slots] of peakSlots(sessions, now)) {
+        const pool = agents.filter((a) => a.harness === harness);
+        const deficit = slots.length - pool.length;
+        if (deficit <= 0) continue;
+        const represented = new Set(pool.map((a) => a.sessionId ?? a.lastSessionId));
+        const missing = slots.filter(({ session }) => !represented.has(session.id));
+        for (const { session, end } of missing.slice(-deficit)) {
+            const id = newId(harness, takenIds);
+            takenIds.add(id);
+            agents.push({ id, harness, sessionId: null, lastSessionId: session.id,
+                seatId: null, lastWorkedAt: end, ...(session.look && { look: session.look }) });
+        }
     }
 
     const looks = new Map(busy.map((s) => [s.id, s.look]));
@@ -193,11 +230,12 @@ export function parseAgents(raw: string | null): Agent[] {
 
 /** Archiving changes sidebar visibility only. Online sessions between turns release their worker. */
 export function toOfficeSessions(
-    rows: readonly { id: string; status: "needs-you" | "working" | "online" | "offline"; harness: string | null; project: string | null; title: string; archived: boolean; look?: string; pinned?: boolean; quietSince?: number; chat?: boolean }[],
+    rows: readonly { id: string; status: "needs-you" | "working" | "online" | "offline"; harness: string | null; project: string | null; title: string; archived: boolean; look?: string; pinned?: boolean; createdAt?: number; quietSince?: number; chat?: boolean }[],
+    withChats = false,
 ): OfficeSession[] {
     return rows
-        .filter((r) => !r.chat)
-        .map((r) => ({ id: r.id, harness: r.harness ?? "other", project: r.project, busy: r.status === "working" || r.status === "needs-you", working: r.status === "working", needsYou: r.status === "needs-you", title: r.title, ...(r.look && r.look !== (r.harness ?? "other") ? { look: r.look } : {}), ...(r.pinned ? { pinned: true } : {}), ...(r.quietSince === undefined ? {} : { quietSince: r.quietSince }) }));
+        .filter((r) => withChats || !r.chat)
+        .map((r) => ({ id: r.id, ...(r.chat && { chat: true }), harness: r.harness ?? "other", project: r.project, busy: r.status === "working" || r.status === "needs-you", working: r.status === "working", needsYou: r.status === "needs-you", title: r.title, ...(r.look && r.look !== (r.harness ?? "other") ? { look: r.look } : {}), ...(r.pinned ? { pinned: true } : {}), ...(r.createdAt === undefined ? {} : { createdAt: r.createdAt }), ...(r.quietSince === undefined ? {} : { quietSince: r.quietSince }) }));
 }
 
 /** What floats over an agent: only when something needs a look (or on hover: what it works on). */
