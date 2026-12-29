@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getHeadAnchor, getSprite } from "chibi-agents";
 
 import { chibiFor, resolveChibiFlavor, type Facing, type Pose } from "./chibis";
 
@@ -55,6 +56,44 @@ describe("chibis", () => {
             const back = chibi.frame("idle", 0, "up");
             expect(back).not.toEqual(chibi.frame("idle", 0, "down"));
             expect(back.flat().join("")).not.toMatch(id === "deepseek" ? /[EeM]/ : /[KweE]/);
+        });
+    });
+
+    describe("agy, the chrome orb", () => {
+        const agy = chibiFor("agy");
+        const { frames } = getSprite("gemini-classic");
+        const all = ["left", "right", "up", "down"] as const;
+
+        it("is chibi-agents' gemini-classic, and Gemini shares it", () => {
+            expect(agy.palette).toEqual(getSprite("gemini-classic").palette);
+            expect(agy.frame("idle", 0)).toEqual(frames.idle);
+            expect(agy.frame("idle", 7)).toEqual(frames.idle2);
+            expect(chibiFor("gemini")).toBe(agy);
+        });
+
+        it("wears things where chibi-agents anchors its head", () => {
+            const anchor = getHeadAnchor("gemini-classic");
+            const head = ({ eyes, blush: _, ...rest }: (typeof anchor)["front"]) => ({ ...rest, eyes: { x: eyes!.map(([x]) => x), y: eyes![0]![1] } });
+            expect(agy.head).toEqual({ front: head(anchor.front), side: head(anchor.side!) });
+            expect(!!agy.brightRims).toBe(!!anchor.brightRims);
+        });
+
+        it.each(all)("faces and walks %s with its own two-step art", (facing) => {
+            expect([0, 1].map((step) => agy.frame("walk", step, facing))).toEqual([frames[`walk_${facing}`], frames[`walk_${facing}2`]]);
+            expect(agy.frame("idle", 0, facing)).toEqual(frames[facing === "down" ? "idle" : `idle_${facing}`]);
+        });
+
+        it("types with a hop and a wave, and turns its back to a desk above it", () => {
+            expect([0, 1, 2, 3].map((step) => agy.frame("work", step))).toEqual([frames.work, frames.work2, frames.work, frames.work3]);
+            expect(agy.frame("work", 1, "up")).toEqual(frames.idle_up);
+        });
+
+        it("sleeps with its head where it stands, and its eye shut above the chin", () => {
+            const asleep = agy.frame("sleep", 0);
+            expect(asleep).toHaveLength(16);
+            expect(asleep.slice(0, 5)).toEqual(frames.idle!.slice(0, 5));
+            expect(asleep.slice(5, 12)).toEqual(frames.sleep!.slice(6, 13));
+            expect(asleep.slice(12)).toEqual(frames.idle!.slice(12));
         });
     });
 
