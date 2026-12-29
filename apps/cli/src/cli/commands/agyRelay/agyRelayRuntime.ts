@@ -16,7 +16,7 @@ import { resolveSessionEncryptionContextFromCredentials, tryDecryptSessionMetada
 import { startAgyVoiceBridge } from './agyVoiceBridge';
 import { createAgyRelayController } from './agyRelayController';
 import { publishRelayTerminal, resolveRelayTerminal } from './agyRelayTerminal';
-import { parseState, startDuplexVoice, tmuxCommands, type RelayState } from './agyRelayModel';
+import { injectWebMessage, parseState, startDuplexVoice, type RelayState } from './agyRelayModel';
 
 export type AgyRelayOptions = { tmuxTarget: string; conversationId: string; path?: string; title?: string; sessionId?: string; stateFile: string; voice?: { micAddress: string; sink: string } };
 
@@ -111,10 +111,7 @@ export async function runAgyRelay(opts: AgyRelayOptions): Promise<void> {
       sendUsage: usage => session.sendAgentMessage('agy', usage),
       sendAssistant: (text, localId) => session.sendAgentMessageCommitted('agy', { type: 'message', message: text }, { localId }),
       setThinking: value => { thinking = value; session.keepAlive(value, 'remote'); },
-      inject: async text => {
-        const commands = tmuxCommands(opts.tmuxTarget, `hh-agy-${randomUUID()}`);
-        for (let i = 0; i < commands.length; i++) await tmux(commands[i], i === 0 ? text : undefined);
-      },
+      inject: text => injectWebMessage(opts.tmuxTarget, `hh-agy-${randomUUID()}`, text, tmux),
     });
     if (opts.voice) closeVoice = await startAgyVoiceBridge({ session, sessionId: base.id, ...opts.voice, startVoice: async () => {
       await startDuplexVoice(opts.tmuxTarget, () => `hh-agy-${randomUUID()}`, tmux);

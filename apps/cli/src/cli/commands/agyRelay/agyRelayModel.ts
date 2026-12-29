@@ -41,9 +41,20 @@ export function plannerCalls(step: RelayStep, localId: string) {
 
 export type RelayToolCall = ReturnType<typeof plannerCalls>[number];
 
-export function tmuxCommands(target: string, buffer: string): string[][] {
+export function tmuxCommands(target: string, buffer: string): [string[], string[], string[]] {
   return [['load-buffer', '-b', buffer, '-'], ['paste-buffer', '-p', '-d', '-b', buffer, '-t', target], ['send-keys', '-t', target, 'Enter']];
 }
+// Give agy separate input events for the bracketed paste, Enter and queued submission.
+export async function injectWebMessage(target: string, buffer: string, text: string, tmux: (args: string[], input?: string) => Promise<unknown>): Promise<void> {
+  const [load, paste, enter] = tmuxCommands(target, buffer);
+  await tmux(load, text);
+  await tmux(paste);
+  await new Promise(resolve => setTimeout(resolve, 75));
+  await tmux(enter);
+  await new Promise(resolve => setTimeout(resolve, 75));
+  await tmux(['send-keys', '-t', target, 'M-m']);
+}
+
 export async function startDuplexVoice(target: string, nextBuffer: () => string, tmux: (args: string[], input?: string) => Promise<unknown>): Promise<void> {
   for (const text of ['/voice duplex on', '/voice live']) {
     const commands = tmuxCommands(target, nextBuffer());
