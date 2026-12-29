@@ -61,11 +61,12 @@ export type State = {
     sidebarTab: SidebarTab;
 };
 
-export type SidebarTab = "sessions" | "projects";
+export type SidebarTab = "sessions" | "chats" | "projects";
 const TAB_KEY = "halohive.sidebarTab";
 const storedTab = (): SidebarTab => {
     try {
-        return localStorage.getItem(TAB_KEY) === "projects" ? "projects" : "sessions";
+        const tab = localStorage.getItem(TAB_KEY);
+        return tab === "projects" || tab === "chats" ? tab : "sessions";
     } catch {
         return "sessions";
     }

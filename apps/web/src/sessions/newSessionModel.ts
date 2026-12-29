@@ -3,6 +3,7 @@
 import type { TerminalSpawnOptions } from "./settingsModel";
 import type { MachineRow } from "@/api/machines";
 import type { SessionRow } from "@/api/sessions";
+import { isChatPath } from "./chatModel";
 import { choices, type PermissionMode } from "./controlsModel";
 
 type Rec = Record<string, unknown>;
@@ -62,13 +63,13 @@ const parseJson = (raw: string | null): Rec => {
     }
 };
 
-/** Folders recently used on this machine, newest first, at most `limit`. */
+/** Folders recently used on this machine, newest first, at most `limit`. Chat folders are left out. */
 export function recentFolders(sessions: readonly SessionRow[], machineId: string, limit = 8): string[] {
     const seen = new Map<string, number>();
     for (const s of sessions) {
         const meta = parseJson(s.metadata);
         const path = str(meta.path);
-        if (!path || meta.machineId !== machineId) continue;
+        if (!path || meta.machineId !== machineId || isChatPath(path)) continue;
         const at = Math.max(s.activeAt || 0, s.updatedAt || 0);
         if ((seen.get(path) ?? -1) < at) seen.set(path, at);
     }

@@ -58,6 +58,21 @@ function publicAgents(value: Uint8Array | null | undefined): unknown[] {
     }
 }
 
+/** Chats (web Chat tab) run in `<home>/.config/lmchattydata/<chat>`; the Hive leaves them out unless the owner shows them with sessions. */
+export function isChatPath(path: string | null): boolean {
+    if (!path) return false;
+    const p = path.replace(/\\/g, "/");
+    return p.startsWith("~/.config/lmchattydata/") || p.includes("/.config/lmchattydata/");
+}
+
+function metadataPath(raw: string): string | null {
+    try {
+        return text(object(JSON.parse(raw)).path);
+    } catch {
+        return null;
+    }
+}
+
 function hiveSession(accountId: string, row: {
     id: string;
     metadata: string;
@@ -160,7 +175,9 @@ export function registerPublicHiveShareRoutes(app: Fastify): void {
                 agents: publicAgents(pool?.value),
                 layout: publicLayout(share.accountId, values.officeLayout),
                 styleId: typeof values.officeStyle === "string" ? values.officeStyle : null,
-                sessions: rows.map((row) => hiveSession(share.accountId, row)),
+                sessions: rows
+                    .filter((row) => values.halohiveChatsWithSessions === true || !isChatPath(metadataPath(row.metadata)))
+                    .map((row) => hiveSession(share.accountId, row)),
             },
         };
     });

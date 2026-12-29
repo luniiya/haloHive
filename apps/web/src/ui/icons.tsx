@@ -207,6 +207,13 @@ export const IconChat = (p: P) => (
         <path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" />
     </svg>
 );
+/** Two speech bubbles: the Chat tab (one bubble is a coding session). */
+export const IconChats = (p: P) => (
+    <svg {...base(p)}>
+        <path d="M4 4.5h10a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H8.5L5 16v-2.5H4A1.5 1.5 0 0 1 2.5 12V6A1.5 1.5 0 0 1 4 4.5z" />
+        <path d="M18.5 8.5H20a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-1V20l-3.5-2.5H11A1.5 1.5 0 0 1 9.5 16v-.5" />
+    </svg>
+);
 export const IconArrowDown = (p: P) => (
     <svg {...base(p)}>
         <path d="M12 5v14M6 13l6 6 6-6" />

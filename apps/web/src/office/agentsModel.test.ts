@@ -201,6 +201,11 @@ describe("toOfficeSessions", () => {
         expect(toOfficeSessions([{ ...row, look: "deepseek" }, { ...row, look: "opencode" }, { ...row, harness: null, look: "other" }]).map((s) => s.look)).toEqual(["deepseek", undefined, undefined]);
     });
 
+    it("leaves chats out of the office", () => {
+        const row = { id: "a", status: "working" as const, harness: "claude", project: null, title: "A", archived: false };
+        expect(toOfficeSessions([{ ...row, chat: true }, { ...row, id: "b", chat: false }, { ...row, id: "c" }]).map((s) => s.id)).toEqual(["b", "c"]);
+    });
+
     it("carries along since when a session is quiet, if known", () => {
         const row = { id: "a", status: "online" as const, harness: "claude", project: null, title: "A", archived: false };
         expect(toOfficeSessions([{ ...row, quietSince: 7 }, row]).map((s) => s.quietSince)).toEqual([7, undefined]);

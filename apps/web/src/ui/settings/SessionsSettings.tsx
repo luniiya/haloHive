@@ -1,6 +1,7 @@
 import { t, type MessageKey } from "@/i18n";
 import { sessionSettings, suggestedRepliesEnabled, TITLE_UPDATE_MODES, titleUpdateMode, withSessionSetting, withSuggestedReplies, withTitleUpdateMode } from "@/sessions/settingsModel";
 import { suggestedProjectsEnabled, withSuggestedProjects } from "@/sessions/projectsModel";
+import { chatsShownWithSessions, withChatsShownWithSessions } from "@/sessions/chatModel";
 import { useAccountSettings } from "@/store/accountSettings";
 import { SelectSetting, SwitchSetting } from "../SettingControls";
 import { choices } from "./ComposerSettings";
@@ -26,6 +27,9 @@ export const sessionsSearchTexts = () => [
     t("suggestProjectsSetting"),
     t("suggestProjectsSettingHint"),
     t("autoArchiveNote"),
+    t("chatsTab"),
+    t("chatsWithSessions"),
+    t("chatsWithSessionsHint"),
 ];
 
 export function SessionsSettings() {
@@ -79,6 +83,16 @@ export function SessionsSettings() {
                     disabled={!loaded}
                     onChange={(on) => void save((s) => withSuggestedProjects(s, on))}
                     testId="settings-suggest-projects"
+                />
+            </SettingsSection>
+            <SettingsSection title={t("chatsTab")}>
+                <SwitchSetting
+                    label={t("chatsWithSessions")}
+                    hint={t("chatsWithSessionsHint")}
+                    checked={loaded && chatsShownWithSessions(s0)}
+                    disabled={!loaded}
+                    onChange={(on) => void save((s) => withChatsShownWithSessions(s, on))}
+                    testId="settings-chats-with-sessions"
                 />
             </SettingsSection>
             <SaveError error={error} />

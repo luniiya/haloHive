@@ -186,13 +186,13 @@ export function parseAgents(raw: string | null): Agent[] {
     }
 }
 
-/** The office view of the live sessions: archived ones are left out, the harness comes from the flavor. Every open session
- *  keeps its desk, idle ones too; only ended sessions give it up. */
+/** The office view of the live sessions: archived ones and chats are left out, the harness comes from the flavor. Every
+ *  open session keeps its desk, idle ones too; only ended sessions give it up. */
 export function toOfficeSessions(
-    rows: readonly { id: string; status: "needs-you" | "working" | "online" | "offline"; harness: string | null; project: string | null; title: string; archived: boolean; look?: string; pinned?: boolean; quietSince?: number }[],
+    rows: readonly { id: string; status: "needs-you" | "working" | "online" | "offline"; harness: string | null; project: string | null; title: string; archived: boolean; look?: string; pinned?: boolean; quietSince?: number; chat?: boolean }[],
 ): OfficeSession[] {
     return rows
-        .filter((r) => !r.archived)
+        .filter((r) => !r.archived && !r.chat)
         .map((r) => ({ id: r.id, harness: r.harness ?? "other", project: r.project, busy: r.status !== "offline", working: r.status === "working", needsYou: r.status === "needs-you", title: r.title, ...(r.look && r.look !== (r.harness ?? "other") ? { look: r.look } : {}), ...(r.pinned ? { pinned: true } : {}), ...(r.quietSince === undefined ? {} : { quietSince: r.quietSince }) }));
 }
 
