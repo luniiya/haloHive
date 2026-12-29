@@ -22,11 +22,11 @@ it("rolls once per identity across the three shiny families", () => {
     expect(waifuFamily("other", "opencode-45")).toBeUndefined();
 });
 
-it("restores the shiny countdown and leaves at exactly 48 hours", () => {
+it("restores the shiny countdown and leaves at exactly 24 hours", () => {
     const pool = parseAgents(JSON.stringify([{ id: "claude-152", harness: "claude", sessionId: "s", lastWorkedAt: 0 }]));
     const rested = assignAgents(pool, [], [], 1);
     expect(rested[0]?.isMythicWaifu).toBe(true);
-    expect(stayOf(rested[0]!, undefined, false, 1)).toEqual({ kind: "resting", ms: 2 * IDLE_LEAVE_MS });
-    expect(assignAgents(rested, [], [], 2 * IDLE_LEAVE_MS)).toHaveLength(1);
-    expect(assignAgents(rested, [], [], 2 * IDLE_LEAVE_MS + 1)).toHaveLength(0);
+    expect(stayOf(rested[0]!, undefined, false, 1)).toEqual({ kind: "resting", ms: IDLE_LEAVE_MS });
+    expect(assignAgents(rested, [], [], IDLE_LEAVE_MS)).toHaveLength(1);
+    expect(assignAgents(rested, [], [], IDLE_LEAVE_MS + 1)).toHaveLength(0);
 });

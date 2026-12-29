@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assignAgents, bubbleOf, EXTRA_RESTERS, IDLE_LEAVE_MS, lookOf, parseAgents, toOfficeSessions, type OfficeSession } from "./agentsModel";
+import { assignAgents, bubbleOf, IDLE_LEAVE_MS, lookOf, parseAgents, toOfficeSessions, type OfficeSession } from "./agentsModel";
 import { blockedGrid, defaultLayout, seatsOf, type Seat } from "./officeModel";
 import { goalsFor, retarget, step } from "./walkModel";
 
@@ -82,14 +82,51 @@ describe("assignAgents", () => {
         expect(assignAgents(rest, [], seats, 20).map((x) => x.seatId)).toEqual(rest.map((x) => x.seatId));
     });
 
-    it("sends the longest-idle resters home once the rest area is full", () => {
-        const max = sofas.length + EXTRA_RESTERS;
-        const many = Array.from({ length: max + 2 }, (_, i) => sess(`m${i}`, "codex"));
-        const crowd = assignAgents(assignAgents([], many, seats, 0), many.slice(2), seats, 10);
-        // max + 2 agents, all idle: the two that went idle first (at 10) go home
-        const idle = assignAgents(crowd, [], seats, 20);
-        expect(idle).toHaveLength(max);
-        expect(idle.map((x) => x.lastSessionId)).not.toContain("m0");
+    const row = { id: "a", harness: "codex", project: null, title: "A", archived: false };
+
+    it("keeps a finished worker through archive and list removal without renewing its deadline", () => {
+        const working = assignAgents([], toOfficeSessions([{ ...row, status: "working" }]), seats, 0);
+        const idle = assignAgents(working, toOfficeSessions([{ ...row, status: "online", quietSince: 10 }]), seats, 20);
+        const archived = toOfficeSessions([{ ...row, status: "offline", archived: true, quietSince: 30 }]);
+        expect(idle).toMatchObject([{ id: "codex-1", sessionId: null, lastWorkedAt: 10 }]);
+        expect(assignAgents(idle, archived, seats, 30)).toEqual(idle);
+        const restored = parseAgents(JSON.stringify(idle));
+        expect(assignAgents(restored, [], seats, 10 + IDLE_LEAVE_MS - 1)).toEqual(idle);
+        expect(assignAgents(restored, [], seats, 10 + IDLE_LEAVE_MS)).toEqual([]);
+    });
+
+    it("does not grant a stale saved assignment another day when its row is missing", () => {
+        const saved = parseAgents(JSON.stringify(assignAgents([], [sess("a", "codex")], seats, 1)));
+        expect(assignAgents(saved, [], seats, IDLE_LEAVE_MS + 1)).toEqual([]);
+    });
+
+    it("reuses a worker while its previous session remains online", () => {
+        const first = assignAgents([], toOfficeSessions([{ ...row, status: "working" }]), seats, 0);
+        const next = toOfficeSessions([{ ...row, status: "online" }, { ...row, id: "b", status: "working" }]);
+        expect(assignAgents(first, next, seats, 10)).toMatchObject([{ id: "codex-1", sessionId: "b" }]);
+    });
+
+    it("keeps and reuses the full concurrent pool even without sofas", () => {
+        const rows = Array.from({ length: 7 }, (_, i) => ({ ...row, id: String(i), status: "working" as const }));
+        const workers = assignAgents([], toOfficeSessions(rows), [], 0);
+        expect(new Set(workers.map((a) => a.id)).size).toBe(rows.length);
+        const archived = toOfficeSessions(rows.map((r) => ({ ...r, status: "offline", archived: true, quietSince: 10 })));
+        const idle = assignAgents(workers, archived, [], 10);
+        expect(idle).toHaveLength(rows.length);
+        expect(idle.every((a) => a.sessionId === null)).toBe(true);
+        expect(assignAgents(idle, archived, [], 9 + IDLE_LEAVE_MS)).toEqual(idle);
+        expect(assignAgents(idle, archived, [], 10 + IDLE_LEAVE_MS)).toEqual([]);
+        const next = toOfficeSessions(rows.map((r) => ({ ...r, id: "next-" + r.id })));
+        const reused = assignAgents(idle, next, [], 20);
+        expect(reused.map((a) => a.id)).toEqual(workers.map((a) => a.id));
+        expect(reused.map((a) => a.sessionId)).toEqual(next.map((s) => s.id));
+    });
+
+    it("restores one slot from recent idle history per harness when no pool was saved", () => {
+        const history = toOfficeSessions([1, 2, 3].map((quietSince) => ({ ...row, id: String(quietSince), status: "offline", archived: true, quietSince })));
+        const idle = assignAgents([], history, [], 5);
+        expect(idle).toMatchObject([{ lastSessionId: "3", lastWorkedAt: 3 }]);
+        expect(assignAgents(idle, history, [], 3 + IDLE_LEAVE_MS)).toEqual([]);
     });
 
     it("seats project sessions at their project's desks", () => {
@@ -171,11 +208,11 @@ describe("assignAgents", () => {
             expect(lookOf(assignAgents(plain, [open("a", "deepseek")], seats, 2)[0]!)).toBe("deepseek");
         });
 
-        it("stay on while resting, and a new task goes to someone who looks the part", () => {
+        it("stay on while resting and change when the same worker takes a different model", () => {
             const rest = assignAgents(assignAgents([], [open("a", "deepseek")], seats, 0), [], seats, 1);
             expect(rest[0]!.look).toBe("deepseek");
             expect(assignAgents(rest, [open("b", "deepseek")], seats, 2).map((x) => x.id)).toEqual(["opencode-1"]);
-            expect(assignAgents(rest, [open("b")], seats, 2).map((x) => [x.id, x.sessionId, lookOf(x)])).toEqual([["opencode-1", null, "deepseek"], ["opencode-2", "b", "opencode"]]);
+            expect(assignAgents(rest, [open("b")], seats, 2).map((x) => [x.id, x.sessionId, lookOf(x)])).toEqual([["opencode-1", "b", "opencode"]]);
         });
 
         it("are saved with the office", () => {
@@ -211,7 +248,7 @@ describe("toOfficeSessions", () => {
         expect(toOfficeSessions([{ ...row, quietSince: 7 }, row]).map((s) => s.quietSince)).toEqual([7, undefined]);
     });
 
-    it("drops archived sessions; every open session keeps a desk, only working ones type", () => {
+    it("ignores archive status and reserves desks for work and pending input", () => {
         const rows = [
             { id: "a", status: "working" as const, harness: "claude", project: null, title: "A", archived: false },
             { id: "b", status: "needs-you" as const, harness: null, project: null, title: "B", archived: false },
@@ -222,7 +259,8 @@ describe("toOfficeSessions", () => {
         expect(toOfficeSessions([...rows, off]).map((s) => [s.id, s.harness, s.busy, s.working, s.needsYou])).toEqual([
             ["a", "claude", true, true, false],
             ["b", "other", true, false, true],
-            ["c", "codex", true, false, false],
+            ["c", "codex", false, false, false],
+            ["d", "codex", true, true, false],
             ["e", "claude", false, false, false],
         ]);
     });
