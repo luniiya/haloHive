@@ -80,3 +80,16 @@ it("limits HTTP retries to temporary failures", () => {
     for (const status of [408, 502, 503, 504]) expect(isTransient({ status })).toBe(true);
     for (const status of [400, 401, 403, 413]) expect(isTransient({ status })).toBe(false);
 });
+
+it.each(["webm", "mp4"])("uploads a %s clip through encrypted chunks and preserves its MIME", async ext => {
+    const name = "clip." + ext;
+    const type = "video/" + ext;
+    const key = nacl.box.keyPair().publicKey;
+    const rpc = vi.fn()
+        .mockResolvedValueOnce({ success: true, uploadId: "up", chunkSizeBytes: 2, recipientPublicKeyBase64: btoa(String.fromCharCode(...key)) })
+        .mockResolvedValueOnce({ success: true })
+        .mockResolvedValueOnce({ success: true })
+        .mockResolvedValueOnce({ success: true, path: "saved", sizeBytes: 3 });
+    expect(await uploadSessionFile(rpc, new File(["abc"], name, { type }), "msg")).toMatchObject({ name, mimeType: type, sizeBytes: 3 });
+    expect(rpc.mock.calls.map(([method]) => method.split(".").pop())).toEqual(["init", "chunk", "chunk", "finalize"]);
+});

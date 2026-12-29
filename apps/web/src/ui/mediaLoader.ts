@@ -11,7 +11,7 @@ export function sessionMediaLoader(read: (path: string) => Promise<string>): Med
     const cache = new Map<string, Promise<string>>();
     return (file) => {
         // Avoid retaining large recordings for the lifetime of the session.
-        if (file.mimeType.startsWith("audio/")) {
+        if (/^(audio|video)\//.test(file.mimeType)) {
             return read(file.path).then(b64 => `data:${file.mimeType};base64,${b64}`);
         }
         let p = cache.get(file.path);

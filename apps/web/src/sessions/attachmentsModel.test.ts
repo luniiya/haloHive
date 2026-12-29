@@ -50,3 +50,16 @@ it("does not auto-read files outside uploads", () => {
     const { meta } = messageWithFiles("", [{ ...file, name: "note.wav", path: ".halohive/uploads/../../secret" }]);
     expect(readFileChips(meta)[0]?.audio).toBeUndefined();
 });
+
+it.each(["mp4", "webm"])("keeps %s video metadata and restricts playback to matching upload paths", ext => {
+    const name = "clip." + ext;
+    const path = ".halohive/uploads/id/" + name;
+    const mimeType = "video/" + ext;
+    const chip = (location: string, type: string) => readFileChips(messageWithFiles("", [
+        { ...file, name, path: location, mimeType: type },
+    ]).meta)[0];
+    expect(chip(path, mimeType + ";codecs=test")?.video).toEqual({ name, path, mimeType });
+    expect(chip(path, "audio/webm")?.video).toBeUndefined();
+    expect(chip(path + ".txt", mimeType)?.video).toBeUndefined();
+    expect(chip(".halohive/uploads/../" + name, mimeType)?.video).toBeUndefined();
+});

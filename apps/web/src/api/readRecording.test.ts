@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { readVoiceNote } from "./readVoiceNote";
+import { readRecording } from "./readRecording";
 import { fromB64, sealChunk } from "./upload";
 
 it("plays long WAVs through the machine's encrypted download API", async () => {
@@ -13,7 +13,7 @@ it("plays long WAVs through the machine's encrypted download API", async () => {
         .mockImplementationOnce(async () => ({ ...await sealChunk(Uint8Array.of(65, 66), "note", 0, recipient), isLast: false }))
         .mockImplementationOnce(async () => ({ ...await sealChunk(Uint8Array.of(67), "note", 1, recipient), isLast: true }))
         .mockResolvedValueOnce({ success: true });
-    await expect(readVoiceNote(rpc, "note.wav")).resolves.toBe("QUJD");
+    await expect(readRecording(rpc, "note.wav")).resolves.toBe("QUJD");
     expect(rpc).toHaveBeenLastCalledWith("daemon.bulkTransfer.download.finalize", { downloadId: "note" });
 });
 
@@ -21,6 +21,6 @@ it("aborts oversized downloads before requesting any chunks", async () => {
     const rpc = vi.fn().mockRejectedValueOnce(new Error("File is too large to read"))
         .mockResolvedValueOnce({ downloadId: "note", sizeBytes: 30_000_000 })
         .mockResolvedValueOnce({ success: true });
-    await expect(readVoiceNote(rpc, "note.wav")).rejects.toThrow("Invalid voice note size");
+    await expect(readRecording(rpc, "note.wav")).rejects.toThrow("Invalid recording size");
     expect(rpc).toHaveBeenNthCalledWith(3, "daemon.bulkTransfer.download.abort", { downloadId: "note" });
 });

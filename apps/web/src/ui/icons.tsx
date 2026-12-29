@@ -360,3 +360,10 @@ export const IconMic = (p: P) => (
         <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-3 0h6" />
     </svg>
 );
+
+export const IconCamera = (p: P) => (
+    <svg {...base(p)}>
+        <path d="M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z" />
+        <circle cx="12" cy="13" r="4" />
+    </svg>
+);
