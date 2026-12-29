@@ -28,3 +28,10 @@ it("starts a chat from the + bubble while Chat is open", () => {
     expect(html).toContain('href="/chat/new"');
     expect(html).not.toContain('data-testid="phone-new-session"');
 });
+
+it("leaves Notifications out of the bottom bar and keeps mark all read on the inbox", () => {
+    expect(render()).not.toContain('href="/inbox"');
+    const html = renderToStaticMarkup(<MemoryRouter initialEntries={["/inbox"]}><PhoneNav /></MemoryRouter>);
+    expect(html).toContain('data-testid="phone-mark-all-read"');
+    expect(html).not.toContain('aria-pressed="true"');
+});

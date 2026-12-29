@@ -1497,7 +1497,7 @@ a {
         background: var(--bg);
     }
 
-    /* the usage wells sit beside the logo, against the right edge */
+    /* the usage wells fit between the logo and the bell */
     .sidebar-head .usage-wells {
         flex: 0 1 auto;
         flex-wrap: nowrap;
@@ -3860,7 +3860,8 @@ button.session-item.direct-item:hover:not(:disabled) {
     margin: 4px auto 2px;
 }
 
-.sidebar-actions .icon-btn[aria-current="page"] {
+.sidebar-actions .icon-btn[aria-current="page"],
+header .badge-host[aria-current="page"] {
     color: var(--text);
     background: var(--hover);
 }
@@ -6026,9 +6027,27 @@ button.chip-select[aria-expanded="true"] {
         flex: 0 100 52px;
     }
 
+    /* The Office edit button occupies the right spacer. */
+    .shell:has(.office-edit-btn) .phone-nav .tab-spacer:last-child {
+        flex-shrink: 0;
+        pointer-events: none;
+    }
+
     /* the bottom back bubble replaces the header's back arrow */
     .main .session-head:not(.mobile-only):has(> a.icon-btn:only-child) {
         display: none;
+    }
+
+    header .icon-btn.badge-host {
+        margin-left: auto;
+        width: 44px;
+        height: 44px;
+        flex-shrink: 0;
+    }
+
+    header .icon-btn.badge-host svg {
+        width: 20px;
+        height: 20px;
     }
 
     .session-head.mobile-only {

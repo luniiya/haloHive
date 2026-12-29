@@ -1,21 +1,14 @@
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 
 import { t } from "@/i18n";
-import { buildInbox } from "@/sessions/inboxModel";
 import { backTarget, isRootPage } from "@/sessions/phoneNavModel";
 import { loadAutomationCount, setSidebarTab, useStore, type SidebarTab } from "@/store/store";
 import { useMarkAllRead } from "./InboxScreen";
 import { officeEnabled } from "@/office/officeSettingsModel";
 import { useAccountSettings } from "@/store/accountSettings";
-import { IconBack, IconBell, IconBookmark, IconChat, IconChats, IconCheckAll, IconHive, IconMachinePlus, IconClock, IconMachine, IconPlus, IconSettings } from "./icons";
+import { IconBack, IconBookmark, IconChat, IconChats, IconCheckAll, IconHive, IconMachinePlus, IconClock, IconMachine, IconPlus, IconSettings } from "./icons";
 import { PillIndicator } from "./PillIndicator";
-
-/** Sessions that need a look (the inbox count). */
-export function useInboxCount() {
-    const sessions = useStore((s) => s.sessions);
-    return useMemo(() => buildInbox(Object.values(sessions)).count, [sessions]);
-}
 
 /** True once at least one automation exists; until then Automations lives only in Settings. */
 export function useHasAutomations() {
@@ -43,11 +36,9 @@ export function PhoneNav() {
     const home = pathname === "/";
     const root = isRootPage(pathname);
     const tab = useStore((s) => s.sidebarTab);
-    const inbox = useInboxCount();
     const automations = useHasAutomations();
     const { settings } = useAccountSettings();
     const hive = !!settings && officeEnabled(settings);
-    const inboxLabel = inbox > 0 ? `${t("inbox")} (${inbox})` : t("inbox");
 
     return (
         <div className="tab-row mobile-only phone-nav" data-home={home}>
@@ -65,10 +56,6 @@ export function PhoneNav() {
                 </Link>
             )}
             <nav className="pill-tabs tab-bar" aria-label={t("navigation")}>
-                <NavLink to="/inbox" className="pill-tab badge-host" aria-label={inboxLabel} data-testid="phone-nav-inbox">
-                    <IconBell size={20} />
-                    {inbox > 0 && <span className="dot-badge" />}
-                </NavLink>
                 {LISTS.map(([id, label, Icon]) => (
                     <button
                         key={id}

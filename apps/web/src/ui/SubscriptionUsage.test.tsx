@@ -24,7 +24,7 @@ vi.mock("@/store/store", () => ({
     setSidebarTab: vi.fn(),
 }));
 vi.mock("@/store/accountSettings", () => ({ useAccountSettings: () => ({ settings: {}, error: null, save: vi.fn() }) }));
-vi.mock("./PhoneNav", () => ({ PhoneNav: () => null, useHasAutomations: () => false, useInboxCount: () => 0 }));
+vi.mock("./PhoneNav", () => ({ PhoneNav: () => null, useHasAutomations: () => false }));
 vi.mock("./useRouteMotion", () => ({ useRouteMotion: () => undefined }));
 vi.mock("./ProjectsList", () => ({ ProjectsList: () => null, StoppedFold: () => null }));
 vi.mock("./useMediaQuery", () => ({ PHONE: "phone", useMediaQuery: (q: string) => q === "phone" && media.phone }));

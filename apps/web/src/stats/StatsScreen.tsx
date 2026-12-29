@@ -6,6 +6,8 @@ import { locale, t } from "@/i18n";
 import { parseMetadata, relativeTime, sessionTitle } from "@/sessions/sessionModel";
 import { useStore } from "@/store/store";
 import { AgentMark, agentMarkId } from "@/ui/AgentMark";
+import { PHONE, useMediaQuery } from "@/ui/useMediaQuery";
+import { InboxLink } from "@/ui/InboxLink";
 import { IconBack } from "@/ui/icons";
 import { PillIndicator } from "@/ui/PillIndicator";
 import { agentColor, groupLabel, HeatLegend, Heatmap, kindColor, kindLabel, Legend, SplitBar, Timeline, type Measure } from "./StatsCharts";
@@ -17,6 +19,7 @@ type Loaded = { range: StatsRange; stats: UsageStats; at: number };
 
 /** Statistics: what the account's agents used, priced at public API rates. */
 export function StatsScreen() {
+    const phone = useMediaQuery(PHONE);
     const [params, setParams] = useSearchParams();
     const range = parseRange(params.get("range"));
     const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -42,6 +45,7 @@ export function StatsScreen() {
                 <Link to="/settings" className="icon-btn" aria-label={t("back")}>
                     <IconBack />
                 </Link>
+                {phone && <InboxLink />}
             </header>
             <div className="page stats-page" data-testid="stats-page">
                 <div className="column">

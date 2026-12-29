@@ -14,14 +14,15 @@ import { useAccountSettings } from "@/store/accountSettings";
 import { ProjectsList, StoppedFold } from "./ProjectsList";
 import { AgentMark, agentMarkId } from "./AgentMark";
 import { Logotype, LogoMark } from "./Brand";
-import { IconArchive, IconBell, IconBookmark, IconCaret, IconChat, IconChats, IconClock, IconFolder, IconHourglass, IconMachine, IconMore, IconPlus, IconSettings, IconSidebar } from "./icons";
+import { IconArchive, IconBookmark, IconCaret, IconChat, IconChats, IconClock, IconFolder, IconHourglass, IconMachine, IconMore, IconPlus, IconSettings, IconSidebar } from "./icons";
 import { FolderEditDialog } from "./OrganizeDialogs";
 import { PillIndicator } from "./PillIndicator";
 import { SidebarLink } from "./SidebarLink";
 import { SearchField } from "./SearchField";
 import { SubscriptionUsage } from "./SubscriptionUsage";
-import { PhoneNav, useHasAutomations, useInboxCount } from "./PhoneNav";
-import { hasPageNav } from "@/sessions/phoneNavModel";
+import { PhoneNav, useHasAutomations } from "./PhoneNav";
+import { InboxLink } from "./InboxLink";
+import { hasPageNav, isRootPage } from "@/sessions/phoneNavModel";
 import { useKeyboardOpen } from "./useKeyboardOpen";
 import { useRouteMotion } from "./useRouteMotion";
 import { inboxReason } from "@/sessions/inboxModel";
@@ -61,32 +62,42 @@ export function Shell() {
 
     return (
         <div className="shell" data-detail={pathname !== "/"} ref={shell}>
-            <aside className="sidebar" data-collapsed={collapsed}>
-                <div className="sidebar-head">
+            {phone && isRootPage(pathname) && (
+                <header className="sidebar-head">
                     <Link to="/" aria-label="haloHive" className="sidebar-logo">
-                        {collapsed ? <LogoMark /> : <Logotype />}
+                        <Logotype />
                     </Link>
-                    {!collapsed && (
-                        <nav className="sidebar-actions" aria-label={t("navigation")}>
-                            <InboxLink />
-                            <NavLink to="/settings" className="icon-btn" aria-label={t("settings")} title={t("settings")} data-testid="nav-settings">
-                                <IconSettings />
-                            </NavLink>
-                            <NavLink to="/stats" className="icon-btn" aria-label={t("statsTitle")} title={t("statsTitle")} data-testid="nav-stats">
-                                <IconHourglass />
-                            </NavLink>
-                            <NavLink to="/machines" className="icon-btn" aria-label={t("machines")} title={t("machines")} data-testid="nav-machines">
-                                <IconMachine />
-                            </NavLink>
-                            {automations && (
-                            <NavLink to="/automations" className="icon-btn" aria-label={t("automations")} title={t("automations")} data-testid="nav-automations">
-                                <IconClock />
-                            </NavLink>
-                            )}
-                        </nav>
-                    )}
-                    {phone && <SubscriptionUsage place="head" />}
-                </div>
+                    <SubscriptionUsage place="head" />
+                    <InboxLink />
+                </header>
+            )}
+            <aside className="sidebar" data-collapsed={collapsed}>
+                {!phone && (
+                    <div className="sidebar-head">
+                        <Link to="/" aria-label="haloHive" className="sidebar-logo">
+                            {collapsed ? <LogoMark /> : <Logotype />}
+                        </Link>
+                        {!collapsed && (
+                            <nav className="sidebar-actions" aria-label={t("navigation")}>
+                                <InboxLink />
+                                <NavLink to="/settings" className="icon-btn" aria-label={t("settings")} title={t("settings")} data-testid="nav-settings">
+                                    <IconSettings />
+                                </NavLink>
+                                <NavLink to="/stats" className="icon-btn" aria-label={t("statsTitle")} title={t("statsTitle")} data-testid="nav-stats">
+                                    <IconHourglass />
+                                </NavLink>
+                                <NavLink to="/machines" className="icon-btn" aria-label={t("machines")} title={t("machines")} data-testid="nav-machines">
+                                    <IconMachine />
+                                </NavLink>
+                                {automations && (
+                                <NavLink to="/automations" className="icon-btn" aria-label={t("automations")} title={t("automations")} data-testid="nav-automations">
+                                    <IconClock />
+                                </NavLink>
+                                )}
+                            </nav>
+                        )}
+                    </div>
+                )}
                 <SessionList collapsed={collapsed} />
                 {!phone && <SidebarFoot collapsed={collapsed} onToggle={toggle} />}
             </aside>
@@ -340,18 +351,6 @@ const dotStatus = (row: Parameters<typeof inboxReason>[0], status: ReturnType<ty
     const r = inboxReason(row);
     return r === "failed" ? "failed" : r === "ready" && status === "offline" ? "ready" : status;
 };
-
-/** Bell in the sidebar head; a dot means something waits for you. */
-function InboxLink() {
-    const count = useInboxCount();
-    const label = count > 0 ? `${t("inbox")} (${count})` : t("inbox");
-    return (
-        <NavLink to="/inbox" className="icon-btn badge-host" aria-label={label} title={label} data-testid="nav-inbox">
-            <IconBell />
-            {count > 0 && <span className="dot-badge" data-testid="inbox-count" />}
-        </NavLink>
-    );
-}
 
 export function statusLabel(status: ReturnType<typeof sessionStatus>) {
     return status === "needs-you" ? t("statusNeedsYou") : status === "working" ? t("statusWorking") : status === "online" ? t("statusOnline") : t("statusOffline");
