@@ -8,6 +8,9 @@ export type SessionMetadata = {
     name?: string;
     summary?: { text?: string };
     flavor?: string;
+    agentId?: string;
+    agent?: string;
+    harness?: string;
     permissionMode?: string;
     lifecycleState?: string;
     machineId?: string;
