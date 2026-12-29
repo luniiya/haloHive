@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { consumeDuplicate, extractUserRequest, parseState, parseStep, plannerCalls, relayUsage, startDuplexVoice, textHash, tmuxCommands } from './agyRelayModel';
+import { describe, expect, it, vi } from 'vitest';
+import { consumeDuplicate, extractUserRequest, injectWebMessage, parseState, parseStep, plannerCalls, relayUsage, startDuplexVoice, textHash, tmuxCommands } from './agyRelayModel';
 describe('agy relay model', () => {
   it('parses valid transcript steps and rejects malformed lines', () => {
     expect(parseStep('{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE"}')?.step_index).toBe(1);
@@ -51,4 +51,25 @@ it('forwards only measured relay usage and separates Google cache hits', () => {
   expect(relayUsage({ ...step, usageMetadata }, 'a')).toMatchObject({
     key: 'a', model: step.model, tokens: { input: 8, cache_read: 12, output: 2, thought: 1, total: 23 },
   });
+});
+
+it('separates bracketed web paste, Enter and Alt+M without typing message text as keys', async () => {
+  vi.useFakeTimers();
+  try {
+    const tmux = vi.fn(async (_args: string[], _input?: string) => {});
+    const sent = injectWebMessage('pane', 'buf', 'one\ntwo', tmux);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tmux.mock.calls).toEqual([
+      [['load-buffer', '-b', 'buf', '-'], 'one\ntwo'],
+      [['paste-buffer', '-p', '-d', '-b', 'buf', '-t', 'pane']],
+    ]);
+    await vi.advanceTimersByTimeAsync(75);
+    expect(tmux).toHaveBeenLastCalledWith(['send-keys', '-t', 'pane', 'Enter']);
+    await vi.advanceTimersByTimeAsync(75);
+    await sent;
+    expect(tmux).toHaveBeenCalledTimes(4);
+    expect(tmux).toHaveBeenLastCalledWith(['send-keys', '-t', 'pane', 'M-m']);
+  } finally {
+    vi.useRealTimers();
+  }
 });
