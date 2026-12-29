@@ -1,11 +1,9 @@
-// Who is in the office and where they go: an agent sits at a desk as long as its session is open (typing while it
-// works, asleep at the desk once it has waited a while for a new message). When the session ends, the agent walks to the rest area and stays there (on a sofa, else standing around)
-// for up to a day (two for mythics). If the lounge fills up, the longest idle agents leave first.
+// Each harness keeps its peak concurrent workers until their individual idle deadlines.
 
 import { isMythicWaifu } from "./waifuModel";
 import type { Seat } from "./officeModel";
 
-/** A session as the office sees it. `busy` = it holds a desk (the session is open); `working` = typing away right now;
+/** A session as the office sees it. `busy` = it holds a desk (working or awaiting input); `working` = typing away right now;
  *  `pinned` = it gets the VIP desks first. */
 export type OfficeSession = { id: string; harness: string; project: string | null; busy: boolean; working: boolean; needsYou: boolean; title: string; pinned?: boolean;
     /** The mascot of its model, when that is not the harness's own (`resolveChibiFlavor`). */
@@ -25,23 +23,16 @@ export type Agent = {
     lastSessionId: string | null;
     /** Desk while working, sofa spot while resting; null = no free seat (stands in the area). */
     seatId: string | null;
-    /** Updated while working, then fixed at session end for the entire rest. */
+    /** Updated while working, then fixed at task end for the entire rest. */
     lastWorkedAt: number;
 };
 
-/** How many resting agents may stand around without a sofa before the oldest go home. */
-export const EXTRA_RESTERS = 3;
 export const IDLE_LEAVE_MS = 24 * 60 * 60 * 1000;
 
-export const departureAt = (agent: Agent) => agent.sessionId ? Infinity : agent.lastWorkedAt + IDLE_LEAVE_MS * (agent.isMythicWaifu ? 2 : 1);
+export const departureAt = (agent: Agent) => agent.sessionId ? Infinity : agent.lastWorkedAt + IDLE_LEAVE_MS;
 
 /** The mascot id an agent (or whoever works on a session) is drawn as. */
 export const lookOf = (a: Pick<Agent, "harness" | "look">): string => a.look ?? a.harness;
-
-/** Those with nothing to do, in the order they may stay: the longest idle are at the end, and go home first. */
-const restersInOrder = (agents: readonly Agent[]) => agents.filter((a) => !a.sessionId).sort(byRecent);
-/** How many of them may stay: as many as the sofas hold plus a few standing. */
-const restRoom = (seats: readonly Seat[]) => seats.filter((s) => s.kind === "rest").length + EXTRA_RESTERS;
 
 const byRecent = (a: Agent, b: Agent) => b.lastWorkedAt - a.lastWorkedAt || a.id.localeCompare(b.id);
 
@@ -76,26 +67,47 @@ const vipPool = (seats: readonly Seat[], project: string | null): Seat[] => seat
 /**
  * Next office state from the previous agents and the live sessions. Pure: same input, same output.
  * A new task goes to the agent that last worked on that session, else the most recently busy rester of the
- * same harness and look, else a newcomer. Everyone at work looks like the model their session runs now.
+ * same harness, else a newcomer. Everyone at work looks like the model their session runs now.
  */
 export function assignAgents(prev: readonly Agent[], sessions: readonly OfficeSession[], seats: readonly Seat[], now: number): Agent[] {
     const busy = sessions.filter((s) => s.busy).sort((a, b) => a.id.localeCompare(b.id));
-    const busyIds = new Set(busy.map((s) => s.id));
+    const byId = new Map(sessions.map((s) => [s.id, s]));
 
-    // agents whose task is done (or whose session ended) go rest, remembering when and what they last worked on
-    const agents = prev.filter((a) => departureAt(a) > now).map((a) => (a.sessionId && !busyIds.has(a.sessionId) ? { ...a, sessionId: null, lastSessionId: a.sessionId, lastWorkedAt: now } : { ...a }));
+    // A task may have finished while the office was closed. Use its last activity
+    // when available, and never restart an idle timer when a row disappears.
+    const agents = prev.map((a) => {
+        if (!a.sessionId) return { ...a };
+        const session = byId.get(a.sessionId);
+        if (session?.busy && session.harness === a.harness) return { ...a };
+        const expired = a.lastWorkedAt + IDLE_LEAVE_MS <= now;
+        const endedAt = session?.quietSince ?? (expired ? a.lastWorkedAt : now);
+        const lastWorkedAt = Math.min(now, Math.max(a.lastWorkedAt, endedAt));
+        return { ...a, sessionId: null, lastSessionId: a.sessionId, lastWorkedAt };
+    }).filter((a) => departureAt(a) > now);
 
     const held = new Set(agents.map((a) => a.sessionId).filter(Boolean));
     for (const s of busy) {
         if (held.has(s.id)) continue;
         const resting = agents.filter((a) => !a.sessionId && a.harness === s.harness);
-        const free = resting.find((a) => a.lastSessionId === s.id) ?? resting.filter((a) => lookOf(a) === lookOf(s)).sort(byRecent)[0];
+        const free = resting.find((a) => a.lastSessionId === s.id) ?? resting.sort(byRecent)[0];
         if (free) {
             free.sessionId = s.id;
             free.lastSessionId = s.id;
         } else {
             agents.push({ id: newId(s.harness, new Set(agents.map((a) => a.id))), harness: s.harness, sessionId: s.id, lastSessionId: s.id, seatId: null, lastWorkedAt: now });
         }
+    }
+
+    // On first visit, recent idle rows prove at least one worker was here.
+    // Only observed concurrency can justify more slots for that harness.
+    const represented = new Set(agents.map((a) => a.harness));
+    const recent = sessions.filter((s) => !s.busy && s.quietSince !== undefined && s.quietSince + IDLE_LEAVE_MS > now)
+        .sort((a, b) => b.quietSince! - a.quietSince! || a.id.localeCompare(b.id));
+    for (const s of recent) {
+        if (represented.has(s.harness)) continue;
+        represented.add(s.harness);
+        agents.push({ id: newId(s.harness, new Set(agents.map((a) => a.id))), harness: s.harness, sessionId: null,
+            lastSessionId: s.id, seatId: null, lastWorkedAt: Math.min(now, s.quietSince!), ...(s.look && { look: s.look }) });
     }
 
     const looks = new Map(busy.map((s) => [s.id, s.look]));
@@ -144,23 +156,16 @@ export function assignAgents(prev: readonly Agent[], sessions: readonly OfficeSe
         if (a.seatId) taken.add(a.seatId);
     }
 
-    // resters: only as many as there is room for; the longest idle go home
+    // Lounge capacity only determines who gets a sofa.
     const sofas = seats.filter((s) => s.kind === "rest");
-    const keep = new Set(
-        restersInOrder(agents)
-            .slice(0, restRoom(seats))
-            .map((a) => a.id),
-    );
-    const staying = agents.filter((a) => a.sessionId || a.isMythicWaifu || keep.has(a.id));
-    // a rester keeps its sofa spot; one coming from a desk then takes a free sofa spot, else stands
-    const resters = order.filter((x) => !x.sessionId && (x.isMythicWaifu || keep.has(x.id)));
+    const resters = order.filter((a) => !a.sessionId);
     const onSofa = (a: Agent) => Boolean(a.seatId && sofas.some((s) => s.id === a.seatId));
     for (const a of resters.filter(onSofa)) taken.add(a.seatId!);
     for (const a of resters.filter((x) => !onSofa(x))) {
         a.seatId = pickFree(sofas, taken, a.id);
         if (a.seatId) taken.add(a.seatId);
     }
-    return staying.sort((a, b) => a.id.localeCompare(b.id));
+    return order;
 }
 
 /** Saved pool: tolerant of junk (it comes from local storage). */
@@ -186,14 +191,13 @@ export function parseAgents(raw: string | null): Agent[] {
     }
 }
 
-/** The office view of the live sessions: archived ones and chats are left out, the harness comes from the flavor. Every
- *  open session keeps its desk, idle ones too; only ended sessions give it up. */
+/** Archiving changes sidebar visibility only. Online sessions between turns release their worker. */
 export function toOfficeSessions(
     rows: readonly { id: string; status: "needs-you" | "working" | "online" | "offline"; harness: string | null; project: string | null; title: string; archived: boolean; look?: string; pinned?: boolean; quietSince?: number; chat?: boolean }[],
 ): OfficeSession[] {
     return rows
-        .filter((r) => !r.archived && !r.chat)
-        .map((r) => ({ id: r.id, harness: r.harness ?? "other", project: r.project, busy: r.status !== "offline", working: r.status === "working", needsYou: r.status === "needs-you", title: r.title, ...(r.look && r.look !== (r.harness ?? "other") ? { look: r.look } : {}), ...(r.pinned ? { pinned: true } : {}), ...(r.quietSince === undefined ? {} : { quietSince: r.quietSince }) }));
+        .filter((r) => !r.chat)
+        .map((r) => ({ id: r.id, harness: r.harness ?? "other", project: r.project, busy: r.status === "working" || r.status === "needs-you", working: r.status === "working", needsYou: r.status === "needs-you", title: r.title, ...(r.look && r.look !== (r.harness ?? "other") ? { look: r.look } : {}), ...(r.pinned ? { pinned: true } : {}), ...(r.quietSince === undefined ? {} : { quietSince: r.quietSince }) }));
 }
 
 /** What floats over an agent: only when something needs a look (or on hover: what it works on). */
