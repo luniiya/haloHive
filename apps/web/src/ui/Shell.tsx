@@ -268,7 +268,7 @@ export function SessionLink({ row, now, tags = [], pinned }: { pinned?: boolean;
     const { pathname } = useLocation();
     // clicking the open session again closes it, back to the main view
     const to = sessionLinkTarget(pathname, row.id);
-    const path = isChatPath(meta.path) ? "" : displayPath(meta);
+    const path = isChatPath(meta.path) ? meta.chatWorkspace : displayPath(meta);
     const link = {
         to, "aria-current": to === "/" ? "page" as const : undefined,
         className: "session-item", "data-unread": unread(row), "data-testid": `row-${row.id}`,

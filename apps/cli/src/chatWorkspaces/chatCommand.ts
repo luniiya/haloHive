@@ -12,7 +12,8 @@ import { linkChatDirectory } from './chatWorkspaceMirror';
 import { chatDataRoot, mirrorsRoot } from './chatWorkspaceModel';
 import { syncChatWorkspace } from './chatWorkspaceSync';
 import { agents, resumeArgs, type Agent } from './localChatModel';
-import { directories, discoverChats, importTemplates, indexChats, newChat, prepareMirror, saveChat, type Chat } from './localChats';
+import { directories, discoverChats, importTemplates, indexChats, isLegacyChat, newChat, prepareMirror, saveChat, type Chat } from './localChats';
+import { syncConversations } from './syncConversations';
 
 const help = `hh chat                         Choose a local conversation or start one
 hh chat --list                  Print local chats as JSON
@@ -20,16 +21,16 @@ hh chat --new --agent NAME [--workspace SLUG] [--title TEXT]
 hh chat --resume ID [--agent NAME]
 hh chat import [templates|conversations]
 Agents: ${agents.join(', ')}
-Use --offline to skip workspace sync.`;
+Use --offline to skip server sync.`;
 
-async function workspaceApi(offline: boolean): Promise<ChatWorkspaceApi> {
+async function workspaceApi(offline: boolean, importing = false): Promise<ChatWorkspaceApi> {
   const credentials = offline ? null : await readCredentials().catch(() => null);
   return createChatWorkspaceHttpApi({
     token: () => {
-      if (!credentials) throw new Error('Offline');
+      if (!credentials) throw new Error('No credentials for the active server');
       return credentials.token;
     },
-    timeoutMs: 800,
+    timeoutMs: importing ? 15_000 : 800,
   });
 }
 
@@ -92,7 +93,7 @@ async function pick(home: string, installed: Agent[]) {
 }
 
 export async function runChat(args: string[], deps = {
-  home: os.homedir(), api: workspaceApi, installedAgents, launch, pick, print: console.log,
+  home: os.homedir(), api: workspaceApi, syncConversations, installedAgents, launch, pick, print: console.log,
 }): Promise<number> {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     help: { type: 'boolean', short: 'h' }, offline: { type: 'boolean' },
@@ -110,8 +111,25 @@ export async function runChat(args: string[], deps = {
   if (positionals.length) {
     const [command, kind] = positionals;
     if (command !== 'import' || positionals.length > 2 || (kind && !['templates', 'conversations'].includes(kind))) throw new Error(help);
-    if (kind !== 'templates') print('Indexed ' + await indexChats(home) + ' conversations');
-    if (kind !== 'conversations') print(JSON.stringify(await importTemplates(home, await deps.api(offline))));
+    const warn = (message: string, error?: unknown) => {
+      console.error(message, error instanceof Error ? error.message : '');
+    };
+    if (kind !== 'templates') {
+      const chats = await indexChats(home);
+      print('Indexed ' + chats.length + ' conversations');
+      // Web-created chat-* folders already belong to sessions with their own tags.
+      const legacy = chats.filter(isLegacyChat);
+      if (!offline && legacy.length) {
+        try {
+          print(JSON.stringify(await deps.syncConversations(home, legacy)));
+        } catch (error) {
+          warn('Conversation sync stopped. Local index saved. Retry with hh chat import conversations.', error);
+        }
+      }
+    }
+    if (kind !== 'conversations') {
+      print(JSON.stringify(await importTemplates(home, await deps.api(offline, true), offline ? undefined : warn)));
+    }
     return 0;
   }
 

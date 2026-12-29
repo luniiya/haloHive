@@ -21,6 +21,7 @@ export type Chat = {
 };
 
 const legacyId = /^[a-f0-9]{8}$/i;
+export const isLegacyChat = (chat: Chat) => legacyId.test(chat.id);
 const chatId = /^chat-[\w.-]+$/;
 const metadata = '.hh-chat.json';
 
@@ -59,7 +60,8 @@ async function describe(root: string, workspace: string, relative: string): Prom
   }
   const date = new Date(typeof saved.created === 'string' ? saved.created : NaN);
   return {
-    id, workspace, directory: child ? path.join(relative, child) : relative,
+    id, workspace: legacy.workspace && isChatWorkspaceSlug(legacy.workspace) ? legacy.workspace : workspace,
+    directory: child ? path.join(relative, child) : relative,
     title: legacy.title || (typeof saved.title === 'string' && saved.title) || child || id,
     created: legacy.created ?? (date.getTime() > 0 ? date : (await fs.stat(dir)).mtime).toISOString(),
     agent: agentName(saved.agent) ?? legacy.agent,
@@ -97,7 +99,7 @@ export async function indexChats(home: string) {
   await ensureDirectory(chatDataRoot(home));
   const chats = await discoverChats(home);
   await writeJson(path.join(chatDataRoot(home), '_index.json'), chats);
-  return chats.length;
+  return chats;
 }
 
 export async function newChat(home: string, workspace: string, title?: string): Promise<Chat> {
@@ -128,7 +130,7 @@ export async function prepareMirror(home: string, slug: string) {
   return dir;
 }
 
-export async function importTemplates(home: string, api: ChatWorkspaceApi) {
+export async function importTemplates(home: string, api: ChatWorkspaceApi, log?: (message: string, error?: unknown) => void) {
   const root = path.join(home, '.config', 'lmchatty', 'templates');
   const imported = [];
   const seen = new Set<string>();
@@ -145,7 +147,7 @@ export async function importTemplates(home: string, api: ChatWorkspaceApi) {
       const next = current && current !== starter?.content ? mergeAppendOnly(current, content) : content;
       if (next !== current) await writeMirrorFile(dir, file, next);
     }
-    const outcome = await syncChatWorkspace({ homeDir: home, slug, api, importPaths: new Set(files.keys()) });
+    const outcome = await syncChatWorkspace({ homeDir: home, slug, api, log, importPaths: new Set(files.keys()) });
     imported.push({ slug, outcome });
   }
   return imported;

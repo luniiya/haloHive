@@ -2,6 +2,7 @@ import type { SessionRow } from "@/api/sessions";
 
 export type SessionMetadata = {
     path?: string;
+    chatWorkspace?: string;
     host?: string;
     homeDir?: string;
     name?: string;

@@ -44,7 +44,7 @@ export const tagLabels = (idx: OrgIndex, sid: string) => (idx.tagsOf.get(sid) ??
 export function matchesQuery(row: SessionRow, idx: OrgIndex, query: string): boolean {
     if (!query.trim()) return true;
     const meta = parseMetadata(row.metadata);
-    return textMatches(query, [sessionTitle(meta), displayPath(meta), meta.host, row.id, ...tagLabels(idx, row.id)]);
+    return textMatches(query, [sessionTitle(meta), displayPath(meta), meta.chatWorkspace, meta.host, row.id, ...tagLabels(idx, row.id)]);
 }
 
 export type SidebarGroups = { pinned: SessionRow[]; folders: { folder: Folder; rows: SessionRow[] }[]; rest: SessionRow[] };

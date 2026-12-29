@@ -22,6 +22,7 @@ export function parseLegacyMeta(raw: string) {
   const created = new Date(Number(fields.get('created')) * 1000);
   return {
     title: fields.get('title'),
+    workspace: fields.get('workspace'),
     directory: fields.get('directory'),
     agent: agentName(fields.get('engine')),
     created: created.getTime() > 0 ? created.toISOString() : undefined,
