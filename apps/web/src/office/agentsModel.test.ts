@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { agentMood } from "./agentCardModel";
+import { isAsleep } from "./sleepModel";
 import { assignAgents, bubbleOf, IDLE_LEAVE_MS, lookOf, parseAgents, toOfficeSessions, type OfficeSession } from "./agentsModel";
 import { blockedGrid, defaultLayout, seatsOf, type Seat } from "./officeModel";
 import { goalsFor, retarget, step } from "./walkModel";
@@ -86,7 +88,7 @@ describe("assignAgents", () => {
 
     it("keeps a finished worker through archive and list removal without renewing its deadline", () => {
         const working = assignAgents([], toOfficeSessions([{ ...row, status: "working" }]), seats, 0);
-        const idle = assignAgents(working, toOfficeSessions([{ ...row, status: "online", quietSince: 10 }]), seats, 20);
+        const idle = assignAgents(working, toOfficeSessions([{ ...row, status: "offline", quietSince: 10 }]), seats, 20);
         const archived = toOfficeSessions([{ ...row, status: "offline", archived: true, quietSince: 30 }]);
         expect(idle).toMatchObject([{ id: "codex-1", sessionId: null, lastWorkedAt: 10 }]);
         expect(assignAgents(idle, archived, seats, 30)).toEqual(idle);
@@ -100,10 +102,42 @@ describe("assignAgents", () => {
         expect(assignAgents(saved, [], seats, IDLE_LEAVE_MS + 1)).toEqual([]);
     });
 
-    it("reuses a worker while its previous session remains online", () => {
-        const first = assignAgents([], toOfficeSessions([{ ...row, status: "working" }]), seats, 0);
-        const next = toOfficeSessions([{ ...row, status: "online" }, { ...row, id: "b", status: "working" }]);
-        expect(assignAgents(first, next, seats, 10)).toMatchObject([{ id: "codex-1", sessionId: "b" }]);
+    const quietSince = 1234;
+    const online = toOfficeSessions([{ ...row, status: "online", quietSince }]);
+    const deadline = quietSince + 300_000;
+
+    it("keeps an idle online worker seated at 4:59 and releases it at exactly 5:00 without a session update", () => {
+        const seated = assignAgents([], online, seats, deadline - 1000);
+        const agent = seated[0]!;
+        expect(agent.sessionId).toBe(row.id);
+        expect(desks.map((d) => d.id)).toContain(agent.seatId);
+        expect(agentMood(agent, online[0]!, isAsleep(agent, online[0], deadline - 1000))).toBe("idle");
+        const before = assignAgents(seated, online, seats, deadline - 1);
+        expect(before[0]?.sessionId).toBe(row.id);
+        const idle = assignAgents(before, online, seats, deadline);
+        expect(idle).toMatchObject([{ id: agent.id, sessionId: null }]);
+        expect(sofas.map((s) => s.id)).toContain(idle[0]?.seatId);
+        const next = toOfficeSessions([{ ...row, id: "b", status: "working" }]);
+        expect(assignAgents(idle, [...online, ...next], seats, deadline + 1)).toMatchObject([{ id: agent.id, sessionId: "b" }]);
+    });
+
+    it.each(["online", "working"] as const)("returns to the desk on renewed %s activity", (status) => {
+        const seated = assignAgents([], online, seats, quietSince);
+        const idle = assignAgents(seated, online, seats, deadline);
+        const resumed = toOfficeSessions([{ ...row, status, quietSince: status === "online" ? deadline : quietSince }]);
+        expect(assignAgents(idle, resumed, seats, deadline + 1)).toMatchObject([
+            { id: seated[0]!.id, sessionId: row.id, seatId: seated[0]!.seatId },
+        ]);
+    });
+
+    it.each(["working", "needs-you", "online"] as const)("keeps %s seated without an expiry until offline", (status) => {
+        const live = toOfficeSessions([{ ...row, status, ...(status !== "online" && { quietSince }) }]);
+        const seated = assignAgents([], live, seats, quietSince);
+        const later = assignAgents(seated, live, seats, IDLE_LEAVE_MS);
+        expect(later[0]?.sessionId).toBe(row.id);
+        expect(desks.map((d) => d.id)).toContain(later[0]?.seatId);
+        const offline = toOfficeSessions([{ ...row, status: "offline", quietSince: IDLE_LEAVE_MS }]);
+        expect(assignAgents(later, offline, seats, IDLE_LEAVE_MS)).toMatchObject([{ sessionId: null }]);
     });
 
     it("keeps and reuses the full concurrent pool even without sofas", () => {
@@ -293,7 +327,7 @@ describe("toOfficeSessions", () => {
         expect(toOfficeSessions([{ ...row, quietSince: 7 }, row]).map((s) => s.quietSince)).toEqual([7, undefined]);
     });
 
-    it("ignores archive status and reserves desks for work and pending input", () => {
+    it("ignores archive status and requests desks for all non-offline sessions", () => {
         const rows = [
             { id: "a", status: "working" as const, harness: "claude", project: null, title: "A", archived: false },
             { id: "b", status: "needs-you" as const, harness: null, project: null, title: "B", archived: false },
@@ -304,7 +338,7 @@ describe("toOfficeSessions", () => {
         expect(toOfficeSessions([...rows, off]).map((s) => [s.id, s.harness, s.busy, s.working, s.needsYou])).toEqual([
             ["a", "claude", true, true, false],
             ["b", "other", true, false, true],
-            ["c", "codex", false, false, false],
+            ["c", "codex", true, false, false],
             ["d", "codex", true, true, false],
             ["e", "claude", false, false, false],
         ]);

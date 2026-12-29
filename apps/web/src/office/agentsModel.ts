@@ -3,7 +3,7 @@
 import { isMythicWaifu } from "./waifuModel";
 import type { Seat } from "./officeModel";
 
-/** A session as the office sees it. `busy` = it holds a desk (working or awaiting input); `working` = typing away right now;
+/** A session as the office sees it. `busy` = it requests a desk, subject to the online grace period; `working` = typing away right now;
  *  `pinned` = it gets the VIP desks first. */
 export type OfficeSession = { id: string; harness: string; project: string | null; busy: boolean; working: boolean; needsYou: boolean; title: string; pinned?: boolean;
     /** The mascot of its model, when that is not the harness's own (`resolveChibiFlavor`). */
@@ -29,7 +29,14 @@ export type Agent = {
     lastWorkedAt: number;
 };
 
+export const DESK_GRACE_MS = 5 * 60 * 1000;
 export const IDLE_LEAVE_MS = 24 * 60 * 60 * 1000;
+
+/** Only online sessions between turns have a timed desk release. */
+export function deskReleaseAt(session: OfficeSession): number {
+    return session.busy && !session.working && !session.needsYou && session.quietSince !== undefined
+        ? session.quietSince + DESK_GRACE_MS : Infinity;
+}
 
 export const departureAt = (agent: Agent) => agent.sessionId ? Infinity : agent.lastWorkedAt + IDLE_LEAVE_MS;
 
@@ -101,7 +108,9 @@ function peakSlots(sessions: readonly OfficeSession[], now: number) {
  * A new task goes to the agent that last worked on that session, else the most recently busy rester of the
  * same harness, else a newcomer. Everyone at work looks like the model their session runs now.
  */
-export function assignAgents(prev: readonly Agent[], sessions: readonly OfficeSession[], seats: readonly Seat[], now: number): Agent[] {
+export function assignAgents(prev: readonly Agent[], live: readonly OfficeSession[], seats: readonly Seat[], now: number): Agent[] {
+    // Resolve desk occupancy on every tick, including for the historical worker count.
+    const sessions = live.map((s) => now >= deskReleaseAt(s) ? { ...s, busy: false } : s);
     const busy = sessions.filter((s) => s.busy).sort((a, b) => a.id.localeCompare(b.id));
     const byId = new Map(sessions.map((s) => [s.id, s]));
 
@@ -228,14 +237,14 @@ export function parseAgents(raw: string | null): Agent[] {
     }
 }
 
-/** Archiving changes sidebar visibility only. Online sessions between turns release their worker. */
+/** Archiving changes sidebar visibility only. */
 export function toOfficeSessions(
     rows: readonly { id: string; status: "needs-you" | "working" | "online" | "offline"; harness: string | null; project: string | null; title: string; archived: boolean; look?: string; pinned?: boolean; createdAt?: number; quietSince?: number; chat?: boolean }[],
     withChats = false,
 ): OfficeSession[] {
     return rows
         .filter((r) => withChats || !r.chat)
-        .map((r) => ({ id: r.id, ...(r.chat && { chat: true }), harness: r.harness ?? "other", project: r.project, busy: r.status === "working" || r.status === "needs-you", working: r.status === "working", needsYou: r.status === "needs-you", title: r.title, ...(r.look && r.look !== (r.harness ?? "other") ? { look: r.look } : {}), ...(r.pinned ? { pinned: true } : {}), ...(r.createdAt === undefined ? {} : { createdAt: r.createdAt }), ...(r.quietSince === undefined ? {} : { quietSince: r.quietSince }) }));
+        .map((r) => ({ id: r.id, ...(r.chat && { chat: true }), harness: r.harness ?? "other", project: r.project, busy: r.status !== "offline", working: r.status === "working", needsYou: r.status === "needs-you", title: r.title, ...(r.look && r.look !== (r.harness ?? "other") ? { look: r.look } : {}), ...(r.pinned ? { pinned: true } : {}), ...(r.createdAt === undefined ? {} : { createdAt: r.createdAt }), ...(r.quietSince === undefined ? {} : { quietSince: r.quietSince }) }));
 }
 
 /** What floats over an agent: only when something needs a look (or on hover: what it works on). */
