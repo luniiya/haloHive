@@ -13,6 +13,7 @@
   "dependencies": {
     "@xterm/addon-fit": "^0.10.0",
     "@xterm/xterm": "^5.5.0",
+    "chibi-agents": "github:luniiya/chibi-agents#bbcc64b",
     "katex": "^0.19.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

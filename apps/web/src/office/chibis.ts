@@ -1,3 +1,4 @@
+import geminiClassic from "chibi-agents/sprites/gemini-classic";
 import { modelFamily, shinyFamily, type WaifuFamily } from "./waifuModel";
 import { waifuSprite } from "./waifuSpriteModel";
 import { deepseek } from "./deepseekModel";
@@ -172,42 +173,27 @@ const codex: Chibi = {
     },
 };
 
-// --- Antigravity: a rainbow drop, tip up-right, closed happy eyes and a wide smile
-const AGY: PixelMap = [
-    "............kk..",
-    "..........kkFk..",
-    "........kkFFFk..",
-    "......kkFFFFFk..",
-    "....kkFFFFFFFk..",
-    "...kFFFFFFFFFFk.",
-    "..kFFFkFFFkFFFk.",
-    "..kFFkFkFkFkFFk.",
-    ".kFFFFFFFFFFFFk.",
-    ".kFFkFFFFFFFkFk.",
-    ".kFFFkkkkkkkFFk.",
-    ".kFFFFFFFFFFFFk.",
-    ".kFFFFFFFFFFFFk.",
-    "..kFFFFFFFFFFk..",
-    "...kkkkkkkkkk...",
-];
-/** Red at the top left, yellow-green at the bottom left, blue on the right. */
-function rainbow(x: number, y: number, w: number, h: number): string {
-    const u = x / w;
-    const v = y / h;
-    if (u > 0.55) return u > 0.7 || v < 0.3 ? "#3d7bf5" : "#2fa8e8";
-    if (v < 0.4) return u < 0.35 ? "#f2453d" : "#e8608e";
-    if (v < 0.65) return u < 0.3 ? "#f5a623" : "#5cc96b";
-    return u < 0.35 ? "#c8e03a" : "#3fb86f";
-}
+// --- Antigravity: the chrome orb, chibi-agents' gemini-classic, drawn from every side
+const ORB: Readonly<Record<string, PixelMap>> = geminiClassic.frames;
+const orb = (name: string): PixelMap => ORB[name]!;
+/** Its own sleep frame sits a row lower: lift it to the idle head and keep the idle feet, so the blanket finds the chin. */
+const ORB_SLEEP: PixelMap = [...orb("sleep").slice(1, 13), ...orb("idle").slice(12)];
+/** Typing, with a hop and a wave in between. */
+const ORB_WORK = ["work", "work2", "work", "work3"] as const;
 const agy: Chibi = {
-    head: { front: { top: [11, 1], tuft: [12, 0], ears: [[5, 4], [13, 2]], pin: [12, 2], eyes: { x: [6, 10], y: 6 } } },
-    brightRims: true,
-    chin: 11,
-    palette: { k: "#1c1c22", F: rainbow },
-    frame(pose, step) {
-        if (pose === "walk" && step % 2) return ["................", ...AGY.slice(0, -1)];
-        if (pose === "sleep") return edit(AGY, { 6: "..kFFFFFFFFFFFk.", 7: "..kFFkkFFkkFFFk." });
-        return AGY;
+    // getHeadAnchor("gemini-classic"), kept here so the build does not pull in the whole catalog (see chibis.test.ts)
+    head: {
+        front: { top: [7, 1], ears: [[2, 3], [13, 3]], pin: [10, 2], eyes: { x: [5, 10], y: 2 } },
+        side: { top: [7, 1], ears: [[2, 3], [13, 3]], pin: [10, 2], eyes: { x: [7, 12], y: 2 } },
+    },
+    chin: 12,
+    palette: geminiClassic.palette,
+    frame(pose, step, facing = "down") {
+        if (pose === "sleep") return ORB_SLEEP;
+        if (pose === "walk") return orb(`walk_${facing}${step % 2 ? "2" : ""}`);
+        if (pose === "work") return orb(facing === "up" ? "idle_up" : ORB_WORK[step % 4]!);
+        const blink = step % 8 === 7 && facing !== "up" ? "2" : "";
+        return orb(facing === "down" ? `idle${blink}` : `idle_${facing}${blink}`);
     },
 };
 
@@ -426,7 +412,7 @@ const blob: Chibi = {
     },
 };
 
-// Gemini and Antigravity are both Google's: they share the rainbow drop
+// Gemini and Antigravity are both Google's: they share the chrome orb
 const CHIBIS: Record<string, Chibi> = { claude, codex, agy, gemini: agy, grok, copilot, qwen, opencode, gpt: codex };
 
 export const WAIFU_SPRITES: Record<WaifuFamily, Chibi> = {

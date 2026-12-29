@@ -1,7 +1,8 @@
 // Pixel art for the accessories, and where each one sits on a head: on any agent, from any side, and lying in bed.
 // Everything but `outlineOf` and `drawAccessory` is pure.
 
-import type { Accessory } from "./accessoryModel";
+import { getAccessory } from "chibi-agents";
+import { ACCESSORIES, type Accessory } from "./accessoryModel";
 import type { Chibi, Facing, Head, PixelMap, Pose } from "./chibis";
 import { lean, type Bed, type Lie } from "./cozySleep";
 import type { Sprite } from "./paint";
@@ -9,49 +10,25 @@ import { headTop, NIGHT_SHADE } from "./seasonArt";
 
 export type Pixel = { x: number; y: number; color: string };
 
-const INK: Record<string, string> = {
-    // bow
-    m: "#b03a6e", P: "#ffa6cd", p: "#f57fb3", W: "#fff0f7", R: "#e85a98",
-    // star and halo
-    a: "#a8641c", A: "#d9871f", Y: "#ffd34d", y: "#ffec9e", O: "#f5a92e",
-    // sprout
-    G: "#2c7a45", l: "#a4ec7c", g: "#5cc45f",
-    // cat ears
-    K: "#3a2c4f", f: "#d9c8f7", i: "#ff9ec4",
-};
-const BLUSH = "#ff8fb4";
+// The art and its colors come from chibi-agents. Where a piece sits is the office's own: it follows each chibi's
+// `Head` anchors, which side is seen, and a head on its pillow.
+const ART = Object.fromEntries(ACCESSORIES.map((id) => [id, getAccessory(id)])) as Record<Accessory, ReturnType<typeof getAccessory>>;
+/** The first layer anchored at `at`: the Pastel Chibi one where a piece comes in two sizes. */
+const layer = (id: Accessory, at: string) => ART[id].layers.find((l) => l.at === at && l.category !== "classic")!;
 
-const BOW: PixelMap = [
-    ".......mmm.",
-    ".mmm..mWPPm",
-    "mWPPmRRpPPm",
-    "mPPpRRRpPPm",
-    "mPPpRm.mpPm",
-    "mPpm....mm.",
-    ".mm........",
-];
-const STAR: PixelMap = [
-    "...a...",
-    "..aYa..",
-    "aayyYaa",
-    "aYyYYOa",
-    ".aYYOa.",
-    ".aOaOa.",
-    ".aa.aa.",
-];
+const BOW: PixelMap = layer("kawaii_bow", "pin").rows;
+const STAR: PixelMap = layer("star_clip", "pin").rows;
 /** Its leaves sway a pixel to either side. */
-const SPROUT: readonly PixelMap[] = [
-    [".GG...GG.", "GllG.GllG", "GlggGglgG", ".GGgGgGG.", "...GgG...", "....G...."],
-    ["......GG.", ".GG..GllG", "GllGGglgG", "GlggGgGG.", ".GGGgG...", "....G...."],
-];
-const CAT_EAR: PixelMap = [".K..", "KfK.", "KfiK", "KiiK"];
-const HALO: PixelMap = ["..YYYYY..", "YO.....OY", "OA.....AO", "..AAAAA.."];
-const LENS: PixelMap = [".###.", "#...#", "#...#", "#...#", ".###."];
+const SPROUT: readonly PixelMap[] = [layer("sprout", "tuft").rows, layer("sprout", "tuft").alt!];
+const CAT_EAR: PixelMap = layer("cat_ears", "ear_left").rows;
+const HALO: PixelMap = layer("mini_halo", "top").rows;
+const LENS: PixelMap = layer("round_glasses", "eye_left").rows;
+const BLUSH = ART.kawaii_bow.palette.B!;
 
-function stamp(map: PixelMap, left: number, top: number, inks: Record<string, string> = INK): Pixel[] {
+function stamp(map: PixelMap, left: number, top: number, inks: Record<string, string>): Pixel[] {
     return map.flatMap((row, dy) => [...row].flatMap((ink, dx) => (inks[ink] ? [{ x: left + dx, y: top + dy, color: inks[ink]! }] : [])));
 }
-const centered = (map: PixelMap, x: number, y: number) => stamp(map, x - (map[0]!.length >> 1), y - (map.length >> 1));
+const centered = (map: PixelMap, x: number, y: number, inks: Record<string, string>) => stamp(map, x - (map[0]!.length >> 1), y - (map.length >> 1), inks);
 const mirrored = (map: PixelMap): PixelMap => {
     const w = Math.max(...map.map((row) => row.length));
     return map.map((row) => [...row.padEnd(w, ".")].reverse().join(""));
@@ -101,20 +78,21 @@ function art(id: Accessory, { head, from, brightRims }: Seen, step: number): Pix
     const [pinX, pinY] = head.pin;
     switch (id) {
         case "kawaii_bow":
-            return [...centered(BOW, pinX, pinY - 1), ...(from === "back" ? [] : blush(head))];
+            return [...centered(BOW, pinX, pinY - 1, ART.kawaii_bow.palette), ...(from === "back" ? [] : blush(head))];
         case "star_clip":
-            return centered(STAR, pinX + 2, pinY - 1);
+            return centered(STAR, pinX + 2, pinY - 1, ART.star_clip.palette);
         case "sprout": {
             const [tx, ty] = head.tuft ?? head.top;
             const map = SPROUT[Math.floor(step / 4) % 2]!;
-            return stamp(map, tx - 4, ty - map.length);
+            return stamp(map, tx - 4, ty - map.length, ART.sprout.palette);
         }
         case "cat_ears": {
             const [[lx, ly], [rx, ry]] = head.ears;
-            return [...stamp(CAT_EAR, lx, ly - CAT_EAR.length + 1), ...stamp(mirrored(CAT_EAR), rx - 3, ry - CAT_EAR.length + 1)];
+            const inks = ART.cat_ears.palette;
+            return [...stamp(CAT_EAR, lx, ly - CAT_EAR.length + 1, inks), ...stamp(mirrored(CAT_EAR), rx - 3, ry - CAT_EAR.length + 1, inks)];
         }
         case "mini_halo":
-            return stamp(HALO, x - 4, y - 6 - (Math.floor(step / 4) % 2));
+            return stamp(HALO, x - 4, y - 6 - (Math.floor(step / 4) % 2), ART.mini_halo.palette);
         case "round_glasses":
             return from === "back" ? [] : glasses(head, brightRims, from === "side");
     }
@@ -128,7 +106,8 @@ function blush({ eyes }: Head): Pixel[] {
 }
 
 function glasses(head: Head, bright: boolean, side: boolean): Pixel[] {
-    const rim = bright ? "#ff6b7f" : "#33264a";
+    const { palette, brightPalette } = ART.round_glasses;
+    const rim = (bright ? brightPalette ?? palette : palette)["#"]!;
     // no known face: they are pushed up on the head
     const { x: xs, y } = head.eyes ?? { x: [head.top[0] - 2, head.top[0] + 3], y: 1 };
     const px = xs.flatMap((x) => stamp(LENS, x - 2, y - 2, { "#": rim }));

@@ -1,8 +1,13 @@
+import sprite from "chibi-agents/sprites/deepseek";
 import { detailedChibi } from "./waifuSpriteModel";
 import type { Facing, Head, PixelMap, Pose } from "./chibis";
-import { palette, rows, wagRows } from "./deepseekA2.json";
 
-// A2 Plush & Detailed. Keep both supplied tail frames intact at rest.
+// A2 Plush & Detailed, from chibi-agents. Keep both supplied tail frames intact at rest:
+// its own idle frame, and the tail raised in `tail_wag2`.
+const { frames, palette } = sprite;
+const rows = frames.idle!;
+const wagRows = frames.tail_wag2!;
+
 function compose(pose: Pose, step: number, facing: Facing): PixelMap {
     const walking = pose === "walk";
     const turning = walking || pose === "idle";

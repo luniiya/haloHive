@@ -1,3 +1,4 @@
+import { getAccessory } from "chibi-agents";
 import { describe, expect, it } from "vitest";
 import { accessoryPixels, inBed, outlinedHead, riseOver, seenHead, type Pixel } from "./accessoryArt";
 import { ACCESSORIES } from "./accessoryModel";
@@ -14,6 +15,16 @@ const see = (look: string, pose: Pose = "idle", facing: Facing = "down", step = 
 const xs = (px: readonly Pixel[]) => px.map((p) => p.x);
 
 describe("accessories", () => {
+    it("are painted in their chibi-agents colors", () => {
+        const { seen } = see("waifu:claude");
+        for (const id of ACCESSORIES) {
+            const { palette, brightPalette } = getAccessory(id);
+            const inks = new Set([...Object.values(palette), ...Object.values(brightPalette ?? {})]);
+            for (const brightRims of [false, true]) for (const p of accessoryPixels(id, { ...seen, brightRims }, 0)) expect(inks, id).toContain(p.color);
+        }
+        expect(accessoryPixels("round_glasses", { ...seen, brightRims: true }, 0)[0]!.color).toBe(getAccessory("round_glasses").brightPalette!["#"]);
+    });
+
     it("touch the head of every agent from every side, and only the halo floats", () => {
         for (const look of LOOKS)
             for (const [pose, facing] of VIEWS)
