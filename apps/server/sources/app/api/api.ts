@@ -23,6 +23,7 @@ import { enableErrorHandlers } from "./utils/enableErrorHandlers";
 import { enableAuthentication } from "./utils/enableAuthentication";
 import { enableOptionalStatics } from "./utils/enableOptionalStatics";
 import { kvRoutes } from "./routes/kv/kvRoutes";
+import { chatWorkspaceRoutes } from "./routes/chatWorkspaces/chatWorkspaceRoutes";
 import { publicShareRoutes } from "./routes/share/publicShareRoutes";
 import { featuresRoutes } from "./routes/features/featuresRoutes";
 import { sessionPendingRoutes } from "./routes/session/pendingRoutes";
@@ -140,6 +141,7 @@ export async function startApi() {
     sessionPendingRoutes(typed);
     voiceRoutes(typed);
     kvRoutes(typed);
+    chatWorkspaceRoutes(typed);
     publicShareRoutes(typed);
     automationRoutes(typed);
 

@@ -4,6 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { chatWorkspacesApi, type ChatWorkspace } from "@/api/chatWorkspaces";
+import { ApiError } from "@/api/http";
 import type { MachineRow } from "@/api/machines";
 import { detectAgents, ensureSession, loadMachines, machineCall, patchMetadata, setSidebarTab, spawnSession } from "@/store/store";
 import { NewChatScreen } from "./NewChatScreen";
@@ -21,6 +23,9 @@ vi.mock("@/store/store", () => ({
 }));
 vi.mock("@/store/accountSettings", () => ({ useAccountSettings: () => ({ settings: {}, error: null, save: vi.fn() }) }));
 vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));
+vi.mock("@/api/chatWorkspaces", () => ({ chatWorkspacesApi: { list: vi.fn(), create: vi.fn() } }));
+
+const ws = (slug: string, name: string) => ({ slug, name }) as ChatWorkspace;
 
 const machine = (id: string, online: boolean, homeDir: string | null): MachineRow => ({
     id, metadata: JSON.stringify({ host: id, ...(homeDir ? { homeDir } : {}) }), metadataVersion: 1, daemonState: null, active: online, activeAt: 1, revokedAt: null, replacedByMachineId: null,
@@ -58,6 +63,7 @@ beforeEach(() => {
     vi.mocked(machineCall).mockResolvedValue(null);
     vi.mocked(ensureSession).mockResolvedValue(undefined);
     vi.mocked(patchMetadata).mockResolvedValue(undefined);
+    vi.mocked(chatWorkspacesApi.list).mockResolvedValue([ws("default", "Default"), ws("school", "School")]);
     state.machines = [machine("old", false, "/home/user"), machine("box", true, "/home/user")];
     el = document.createElement("div");
     document.body.append(el);
@@ -112,4 +118,43 @@ it("cannot start on a machine that has not reported its home folder", async () =
     await mount();
     expect($("chat-no-home")).not.toBeNull();
     expect(($("start-chat") as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("starts in the default workspace and puts chats of another workspace in its folder", async () => {
+    vi.mocked(spawnSession).mockResolvedValue({ kind: "started", sessionId: "sid-1" });
+    await mount();
+    expect($("workspace-default")?.getAttribute("aria-checked")).toBe("true");
+    await click("workspace-school");
+    await click("start-chat");
+    const [, request] = vi.mocked(spawnSession).mock.calls[0]!;
+    expect(request.directory).toMatch(/^\/home\/user\/\.config\/lmchattydata\/school\/chat-/);
+    expect(JSON.parse(localStorage.getItem("halohive.newChat")!)).toMatchObject({ workspace: "school" });
+});
+
+it("creates a workspace inline and picks it", async () => {
+    vi.mocked(chatWorkspacesApi.create).mockResolvedValueOnce(ws("hair", "Hair"));
+    await mount();
+    await click("workspace-new");
+    expect(($("workspace-create") as HTMLButtonElement).disabled).toBe(true);
+    await type("workspace-name", "Hair");
+    await click("workspace-create");
+    expect(chatWorkspacesApi.create).toHaveBeenCalledWith("Hair");
+    expect($("workspace-hair")?.getAttribute("aria-checked")).toBe("true");
+    expect($("workspace-name")).toBeNull();
+});
+
+it("says so when the workspace name is taken", async () => {
+    vi.mocked(chatWorkspacesApi.create).mockRejectedValueOnce(new ApiError(409, "exists"));
+    await mount();
+    await click("workspace-new");
+    await type("workspace-name", "School");
+    await click("workspace-create");
+    expect(el.querySelector('[role="alert"]')?.textContent).toBe("A workspace with that name already exists.");
+});
+
+it("still offers the default workspace when the list cannot load", async () => {
+    vi.mocked(chatWorkspacesApi.list).mockRejectedValueOnce(new Error("offline"));
+    await mount();
+    expect($("workspace-default")?.getAttribute("aria-checked")).toBe("true");
+    expect(($("start-chat") as HTMLButtonElement).disabled).toBe(false);
 });

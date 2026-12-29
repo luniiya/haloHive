@@ -68,6 +68,12 @@ describe("Chat tab", () => {
         expect(html).not.toContain('data-testid="new-session"');
     });
 
+    it("leads to workspaces and memory from the Chat tab only", () => {
+        expect(render()).not.toContain('data-testid="nav-chat-workspaces"');
+        state.sidebarTab = "chats";
+        expect(render()).toMatch(/<a[^>]*data-testid="nav-chat-workspaces"[^>]*href="\/chat\/workspaces"/);
+    });
+
     it("says so when there are no chats", () => {
         state.sidebarTab = "chats";
         state.sessions = { code: row("code", "/home/user/app", "Fix the build") };
