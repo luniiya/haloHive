@@ -33,3 +33,19 @@ describe("resumeError", () => {
         expect(resumeError(undefined)).toBe("");
     });
 });
+
+describe("closed chat", () => {
+    const chat = { ...meta, path: "~/.config/lmchattydata/deadbeef" };
+
+    it.each(["gemini", "kimi", "agy", "opencode"])("attaches %s without forwarding the Claude ID", (agentId) => {
+        expect(resumePlan("s", chat, agentId)).toEqual({
+            kind: "resumable", machineId: "m1",
+            params: { type: "resume-session", sessionId: "s", directory: chat.path, backendTarget: { kind: "builtInAgent", agentId } },
+        });
+    });
+
+    it("restores only the selected provider's context and keeps coding sessions locked", () => {
+        expect(resumePlan("s", { ...chat, codexSessionId: "c" }, "codex")).toMatchObject({ params: { resume: "c" } });
+        expect(resumePlan("s", meta, "codex")).toMatchObject({ params: { resume: "abc", backendTarget: { agentId: "claude" } } });
+    });
+});

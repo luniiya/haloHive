@@ -6,7 +6,7 @@ import { directPage, directReadAfter } from "@/store/store";
 const POLL_MS = 3_000;
 
 /** The provider transcript of a direct session: newest page first, older pages on demand, new items polled while visible. */
-export function useDirectTranscript(link: DirectLink | null) {
+export function useDirectTranscript(link: DirectLink | null, before?: number) {
     const [items, setItems] = useState<DirectItem[]>([]);
     const [loaded, setLoaded] = useState(false);
     const [older, setOlder] = useState<string | null>(null);
@@ -46,7 +46,7 @@ export function useDirectTranscript(link: DirectLink | null) {
                 setOlder(p.hasMore && p.nextCursor ? p.nextCursor : null);
                 tail.current = p.tailCursor ?? null;
                 setLoaded(true);
-                void poll();
+                if (before === undefined) void poll();
             })
             .catch((e: unknown) => {
                 if (!live) return;
@@ -59,7 +59,7 @@ export function useDirectTranscript(link: DirectLink | null) {
         };
         // the key covers every field of the link
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [key]);
+    }, [key, before]);
 
     const loadOlder = useCallback(async () => {
         if (!link || !older || loadingOlder) return;
@@ -75,6 +75,6 @@ export function useDirectTranscript(link: DirectLink | null) {
         }
     }, [link, older, loadingOlder]);
 
-    const messages = useMemo(() => directMessages(items), [items]);
+    const messages = useMemo(() => directMessages(before === undefined ? items : items.filter((it) => it.createdAtMs < before)), [items, before]);
     return { messages, loaded, hasOlder: older !== null, loadingOlder, loadOlder, error };
 }

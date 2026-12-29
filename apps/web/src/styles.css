@@ -8108,3 +8108,7 @@ body[data-office-editing] .phone-nav {
         animation: none;
     }
 }
+
+.rename-line { display: flex; gap: 8px; width: 100%; }
+.rename-line .input { flex: 1; min-width: 0; }
+.rename-line .btn { flex: none; }

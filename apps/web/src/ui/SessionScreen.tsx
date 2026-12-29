@@ -1,6 +1,7 @@
 import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
+import { isChatPath } from "@/sessions/chatModel";
 import { readRecording } from "@/api/readRecording";
 import { t } from "@/i18n";
 import { sendFailureDetail } from "@/sessions/rpcProblemModel";
@@ -13,6 +14,10 @@ import { TranscriptRail } from "./TranscriptRail";
 import { Composer } from "./Composer";
 import { PermissionCard } from "./PermissionCard";
 import { SessionControls } from "./SessionControls";
+import { ChatIcon } from "./ChatIcon";
+import { RenameDialog } from "./RenameDialog";
+import { useChatAgents, useImportedHistory } from "./useChatResume";
+import { agentName } from "./NewSessionScreen";
 import { SessionMenu } from "./SessionMenu";
 import { UsageRings } from "./UsageRings";
 import { IconArrowDown, IconBack, IconChat, IconClose, IconRetry, IconTerminal } from "./icons";
@@ -141,11 +146,27 @@ function SessionView({ id }: { id: string }) {
     const controls = useMemo(() => readControls(rawMeta), [rawMeta]);
     const commands = useMemo(() => slashCommands(rawMeta), [rawMeta]);
     const [stopping, setStopping] = useState(false);
-    // a direct session reads the provider transcript from the machine, not haloHive messages
+    const chat = isChatPath(meta.path);
+    const inactive = !!row && !row.active;
+    const [renaming, setRenaming] = useState(false);
     const link = useMemo(() => readDirectLink(rawMeta), [rawMeta]);
-    const direct = useDirectTranscript(link);
-    const messages = link ? direct.messages : (tr?.messages ?? []);
-    const older = link
+    const saved = useMemo(() => chat ? readDirectLink({ directSessionV1: rawMeta.chatHistory }) : null, [chat, rawMeta]);
+    const lookup = chat && inactive && rawMeta.kind === "chat" && !link && !saved && !!meta.machineId && !!tr?.loaded && !tr.messages.length;
+    const imported = useImportedHistory(meta, lookup);
+    const history = link ?? saved ?? imported;
+    const cutoff = saved && typeof rawMeta.chatHistoryBefore === "number" ? rawMeta.chatHistoryBefore : undefined;
+    const direct = useDirectTranscript(history ?? null, cutoff);
+    const lookingUp = lookup && imported === undefined;
+    const historyError = (history && direct.error) || (lookup && imported === null);
+    const messages = useMemo(() => {
+        const synced = tr?.messages ?? [];
+        if (!chat) return link ? direct.messages : synced;
+        if (!history || !synced.length) return history && !direct.error ? direct.messages : synced;
+        const ids = new Set(synced.map((m) => m.id));
+        const prefix = direct.messages.filter((m) => !ids.has(m.id));
+        return [...prefix.map((m, i) => ({ ...m, seq: i - prefix.length })), ...synced];
+    }, [chat, history, link, direct.messages, direct.error, tr?.messages]);
+    const older = history && (!chat || !tr?.hasOlder)
         ? { has: direct.hasOlder, loading: direct.loadingOlder, load: direct.loadOlder, loaded: direct.loaded }
         : { has: !!tr?.hasOlder, loading: !!tr?.loadingOlder, load: () => loadOlder(id), loaded: !!tr?.loaded };
     const built = useMemo(() => buildTranscript(messages), [messages]);
@@ -242,9 +263,9 @@ function SessionView({ id }: { id: string }) {
         el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
     };
 
-    // an inactive session comes back when you send to it, if its agent saved a session id to restore
-    const plan = useMemo(() => resumePlan(id, rawMeta), [id, rawMeta]);
-    const inactive = !!row && !row.active;
+    const picker = useChatAgents(chat && inactive ? meta.machineId : undefined, meta.flavor ?? meta.agentId);
+    const agent = chat ? picker.selected : undefined;
+    const plan = resumePlan(id, rawMeta, agent, history?.providerId === agent ? history?.remoteSessionId : undefined);
     const [resuming, setResuming] = useState(false);
     const [resumeFailed, setResumeFailed] = useState<string | null>(null);
     const prepareSend = () => {
@@ -254,6 +275,11 @@ function SessionView({ id }: { id: string }) {
                 ? async () => {
                       setResuming(true);
                       try {
+                          if (imported && !saved) {
+                              // Keep the imported prefix separate from future synced turns.
+                              const before = Date.now();
+                              await patchMetadata(id, (m) => ({ ...m, chatHistory: imported, chatHistoryBefore: before }));
+                          }
                           await resumeSession(plan);
                       } catch (e) {
                           setResumeFailed(e instanceof Error ? e.message : "");
@@ -306,7 +332,7 @@ function SessionView({ id }: { id: string }) {
     const chatOnly = !panel && !terminalOpen;
     const showChat = () => setView(null);
     const showTerminal = () => setView("terminal");
-    const chatIcon = agentMarkId(meta.flavor) ? <AgentMark agent={agentMarkId(meta.flavor)} size={20} /> : <IconChat size={20} />;
+    const chatIcon = chat ? <ChatIcon icon={meta.chatIcon} size={20} /> : agentMarkId(meta.flavor) ? <AgentMark agent={agentMarkId(meta.flavor)} size={20} /> : <IconChat size={20} />;
 
     const title = sessionTitle(meta) || id.slice(0, 8);
     const path = hostPath(meta);
@@ -318,7 +344,9 @@ function SessionView({ id }: { id: string }) {
             <header className="session-head session-head-centered">
                 <div className="titles">
                     {path && <div className="path">{path}</div>}
-                    {row ? <EditableTitle sid={id} title={title} name={sessionTitle(meta)} /> : <div className="title">{title}</div>}
+                    {chat ? (
+                        <div className="title" data-testid="session-title" title={t("renameByDoubleClick")} onDoubleClick={() => setRenaming(true)}>{title}</div>
+                    ) : row ? <EditableTitle sid={id} title={title} name={sessionTitle(meta)} /> : <div className="title">{title}</div>}
                 </div>
                 <div className="head-actions">
                 <span className="status-label desktop-only">
@@ -328,6 +356,7 @@ function SessionView({ id }: { id: string }) {
                 {row && <SessionMenu row={row} meta={rawMeta} title={sessionTitle(meta)} project={project} className="desktop-only" panels={{ current: panel, onPick: setView }} />}
                 </div>
             </header>
+            {renaming && <RenameDialog sid={id} meta={meta} title={sessionTitle(meta)} onClose={() => setRenaming(false)} />}
             <Activity mode={terminalOpen ? "hidden" : "visible"}>
             <div className="scroller-wrap">
             <div className="scroller" ref={scroller} onScroll={onScroll}>
@@ -340,8 +369,9 @@ function SessionView({ id }: { id: string }) {
                         </div>
                     )}
                     <div className="transcript">
-                        {link && direct.error && <div className="msg-notice">{t("directLoadFailed")}</div>}
-                        {older.loaded && !(link && direct.error) && built.items.length === 0 && pendingItems.length === 0 && <div className="msg-notice">{t("emptyTranscript")}</div>}
+                        {(lookingUp || (history && !direct.loaded)) && <div className="msg-notice">{t("loading")}</div>}
+                        {historyError && <div className="msg-notice">{t("directLoadFailed")}</div>}
+                        {older.loaded && !lookingUp && !historyError && built.items.length === 0 && pendingItems.length === 0 && <div className="msg-notice">{t("emptyTranscript")}</div>}
                         <SessionMediaLoader.Provider value={loadMedia}>
                             <ImageGalleryProvider images={galleryImages}>
                                 <FileLinkContext.Provider value={fileLinks}>
@@ -377,9 +407,9 @@ function SessionView({ id }: { id: string }) {
                     <PermissionCard key={request.id + (request.occurrenceId ?? "")} sessionId={id} request={request} home={meta.homeDir} />
                 </div>
             )}
-            {link && row && !row.active ? (
+            {link && !chat && row && !row.active ? (
                 <DirectTakeover sid={id} link={link} />
-            ) : inactive && plan.kind === "not-resumable" ? (
+            ) : inactive && (plan.kind === "not-resumable" || (chat && !agent)) ? (
                 <div className="composer-wrap">
                     <div className="session-notice" data-testid="session-not-resumable">
                         <strong>{t("notResumableTitle")}</strong>
@@ -390,10 +420,16 @@ function SessionView({ id }: { id: string }) {
             <Composer
                 hidden={terminalOpen}
                 sessionId={id}
+                sendDisabled={lookingUp || resuming}
                 note={composerNote}
                 onSend={send}
                 onSendNow={canSendNow ? sendNow : undefined}
-                controls={row ? <SessionControls sessionId={id} controls={controls} agent={meta.flavor} /> : null}
+                controls={chat && inactive ? (
+                    <select className="choice" aria-label={t("agent")} value={agent} disabled={resuming}
+                        onChange={(e) => { picker.choose(e.target.value); setResumeFailed(null); }}>
+                        {picker.agents.map((a) => <option key={a} value={a}>{agentName(a)}</option>)}
+                    </select>
+                ) : row ? <SessionControls sessionId={id} controls={controls} agent={meta.flavor} /> : null}
                 aside={row ? <UsageRings meta={rawMeta} messages={tr?.messages ?? []} /> : null}
                 onStop={working && row?.active ? stop : undefined}
                 onBackground={canBackground ? toBackground : undefined}

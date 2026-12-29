@@ -1,3 +1,5 @@
+import { isChatPath } from "./chatModel";
+
 type Rec = Record<string, unknown>;
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -9,13 +11,14 @@ const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null
  */
 export type ResumePlan = { kind: "resumable"; machineId: string; params: Rec } | { kind: "not-resumable" };
 
-export function resumePlan(sessionId: string, meta: Rec): ResumePlan {
-    const agentId = str(meta.flavor);
+export function resumePlan(sessionId: string, meta: Rec, chatAgent?: string, importedId?: string): ResumePlan {
+    const chat = isChatPath(str(meta.path));
+    const agentId = (chat && str(chatAgent)) || str(meta.flavor);
     const machineId = str(meta.machineId);
     const directory = str(meta.path);
     if (!agentId || agentId.includes(":") || !machineId || !directory) return { kind: "not-resumable" };
-    const vendorId = str(meta[`${agentId}SessionId`]);
-    if (!vendorId) return { kind: "not-resumable" };
+    const vendorId = str(meta[`${agentId}SessionId`]) ?? (chat ? str(importedId) : null);
+    if (!vendorId && !chat) return { kind: "not-resumable" };
     return {
         kind: "resumable",
         machineId,
@@ -24,7 +27,7 @@ export function resumePlan(sessionId: string, meta: Rec): ResumePlan {
             sessionId,
             directory,
             backendTarget: { kind: "builtInAgent", agentId },
-            resume: vendorId,
+            ...(vendorId ? { resume: vendorId } : {}),
         },
     };
 }

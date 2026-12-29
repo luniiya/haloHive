@@ -106,3 +106,19 @@ export function chatSpawnRequest(c: ChatStart): SpawnRequest {
         profile: c.profile ?? null,
     };
 }
+
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+export function chatEmoji(value: unknown): string {
+    if (typeof value !== "string" || value.length > 64) return "";
+    const first = graphemes.segment(value.trim()).containing(0)?.segment ?? "";
+    return /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3)/u.test(first) ? first : "";
+}
+
+export function withChatIcon(meta: Record<string, unknown>, icon: string) {
+    const next = { ...meta };
+    const emoji = chatEmoji(icon);
+    if (emoji) next.chatIcon = emoji;
+    else delete next.chatIcon;
+    return next;
+}

@@ -39,6 +39,7 @@ function SilentNotePreview({ file }: { file: File }) {
 type Props = {
     sessionId: string;
     hidden?: boolean;
+    sendDisabled?: boolean;
     note?: string | null;
     onSend: (text: string, files: File[]) => void | Promise<boolean | undefined>;
     /** Set while the agent works and cannot steer mid-turn: interrupts the turn and sends immediately (Alt+Enter). */
@@ -56,7 +57,7 @@ type Props = {
     commands?: readonly SlashCommand[];
 };
 
-export function Composer({ sessionId, hidden, note, onSend, onSendNow, controls, aside, onStop, onBackground, stopping, commands }: Props) {
+export function Composer({ sessionId, hidden, sendDisabled, note, onSend, onSendNow, controls, aside, onStop, onBackground, stopping, commands }: Props) {
     const { settings } = useAccountSettings();
     const [text, setText] = useState(() => sessionStorage.getItem(DRAFT_KEY(sessionId)) ?? "");
     const ref = useRef<HTMLTextAreaElement>(null);
@@ -308,7 +309,7 @@ export function Composer({ sessionId, hidden, note, onSend, onSendNow, controls,
     }, [sessionId]);
 
     const deliver = (fn: (text: string, files: File[]) => void) => {
-        if (elapsed === -1) return;
+        if (sendDisabled || elapsed === -1) return;
         const active = recorder.current;
         const voice = active?.finish();
         if (recorder.current) cancelRecording();
@@ -449,7 +450,7 @@ export function Composer({ sessionId, hidden, note, onSend, onSendNow, controls,
                                 ))}
                             </span>
                         </span>
-                        <button className="btn btn-primary send" type="submit" disabled={elapsed < 0} aria-label={t("send")} title={t("send")}>
+                        <button className="btn btn-primary send" type="submit" disabled={sendDisabled || elapsed < 0} aria-label={t("send")} title={t("send")}>
                             <IconSend />
                         </button>
                     </div>
@@ -505,7 +506,7 @@ export function Composer({ sessionId, hidden, note, onSend, onSendNow, controls,
                                         <IconBolt />
                                     </button>
                                 )}
-                                <button className="btn btn-primary send" type="submit" disabled={empty} aria-label={t("send")} title={t("send")}>
+                                <button className="btn btn-primary send" type="submit" disabled={sendDisabled || empty} aria-label={t("send")} title={t("send")}>
                                     <IconSend />
                                 </button>
                             </>

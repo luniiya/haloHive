@@ -74,25 +74,20 @@ describe("Chat tab", () => {
     });
 
     it.each([
-        [{ flavor: "claude", agentId: "codex" }, "claude"],
-        [{ agentId: "codex" }, "codex"],
-        [{ agent: "gemini" }, "gemini"],
-        [{ harness: "kimi" }, "kimi"],
-        [{ agent: "Antigravity" }, "agy"],
-        [{ flavor: "unknown", harness: "OpenCode:acp" }, "opencode"],
-        [{ agent: "unknown" }, null],
-        [{}, null],
-    ] as const)("shows the chat mark for %j on desktop and phone", (fields, id) => {
+        { flavor: "claude" }, { agentId: "codex" }, { agent: "gemini" }, { harness: "kimi" },
+        { flavor: "claude", chatIcon: "🌿" }, { chatIcon: "invalid" },
+    ])("shows a neutral or custom chat icon for %j on desktop and phone", (fields) => {
         state.sidebarTab = "chats";
         const path = "/home/user/.config/lmchattydata/deadbeef";
         const metadata = JSON.stringify({ path, name: "Dinner ideas", ...fields });
         state.sessions = { chat: { ...row("chat", path, "Dinner ideas"), metadata } };
-        const icon = renderToStaticMarkup(id ? <AgentMark agent={id} size={15} /> : <IconChat size={15} />);
+        const icon = renderToStaticMarkup(<IconChat size={15} />);
         for (const phone of [false, true]) {
             media.phone = phone;
             const link = render().split('data-testid="row-chat"')[1]?.split("</a>")[0];
             expect(link).toContain('class="session-mark" data-status="online"');
-            expect(link).toContain(icon);
+            expect(link).toContain(fields.chatIcon === "🌿" ? "🌿" : icon);
+            expect(link).not.toContain(renderToStaticMarkup(<AgentMark agent="claude" size={15} />));
             expect(link).toContain("Dinner ideas");
         }
     });
