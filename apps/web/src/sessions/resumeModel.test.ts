@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resumeError, resumePlan } from "./resumeModel";
+import { chatTargetPath, resumeError, resumePlan } from "./resumeModel";
 
 const meta = { flavor: "claude", machineId: "m1", path: "/home/dev/proj", claudeSessionId: "abc" };
 
@@ -36,6 +36,17 @@ describe("resumeError", () => {
 
 describe("closed chat", () => {
     const chat = { ...meta, path: "~/.config/lmchattydata/deadbeef" };
+
+    it("keeps the workspace under the selected machine's home", () => {
+        expect(chatTargetPath("~/.config/lmchattydata/work/ideas", "C:\\Users\\user"))
+            .toBe("C:\\Users\\user\\.config\\lmchattydata\\work\\ideas");
+        expect(chatTargetPath(chat.path, null)).toBe(chat.path);
+    });
+
+    it("uses only provider IDs from the target machine", () => {
+        expect(resumePlan("s", chat, "claude", undefined, "m2")).not.toHaveProperty("params.resume");
+        expect(resumePlan("s", chat, "claude", "local", "m2")).toMatchObject({ machineId: "m2", params: { resume: "local" } });
+    });
 
     it.each(["gemini", "kimi", "agy", "opencode"])("attaches %s without forwarding the Claude ID", (agentId) => {
         expect(resumePlan("s", chat, agentId)).toEqual({

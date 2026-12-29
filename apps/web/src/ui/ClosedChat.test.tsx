@@ -16,7 +16,7 @@ const message = { id: "first", seq: 1, content: { t: "plain", v: raw } };
 const state = vi.hoisted(() => ({
     sessions: { chat: {} as SessionRow },
     transcripts: { chat: { loaded: true, messages: [] as unknown[], pending: [] } },
-    machines: [], connected: true,
+    machines: [{ id: "m", active: true, activeAt: 1 }, { id: "other", active: true, activeAt: 2 }], connected: true,
 }));
 
 vi.mock("./TerminalDock", () => ({ TerminalDock: () => null }));
@@ -26,7 +26,7 @@ vi.mock("@/store/store", async (original) => ({
     useStore: (select: (s: typeof state) => unknown) => select(state),
     openTranscript: vi.fn(async () => {}),
     markViewed: vi.fn(),
-    detectAgents: async () => ["claude", "codex", "kimi", "agy"],
+    detectAgents: async (id: string) => id === "other" ? ["codex", "gemini"] : ["claude", "codex", "kimi", "agy"],
     resumeSession: vi.fn(),
     directPage: vi.fn(),
     directCandidates: vi.fn(),
@@ -49,6 +49,7 @@ const type = (selector: string, value: string) => act(async () => {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    for (const machine of state.machines) machine.active = true;
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     vi.stubGlobal("CSS", { escape: String });
     vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
@@ -84,18 +85,66 @@ async function send() {
     await click("button.send");
 }
 
+const picker = (label: "machine" | "agent") => box.querySelector<HTMLSelectElement>(`select[aria-label="${t(label)}"]`)!;
+const choose = (label: "machine" | "agent", value: string) => act(async () => {
+    const select = picker(label);
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+});
+
+it("pairs machine and harness controls and sends with the new machine's selected harness", async () => {
+    await open();
+    expect(picker("machine").value).toBe("m");
+    expect(picker("machine").nextElementSibling).toBe(picker("agent"));
+    await choose("machine", "other");
+    expect(Array.from(picker("agent").options, (o) => o.value)).toEqual(["codex", "gemini"]);
+    await choose("agent", "gemini");
+    await send();
+    expect(resumeSession).toHaveBeenCalledWith(expect.objectContaining({
+        machineId: "other",
+        params: expect.objectContaining({ backendTarget: { kind: "builtInAgent", agentId: "gemini" } }),
+    }));
+});
+
+it("falls back to an online machine when the original is offline", async () => {
+    state.machines[0]!.active = false;
+    await open();
+    expect(picker("machine").value).toBe("other");
+    expect(picker("agent").value).toBe("codex");
+});
+
+it("keeps the controls visible and blocks sending while all machines are offline", async () => {
+    for (const machine of state.machines) machine.active = false;
+    await open();
+    await type("textarea", "Continue");
+    expect(picker("machine").disabled).toBe(true);
+    expect(button("button.send").disabled).toBe(true);
+});
+
+it("drops the original import when the chosen machine has no matching transcript", async () => {
+    state.transcripts.chat.messages = [];
+    vi.mocked(directCandidates)
+        .mockResolvedValueOnce({ candidates: [{ remoteSessionId: "old", updatedAtMs: 1, details: { cwd: path } }] })
+        .mockResolvedValueOnce({ candidates: [] });
+    vi.mocked(directPage).mockResolvedValue({ items: [{ id: "original", raw, createdAtMs: 1 }] });
+    await open();
+    await choose("machine", "other");
+    expect(vi.mocked(directCandidates).mock.lastCall?.[0]).toBe("other");
+    expect(box.textContent).not.toContain("Earlier question");
+    await send();
+    expect(vi.mocked(resumeSession).mock.calls[0]![0].params).not.toHaveProperty("resume");
+    expect(JSON.parse(state.sessions.chat.metadata!)).not.toHaveProperty("chatHistory");
+});
+
 it("opens synced history immediately and resumes the same chat with a different enabled harness", async () => {
     await open();
     expect(openTranscript).toHaveBeenCalledWith("chat");
     expect(box.textContent).toContain("Earlier question");
     expect(directCandidates).not.toHaveBeenCalled();
     expect(resumeSession).not.toHaveBeenCalled();
-    const select = box.querySelector("select")!;
+    const select = picker("agent");
     expect(Array.from(select.options, (o) => o.value)).toEqual(["claude", "codex", "agy"]);
-    await act(async () => {
-        select.value = "agy";
-        select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    await choose("agent", "agy");
     await send();
     expect(resumeSession).toHaveBeenCalledWith({
         kind: "resumable", machineId: "m",

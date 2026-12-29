@@ -1,7 +1,8 @@
 import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
-import { isChatPath } from "@/sessions/chatModel";
+import { machineList } from "@/sessions/newSessionModel";
+import { isChatPath, pickChatMachine } from "@/sessions/chatModel";
 import { readRecording } from "@/api/readRecording";
 import { t } from "@/i18n";
 import { sendFailureDetail } from "@/sessions/rpcProblemModel";
@@ -33,7 +34,7 @@ import { TerminalDock } from "./TerminalDock";
 import { DirectTakeover } from "./DirectTakeover";
 import { useDirectTranscript } from "./useDirectTranscript";
 import { readDirectLink } from "@/sessions/directModel";
-import { resumePlan } from "@/sessions/resumeModel";
+import { chatTargetPath, resumePlan } from "@/sessions/resumeModel";
 import { followsBottom, fromBottom } from "@/sessions/followModel";
 import { supportsInFlightSteer } from "@/sessions/sendModel";
 import { machineTerminalEnabled } from "@/sessions/machinesModel";
@@ -151,8 +152,15 @@ function SessionView({ id }: { id: string }) {
     const [renaming, setRenaming] = useState(false);
     const link = useMemo(() => readDirectLink(rawMeta), [rawMeta]);
     const saved = useMemo(() => chat ? readDirectLink({ directSessionV1: rawMeta.chatHistory }) : null, [chat, rawMeta]);
-    const lookup = chat && inactive && rawMeta.kind === "chat" && !link && !saved && !!meta.machineId && !!tr?.loaded && !tr.messages.length;
-    const imported = useImportedHistory(meta, lookup);
+    const machines = useStore((s) => s.machines);
+    const closedChat = chat && inactive;
+    const choices = useMemo(() => closedChat ? machineList(machines ?? []) : [], [closedChat, machines]);
+    const [chosenMachine, chooseMachine] = useState<string>();
+    const machine = choices.find((m) => m.online && m.id === chosenMachine) ?? pickChatMachine(choices, meta.machineId);
+    const machineId = machine?.online ? machine.id : undefined;
+    const targetPath = machineId !== meta.machineId ? chatTargetPath(meta.path, machine?.homeDir) : meta.path;
+    const lookup = closedChat && rawMeta.kind === "chat" && !link && !saved && !!machineId && !!tr?.loaded && !tr.messages.length;
+    const imported = useImportedHistory({ ...meta, machineId, path: targetPath }, lookup);
     const history = link ?? saved ?? imported;
     const cutoff = saved && typeof rawMeta.chatHistoryBefore === "number" ? rawMeta.chatHistoryBefore : undefined;
     const direct = useDirectTranscript(history ?? null, cutoff);
@@ -263,9 +271,10 @@ function SessionView({ id }: { id: string }) {
         el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
     };
 
-    const picker = useChatAgents(chat && inactive ? meta.machineId : undefined, meta.flavor ?? meta.agentId);
+    const picker = useChatAgents(machineId, meta.flavor ?? meta.agentId);
     const agent = chat ? picker.selected : undefined;
-    const plan = resumePlan(id, rawMeta, agent, history?.providerId === agent ? history?.remoteSessionId : undefined);
+    const importedId = history && history.machineId === machineId && history.providerId === agent ? history.remoteSessionId : undefined;
+    const plan = resumePlan(id, closedChat ? { ...rawMeta, path: targetPath } : rawMeta, agent, importedId, machineId);
     const [resuming, setResuming] = useState(false);
     const [resumeFailed, setResumeFailed] = useState<string | null>(null);
     const prepareSend = () => {
@@ -299,9 +308,8 @@ function SessionView({ id }: { id: string }) {
         void sendMessage(id, text, undefined, files, { interrupt: true });
     };
     const canSendNow = working && Boolean(row?.active) && !supportsInFlightSteer(row?.agentState);
-    const composerNote = !inactive ? null : resuming ? t("resuming") : resumeFailed !== null ? [t("resumeFailed"), resumeFailed].filter(Boolean).join(" ") : t("resumeOnSend");
+    const composerNote = !inactive ? null : closedChat && !machineId ? t("machineOffline") : resuming ? t("resuming") : resumeFailed !== null ? [t("resumeFailed"), resumeFailed].filter(Boolean).join(" ") : t("resumeOnSend");
 
-    const machines = useStore((s) => s.machines);
     const machinesLoaded = machines !== null;
     useEffect(() => {
         if (!machinesLoaded) void loadMachines().catch(() => undefined);
@@ -409,7 +417,7 @@ function SessionView({ id }: { id: string }) {
             )}
             {link && !chat && row && !row.active ? (
                 <DirectTakeover sid={id} link={link} />
-            ) : inactive && (plan.kind === "not-resumable" || (chat && !agent)) ? (
+            ) : inactive && plan.kind === "not-resumable" && !closedChat ? (
                 <div className="composer-wrap">
                     <div className="session-notice" data-testid="session-not-resumable">
                         <strong>{t("notResumableTitle")}</strong>
@@ -420,15 +428,21 @@ function SessionView({ id }: { id: string }) {
             <Composer
                 hidden={terminalOpen}
                 sessionId={id}
-                sendDisabled={lookingUp || resuming}
+                sendDisabled={lookingUp || resuming || picker.detecting || (closedChat && (!machineId || !agent || plan.kind !== "resumable"))}
                 note={composerNote}
                 onSend={send}
                 onSendNow={canSendNow ? sendNow : undefined}
-                controls={chat && inactive ? (
-                    <select className="choice" aria-label={t("agent")} value={agent} disabled={resuming}
-                        onChange={(e) => { picker.choose(e.target.value); setResumeFailed(null); }}>
-                        {picker.agents.map((a) => <option key={a} value={a}>{agentName(a)}</option>)}
-                    </select>
+                controls={closedChat ? (
+                    <>
+                        <select className="choice" aria-label={t("machine")} value={machine?.id ?? ""} disabled={resuming || !machineId}
+                            onChange={(e) => { chooseMachine(e.target.value); setResumeFailed(null); }}>
+                            {choices.map((m) => <option key={m.id} value={m.id} disabled={!m.online}>{m.host}</option>)}
+                        </select>
+                        <select className="choice" aria-label={t("agent")} value={agent} disabled={resuming || picker.detecting || !machineId}
+                            onChange={(e) => { picker.choose(e.target.value); setResumeFailed(null); }}>
+                            {picker.agents.map((a) => <option key={a} value={a}>{agentName(a)}</option>)}
+                        </select>
+                    </>
                 ) : row ? <SessionControls sessionId={id} controls={controls} agent={meta.flavor} /> : null}
                 aside={row ? <UsageRings meta={rawMeta} messages={tr?.messages ?? []} /> : null}
                 onStop={working && row?.active ? stop : undefined}

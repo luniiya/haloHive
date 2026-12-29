@@ -8,21 +8,21 @@ import { KNOWN_AGENTS } from "./NewSessionScreen";
 
 export function useChatAgents(machineId: string | undefined, previous: string | undefined) {
     const { settings } = useAccountSettings(!!machineId);
-    const [found, setFound] = useState<string[]>([]);
+    const [found, setFound] = useState<string[] | null>(null);
     const [choice, choose] = useState("");
     useEffect(() => {
         if (!machineId) return;
         let live = true;
-        setFound([]);
+        setFound(null);
         void detectAgents(machineId).then((ids) => {
             if (live) setFound(ids);
         });
         return () => { live = false; };
     }, [machineId]);
     const fallback = new Set([...KNOWN_AGENTS, "kimi", "agy"]);
-    const agents = enabledAgents(settings ?? {}, found.length ? found : [...fallback]);
+    const agents = enabledAgents(settings ?? {}, found?.length ? found : [...fallback]);
     const selected = [choice, previous].find((a) => a && agents.includes(a)) ?? agents[0];
-    return { selected, agents, choose };
+    return { selected, agents, choose, detecting: !!machineId && found === null };
 }
 
 // lmchatty imports have a folder and title but no provider session ID or messages.
@@ -57,5 +57,5 @@ export function useImportedHistory(meta: SessionMetadata, empty: boolean) {
         });
         return () => { live = false; };
     }, [empty, path, machineId, providerId]);
-    return history;
+    return empty && (!history || history.machineId === machineId) ? history : undefined;
 }
