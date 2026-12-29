@@ -23,6 +23,7 @@ vi.mock("@/store/store", () => ({
     archiveSession: vi.fn(),
     setSidebarTab: vi.fn(),
 }));
+vi.mock("@/store/accountSettings", () => ({ useAccountSettings: () => ({ settings: {}, error: null, save: vi.fn() }) }));
 vi.mock("./PhoneNav", () => ({ PhoneNav: () => null, useHasAutomations: () => false, useInboxCount: () => 0 }));
 vi.mock("./useRouteMotion", () => ({ useRouteMotion: () => undefined }));
 vi.mock("./ProjectsList", () => ({ ProjectsList: () => null, StoppedFold: () => null }));

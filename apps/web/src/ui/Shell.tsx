@@ -9,10 +9,12 @@ import { displayPath, parseMetadata, sessionLinkTarget, sessionStatus, sessionTi
 import { archiveSession, setSidebarTab, useStore } from "@/store/store";
 import { staleSessions } from "@/sessions/autoArchiveModel";
 import { splitByRunning } from "@/sessions/projectsModel";
+import { chatsShownWithSessions, isChatPath, splitChats } from "@/sessions/chatModel";
+import { useAccountSettings } from "@/store/accountSettings";
 import { ProjectsList, StoppedFold } from "./ProjectsList";
 import { AgentMark, agentMarkId } from "./AgentMark";
 import { Logotype, LogoMark } from "./Brand";
-import { IconArchive, IconBell, IconBookmark, IconCaret, IconChat, IconClock, IconFolder, IconHourglass, IconMachine, IconMore, IconPlus, IconSettings, IconSidebar } from "./icons";
+import { IconArchive, IconBell, IconBookmark, IconCaret, IconChat, IconChats, IconClock, IconFolder, IconHourglass, IconMachine, IconMore, IconPlus, IconSettings, IconSidebar } from "./icons";
 import { FolderEditDialog } from "./OrganizeDialogs";
 import { PillIndicator } from "./PillIndicator";
 import { SidebarLink } from "./SidebarLink";
@@ -126,7 +128,19 @@ function SessionList({ collapsed }: { collapsed: boolean }) {
     const org = useStore((s) => s.org);
     const idx = useMemo(() => orgIndex(org), [org]);
     const [query, setQuery] = useState("");
-    const groups = useMemo(() => groupSessions(Object.values(sessions), idx, query), [sessions, idx, query]);
+    const tab = useStore((s) => s.sidebarTab);
+    const { settings } = useAccountSettings();
+    const withChats = !!settings && chatsShownWithSessions(settings);
+    const allRows = useMemo(() => Object.values(sessions), [sessions]);
+    const split = useMemo(() => splitChats(allRows), [allRows]);
+    // the Chat tab lists chats only; Sessions and Projects are for coding work (chats too, if the owner asked)
+    const chats = tab === "chats";
+    const pool = chats ? split.chats : withChats ? allRows : split.coding;
+    const groups = useMemo(() => {
+        const g = groupSessions(pool, idx, query);
+        // a chat list has no empty folder groups
+        return chats ? { ...g, folders: g.folders.filter((f) => f.rows.length > 0) } : g;
+    }, [pool, idx, query, chats]);
     const [closed, setClosed] = useState<string[]>(() => {
         try {
             return JSON.parse(localStorage.getItem(FOLDERS_KEY) ?? "[]") as string[];
@@ -135,11 +149,9 @@ function SessionList({ collapsed }: { collapsed: boolean }) {
         }
     });
     const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
-    const tab = useStore((s) => s.sidebarTab);
     const pickTab = setSidebarTab;
     useAutoArchive();
     const rest = useMemo(() => splitByRunning(groups.rest), [groups.rest]);
-    const allRows = useMemo(() => Object.values(sessions), [sessions]);
     const now = useNow(30_000);
     const searching = query.trim().length > 0;
     const total = groups.pinned.length + groups.rest.length + groups.folders.reduce((n, g) => n + g.rows.length, 0);
@@ -152,7 +164,7 @@ function SessionList({ collapsed }: { collapsed: boolean }) {
         });
 
     // collapsed, only the session icons are left (and the auto-archive above keeps running)
-    if (collapsed) return <SessionRail pins={idx.pinned} rows={railSessions(groupSessions(allRows, idx))} />;
+    if (collapsed) return <SessionRail pins={idx.pinned} rows={railSessions(groupSessions(pool, idx))} />;
 
     const item = (row: SessionRow) => <SessionLink key={row.id} row={row} now={now} pinned={idx.pinned.has(row.id)} tags={tagLabels(idx, row.id)} />;
 
@@ -163,6 +175,7 @@ function SessionList({ collapsed }: { collapsed: boolean }) {
                     {(
                         [
                             ["sessions", "sessionsTab", IconChat],
+                            ["chats", "chatsTab", IconChats],
                             ["projects", "projects", IconBookmark],
                         ] as const
                     ).map(([id, label, Icon]) => (
@@ -173,21 +186,27 @@ function SessionList({ collapsed }: { collapsed: boolean }) {
                     ))}
                     <PillIndicator />
                 </div>
-                <NavLink to="/new" className="icon-btn icon-btn-small" aria-label={t("newSession")} title={t("newSession")} data-testid="new-session">
-                    <IconPlus size={16} />
-                </NavLink>
+                {chats ? (
+                    <NavLink to="/chat/new" className="icon-btn icon-btn-small" aria-label={t("newChat")} title={t("newChat")} data-testid="new-chat">
+                        <IconPlus size={16} />
+                    </NavLink>
+                ) : (
+                    <NavLink to="/new" className="icon-btn icon-btn-small" aria-label={t("newSession")} title={t("newSession")} data-testid="new-session">
+                        <IconPlus size={16} />
+                    </NavLink>
+                )}
             </div>
             {loaded && !connected && <div className="conn-banner">{t("reconnecting")}</div>}
             {tab === "projects" ? (
                 <nav className="session-list">
-                    <ProjectsList sessions={allRows} item={item} query={query} rowMatches={(r) => matchesQuery(r, idx, query)} />
+                    <ProjectsList sessions={pool} item={item} query={query} rowMatches={(r) => matchesQuery(r, idx, query)} />
                 </nav>
             ) : (
             <nav className="session-list">
-                {loaded && Object.keys(sessions).length === 0 && (
-                    <div className="sidebar-empty">
-                        <strong>{t("noSessions")}</strong>
-                        {t("noSessionsHint")}
+                {loaded && pool.length === 0 && (
+                    <div className="sidebar-empty" data-testid={chats ? "chats-empty" : "sessions-empty"}>
+                        <strong>{t(chats ? "noChats" : "noSessions")}</strong>
+                        {t(chats ? "noChatsHint" : "noSessionsHint")}
                     </div>
                 )}
                 {loaded && searching && total === 0 && <div className="sidebar-empty">{t("noMatches")}</div>}
@@ -227,7 +246,7 @@ function SessionList({ collapsed }: { collapsed: boolean }) {
                 )}
             </nav>
             )}
-            <SearchField value={query} onChange={setQuery} placeholder={t(tab === "projects" ? "searchProjects" : "searchSessions")} testId="session-search" className="sidebar-search-bottom" />
+            <SearchField value={query} onChange={setQuery} placeholder={t(tab === "projects" ? "searchProjects" : chats ? "searchChats" : "searchSessions")} testId="session-search" className="sidebar-search-bottom" />
             {editing && <FolderEditDialog folder={editing} onClose={() => setEditing(null)} />}
         </>
     );
@@ -239,7 +258,7 @@ export function SessionLink({ row, now, tags = [], pinned }: { pinned?: boolean;
     const { pathname } = useLocation();
     // clicking the open session again closes it, back to the main view
     const to = sessionLinkTarget(pathname, row.id);
-    const path = displayPath(meta);
+    const path = isChatPath(meta.path) ? "" : displayPath(meta);
     const link = {
         to, "aria-current": to === "/" ? "page" as const : undefined,
         className: "session-item", "data-unread": unread(row), "data-testid": `row-${row.id}`,
@@ -305,7 +324,7 @@ export function SessionRail({ rows, pins }: { pins: Set<string>; rows: readonly 
                 createPortal(
                     <div className="rail-tip" role="tooltip" style={{ top: tip.top, left: tip.left }}>
                         <strong>{sessionTitle(parseMetadata(tipped.metadata)) || tipped.id.slice(0, 8)}</strong>
-                        <span>{[parseMetadata(tipped.metadata).host, displayPath(parseMetadata(tipped.metadata))].filter(Boolean).join(" · ")}</span>
+                        <span>{[parseMetadata(tipped.metadata).host, isChatPath(parseMetadata(tipped.metadata).path) ? "" : displayPath(parseMetadata(tipped.metadata))].filter(Boolean).join(" · ")}</span>
                     </div>,
                     document.body,
                 )}

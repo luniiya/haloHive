@@ -8,7 +8,7 @@ import { loadAutomationCount, setSidebarTab, useStore, type SidebarTab } from "@
 import { useMarkAllRead } from "./InboxScreen";
 import { officeEnabled } from "@/office/officeSettingsModel";
 import { useAccountSettings } from "@/store/accountSettings";
-import { IconBack, IconBell, IconBookmark, IconChat, IconCheckAll, IconHive, IconMachinePlus, IconClock, IconMachine, IconPlus, IconSettings } from "./icons";
+import { IconBack, IconBell, IconBookmark, IconChat, IconChats, IconCheckAll, IconHive, IconMachinePlus, IconClock, IconMachine, IconPlus, IconSettings } from "./icons";
 import { PillIndicator } from "./PillIndicator";
 
 /** Sessions that need a look (the inbox count). */
@@ -26,8 +26,9 @@ export function useHasAutomations() {
     return (count ?? 0) > 0;
 }
 
-const LISTS: readonly (readonly [SidebarTab, "sessionsTab" | "projects", typeof IconChat])[] = [
+const LISTS: readonly (readonly [SidebarTab, "sessionsTab" | "chatsTab" | "projects", typeof IconChat])[] = [
     ["sessions", "sessionsTab", IconChat],
+    ["chats", "chatsTab", IconChats],
     ["projects", "projects", IconBookmark],
 ];
 
@@ -98,7 +99,13 @@ export function PhoneNav() {
                 </NavLink>
                 <PillIndicator />
             </nav>
-            {home ? (
+            {home && tab === "chats" ? (
+                <span className="menu-wrap">
+                    <Link to="/chat/new" className="icon-btn" aria-label={t("newChat")} title={t("newChat")} data-testid="phone-new-chat">
+                        <IconPlus size={20} />
+                    </Link>
+                </span>
+            ) : home ? (
                 <span className="menu-wrap">
                     <Link to="/new" className="icon-btn" aria-label={t("newSession")} title={t("newSession")} data-testid="phone-new-session">
                         <IconPlus size={20} />

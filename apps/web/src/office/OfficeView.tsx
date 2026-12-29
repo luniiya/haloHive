@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { useNavigate, useSearchParams } from "react-router";
 
 import { t } from "@/i18n";
+import { chatsShownWithSessions, isChatSession } from "@/sessions/chatModel";
 import { machineList } from "@/sessions/newSessionModel";
 import { orgIndex } from "@/sessions/organizationModel";
 import { sessionModel } from "@/sessions/controlsModel";
@@ -93,16 +94,18 @@ function useOfficeSessions(publicSessions?: readonly OfficeSession[]): OfficeSes
     const sessions = useStore((s) => s.sessions);
     const org = useStore((s) => s.org);
     const pinned = useMemo(() => orgIndex(org).pinned, [org]);
+    const { settings } = useAccountSettings(!publicSessions);
+    const withChats = !!settings && chatsShownWithSessions(settings);
     return useMemo(
         () =>
             publicSessions ? [...publicSessions] : toOfficeSessions(
                 Object.values(sessions).map((row) => {
                     const meta = parseMetadata(row.metadata);
                     const harness = agentMarkId(meta.flavor) ?? modelFamily(meta.flavor ?? "") ?? null;
-                    return { id: row.id, status: sessionStatus(row), harness, look: resolveChibiFlavor(harness, sessionModel(meta).modelId), project: sessionProjectKey(row), title: sessionTitle(meta), archived: row.archivedAt != null, pinned: pinned.has(row.id), quietSince: quietSince(row) };
+                    return { id: row.id, status: sessionStatus(row), harness, look: resolveChibiFlavor(harness, sessionModel(meta).modelId), project: sessionProjectKey(row), title: sessionTitle(meta), archived: row.archivedAt != null, pinned: pinned.has(row.id), quietSince: quietSince(row), chat: !withChats && isChatSession(row) };
                 }),
             ),
-        [sessions, publicSessions, pinned],
+        [sessions, publicSessions, pinned, withChats],
     );
 }
 

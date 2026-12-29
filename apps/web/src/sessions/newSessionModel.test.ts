@@ -44,6 +44,12 @@ it("recentFolders: this machine only, newest first, deduplicated", () => {
     expect(recentFolders([s("1", "m", "/a", 1), s("2", "m", "/b", 5), s("3", "x", "/c", 9), s("4", "m", "/a", 7)], "m")).toEqual(["/a", "/b"]);
 });
 
+it("recentFolders: chat folders are not offered as projects", () => {
+    const s = (id: string, path: string, at: number) =>
+        ({ id, activeAt: at, updatedAt: 0, metadata: JSON.stringify({ machineId: "m", path }) }) as unknown as SessionRow;
+    expect(recentFolders([s("1", "/a", 1), s("2", "/home/user/.config/lmchattydata/chat-1", 9)], "m")).toEqual(["/a"]);
+});
+
 it("home expansion both ways", () => {
     expect(expandHome("~/proj ", "/home/a")).toBe("/home/a/proj");
     expect(expandHome("~", "/home/a")).toBe("/home/a");

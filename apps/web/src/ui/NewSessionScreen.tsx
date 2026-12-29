@@ -16,7 +16,8 @@ import { modeLabel } from "./SessionControls";
 
 const LAST_KEY = "halohive.newSession";
 type Last = { machineId?: string; folder?: string; agent?: string; profiles?: Record<string, string> };
-const readLast = (): Last => {
+/** What the last session started with (machine, folder, agent, profile per agent). */
+export const readLast = (): Last => {
     try {
         return JSON.parse(localStorage.getItem(LAST_KEY) ?? "{}") as Last;
     } catch {

@@ -31,7 +31,7 @@ vi.mock("@/modules/encrypt", () => ({
 
 const opaque = (key: string) => createHash("sha256").update(`account-1\u0000${key}`).digest("hex").slice(0, 16);
 
-const { registerPublicHiveShareRoutes } = await import("./registerPublicHiveShareRoutes");
+const { isChatPath, registerPublicHiveShareRoutes } = await import("./registerPublicHiveShareRoutes");
 
 describe("public Hive share routes", () => {
     beforeEach(() => vi.resetAllMocks());
@@ -69,6 +69,28 @@ describe("public Hive share routes", () => {
                 sessions: [{ id: "s1", harness: "claude", project: opaque("m1\u0000/work/hive"), status: "working" }],
             },
         });
+    });
+
+    it("leaves chats out of the public Hive unless the owner shows them with sessions", async () => {
+        const session = (id: string, path: string) => ({ id, metadata: JSON.stringify({ flavor: "claude", machineId: "m1", path }), thinking: false, pendingPermissionRequestCount: 0, pendingUserActionRequestCount: 0, runtimeActivityState: "idle" });
+        const ids = async (v: Record<string, unknown>) => {
+            m.hiveFind.mockResolvedValue({ accountId: "account-1", account: { settings: JSON.stringify({ t: "plain", v }) } });
+            m.sessionFind.mockResolvedValue([session("code", "/work/hive"), session("chat", "/home/user/.config/lmchattydata/chat-1")]);
+            const app = createFakeRouteApp();
+            registerPublicHiveShareRoutes(app as any);
+            const body = await getRouteHandler(app, "GET", "/v1/public-hive/:token")({ params: { token: "secret" } }, createReplyStub());
+            return (body as { hive: { sessions: { id: string }[] } }).hive.sessions.map((s) => s.id);
+        };
+        expect(await ids({})).toEqual(["code"]);
+        expect(await ids({ halohiveChatsWithSessions: true })).toEqual(["code", "chat"]);
+    });
+
+    it("isChatPath matches chat folders only", () => {
+        expect(isChatPath("/home/user/.config/lmchattydata/c")).toBe(true);
+        expect(isChatPath("C:\\Users\\user\\.config\\lmchattydata\\c")).toBe(true);
+        expect(isChatPath("/home/user/.config/lmchattydata")).toBe(false);
+        expect(isChatPath("/work/hive")).toBe(false);
+        expect(isChatPath(null)).toBe(false);
     });
 
     const open = async (settings: string | null) => {
