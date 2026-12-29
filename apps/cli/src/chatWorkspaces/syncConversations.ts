@@ -5,6 +5,7 @@ import { DIRECT_SESSION_LINK_TAG_PREFIX } from '@halohive/protocol';
 
 import { resolveServerHttpBaseUrl } from '@/api/client/serverHttpBaseUrl';
 import { readCredentials, readSettings } from '@/persistence';
+import { updateSessionMetadataWithRetry } from '@/session/metadata/updateSessionMetadataWithRetry';
 import { getOrCreateSessionByTag } from '@/session/transport/http/sessionsHttp';
 import { chatDataRoot } from './chatWorkspaceModel';
 import type { Chat } from './localChats';
@@ -23,12 +24,19 @@ export async function syncConversations(home: string, chats: readonly Chat[]) {
     const result = await getOrCreateSessionByTag({
       credentials, tag, agentState: null, sourceCreatedAtMs: createdAt, sourceUpdatedAtMs: createdAt,
       metadata: {
+        ...(chat.chatIcon ? { chatIcon: chat.chatIcon } : {}),
         kind: 'chat', chatWorkspace: chat.workspace, name: chat.title, title: chat.title,
         flavor: chat.agent, agentId: chat.agent, machineId, homeDir: home,
         path: path.join(chatDataRoot(home), chat.directory), pinned: chat.pinned, createdAt,
       },
     });
     if (result.created) created++;
+    else if (chat.chatIcon) {
+      await updateSessionMetadataWithRetry({
+        token: credentials.token, credentials, sessionId: result.session.id, rawSession: result.session,
+        updater: meta => meta.chatIcon == null ? { ...meta, chatIcon: chat.chatIcon } : meta,
+      });
+    }
     if (chat.pinned) {
       const id = encodeURIComponent(result.session.id);
       await axios.put(`${resolveServerHttpBaseUrl()}/v2/session-organization/pins/${id}`, { pinned: true }, {

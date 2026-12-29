@@ -19,8 +19,10 @@ export function parseLegacyMeta(raw: string) {
     const split = line.indexOf('=');
     if (split > 0) fields.set(line.slice(0, split), line.slice(split + 1));
   }
+  const icon = fields.get('icon')?.trim();
   const created = new Date(Number(fields.get('created')) * 1000);
   return {
+    chatIcon: icon && icon !== '⬜' ? icon : undefined,
     title: fields.get('title'),
     workspace: fields.get('workspace'),
     directory: fields.get('directory'),
