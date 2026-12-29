@@ -1,10 +1,10 @@
-import { getSprite } from "chibi-agents";
+import sprite from "chibi-agents/sprites/deepseek";
 import { detailedChibi } from "./waifuSpriteModel";
 import type { Facing, Head, PixelMap, Pose } from "./chibis";
 
 // A2 Plush & Detailed, from chibi-agents. Keep both supplied tail frames intact at rest:
 // its own idle frame, and the tail raised in `tail_wag2`.
-const { frames, palette } = getSprite("deepseek");
+const { frames, palette } = sprite;
 const rows = frames.idle!;
 const wagRows = frames.tail_wag2!;
 

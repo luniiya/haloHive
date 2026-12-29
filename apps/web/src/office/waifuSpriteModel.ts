@@ -1,4 +1,13 @@
-import { getSprite } from "chibi-agents";
+import claude from "chibi-agents/sprites/claude";
+import deepseek from "chibi-agents/sprites/deepseek";
+import gemini from "chibi-agents/sprites/gemini";
+import glm from "chibi-agents/sprites/glm";
+import gpt from "chibi-agents/sprites/gpt";
+import grok from "chibi-agents/sprites/grok";
+import kimi from "chibi-agents/sprites/kimi";
+import meta from "chibi-agents/sprites/meta";
+import minimax from "chibi-agents/sprites/minimax";
+import qwen from "chibi-agents/sprites/qwen";
 import type { Chibi, Facing, Head, PixelMap, Pose } from "./chibis";
 
 type Compose = (pose: Pose, step: number, facing: Facing) => PixelMap;
@@ -45,10 +54,14 @@ export type WaifuKey = "gpt" | "gemini" | "glm" | "claude" | "qwen" | "grok" | "
 /** The office's Gemini winks with her right eye (x 18-23, rows 14-18); chibi-agents draws it open. */
 const GEMINI_WINK = ["bbbbbb", "SSSSSb", "SSDDDS", "SDSSSD", "SSSSSL"];
 
+// One import per sprite, so the build only ships these and not the whole chibi-agents catalog.
+const PASTEL = { gpt, gemini, glm, claude, qwen, grok, meta, kimi, minimax, deepseek };
+
 /** The front idle frame and palette from chibi-agents. The office composes its own poses from that frame. */
 export function pastelArt(key: WaifuKey | "deepseek"): { rows: string[]; palette: Record<string, string> } {
-    const { frames, palette } = getSprite(key);
-    const rows = frames.idle!;
+    const { frames, palette } = PASTEL[key];
+    // a copy: the imported sprite is shared
+    const rows = frames.idle!.slice();
     if (key === "gemini") GEMINI_WINK.forEach((ink, i) => (rows[14 + i] = rows[14 + i]!.slice(0, 18) + ink + rows[14 + i]!.slice(24)));
     return { rows, palette };
 }
