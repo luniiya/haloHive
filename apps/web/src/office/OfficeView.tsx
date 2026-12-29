@@ -44,7 +44,7 @@ import { dimSprite } from "./styles/night";
 import type { ItemSprite } from "./styles/types";
 import { agentMood } from "./agentCardModel";
 import { AgentPanel } from "./AgentPanel";
-import { IDLE_LEAVE_MS, assignAgents, bubbleOf, departureAt, lookOf, parseAgents, toOfficeSessions, type Agent, type BubbleKind, type OfficeSession } from "./agentsModel";
+import { IDLE_LEAVE_MS, assignAgents, bubbleOf, departureAt, deskReleaseAt, lookOf, parseAgents, toOfficeSessions, type Agent, type BubbleKind, type OfficeSession } from "./agentsModel";
 import { bubbleLabel, loadBubbleFont, measureBubbleText } from "./bubbleFontModel";
 import { BODY, coverOf, focusOn, focusTarget, stepFocus, unfocus, type Focus } from "./cameraFocusModel";
 import { clampCam, fitCam, type Cam, type Cover, type View } from "./cameraModel";
@@ -464,11 +464,15 @@ export function OfficeView({ styleId, fill = false, editable = false, layout: pu
     const [clock, setClock] = useState(() => Date.now());
     // A deadline can fall between office beats, even when no session changes.
     useEffect(() => {
-        const deadline = agents.reduce((next, agent) => Math.min(next, departureAt(agent)), Infinity);
+        let deadline = agents.reduce((next, agent) => Math.min(next, departureAt(agent)), Infinity);
+        for (const session of sessions) {
+            const release = deskReleaseAt(session);
+            if (release > clock) deadline = Math.min(deadline, release);
+        }
         if (!Number.isFinite(deadline)) return;
         const timer = window.setTimeout(() => setClock(Date.now()), Math.max(0, deadline - Date.now()));
         return () => window.clearTimeout(timer);
-    }, [agents]);
+    }, [agents, sessions, clock]);
     const quota = useQuotaMood(publicView, clock);
     const preview = useRef(previewSeason(window.location.search));
     const accessoryPreview = useRef(previewAccessory(window.location.search));
