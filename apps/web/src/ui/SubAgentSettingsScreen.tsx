@@ -27,6 +27,8 @@ import { Dialog } from "./Dialog";
 import { IconBack, IconChevron } from "./icons";
 import { agentName, KNOWN_AGENTS } from "./NewSessionScreen";
 import { BlurSaveText, SwitchSetting } from "./SettingControls";
+import { AgentMark, agentMarkId } from "./AgentMark";
+import { Select } from "./Select";
 
 const INTENT_LABEL = { review: "sagIntentReview", plan: "sagIntentPlan", delegate: "sagIntentDelegate" } as const satisfies Record<Intent, MessageKey>;
 
@@ -189,25 +191,25 @@ function RuleDialog({ rule, onClose, onSave, onDelete }: { rule: GuidanceRule | 
                 <label className="field-label" htmlFor="sag-intent">
                     {t("sagIntent")}
                 </label>
-                <select id="sag-intent" className="input" value={d.intent} onChange={(e) => set("intent", e.target.value as Intent | "")} data-testid="sag-rule-intent">
-                    <option value="">{t("sagAny")}</option>
-                    {INTENTS.map((i) => (
-                        <option key={i} value={i}>
-                            {t(INTENT_LABEL[i])}
-                        </option>
-                    ))}
-                </select>
+                <Select<Intent | "">
+                    id="sag-intent"
+                    className="input"
+                    value={d.intent}
+                    options={[{ value: "", label: t("sagAny") }, ...INTENTS.map((i) => ({ value: i, label: t(INTENT_LABEL[i]) }))]}
+                    onChange={(intent) => set("intent", intent)}
+                    testId="sag-rule-intent"
+                />
                 <label className="field-label" htmlFor="sag-agent">
                     {t("sagAgent")}
                 </label>
-                <select id="sag-agent" className="input" value={d.agentId} onChange={(e) => set("agentId", e.target.value)} data-testid="sag-rule-agent">
-                    <option value="">{t("sagAny")}</option>
-                    {[...new Set([...KNOWN_AGENTS, ...(d.agentId ? [d.agentId] : [])])].map((id) => (
-                        <option key={id} value={id}>
-                            {agentName(id)}
-                        </option>
-                    ))}
-                </select>
+                <Select
+                    id="sag-agent"
+                    className="input"
+                    value={d.agentId}
+                    options={[{ value: "", label: t("sagAny") }, ...[...new Set([...KNOWN_AGENTS, ...(d.agentId ? [d.agentId] : [])])].map((id) => ({ value: id, label: agentName(id), icon: <AgentMark agent={agentMarkId(id)} size={14} /> }))]}
+                    onChange={(agentId) => set("agentId", agentId)}
+                    testId="sag-rule-agent"
+                />
                 <label className="field-label" htmlFor="sag-model">
                     {t("sagModel")}
                 </label>

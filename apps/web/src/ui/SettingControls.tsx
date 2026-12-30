@@ -1,5 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 
+import { Select } from "./Select";
+
 type RowProps = { label: string; hint?: string; testId?: string };
 
 function RowText({ id, label, hint }: { id: string; label: string; hint?: string }) {
@@ -35,13 +37,7 @@ export function SelectSetting<T extends string>({
 }: RowProps & { value: T; options: readonly { value: T; label: string }[]; disabled?: boolean; onChange: (next: T) => void; children?: ReactNode }) {
     const id = useId();
     const select = (
-        <select className="input setting-select" aria-labelledby={id} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as T)} data-testid={testId}>
-            {options.map((o) => (
-                <option key={o.value} value={o.value}>
-                    {o.label}
-                </option>
-            ))}
-        </select>
+        <Select className="input setting-select" aria-labelledby={id} value={value} options={options} disabled={disabled} onChange={onChange} testId={testId} />
     );
     if (!children) {
         return (

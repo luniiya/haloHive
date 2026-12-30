@@ -10,6 +10,7 @@ import { AgentMark, agentMarkId } from "./AgentMark";
 import { IconArchive, IconBack, IconChevron, IconUnarchive } from "./icons";
 import { agentName } from "./NewSessionScreen";
 import { SearchField } from "./SearchField";
+import { Select } from "./Select";
 import { useNow } from "./Shell";
 
 export function ArchivedScreen() {
@@ -88,10 +89,13 @@ export function ArchivedScreen() {
                     </h1>
                     <div className="archive-tools">
                         <SearchField value={query} onChange={setQuery} placeholder={t("searchSessions")} />
-                        <select aria-label={t("agent")} value={agent} onChange={(e) => setAgent(e.target.value)}>
-                            <option value="">{t("archiveAgents")}</option>
-                            {agents.map((id) => <option key={id} value={id}>{agentName(id)}</option>)}
-                        </select>
+                        <Select
+                            aria-label={t("agent")}
+                            value={agent}
+                            options={[{ value: "", label: t("archiveAgents") }, ...agents.map((id) => ({ value: id, label: agentName(id), icon: <AgentMark agent={agentMarkId(id)} size={14} /> }))]}
+                            onChange={setAgent}
+                            testId="archive-agent"
+                        />
                     </div>
                     <div data-testid="archived-list">
                         {(Object.keys(groups) as Array<keyof typeof groups>).map((key) => groups[key].length > 0 && (

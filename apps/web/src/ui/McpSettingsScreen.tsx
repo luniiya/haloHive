@@ -32,6 +32,7 @@ import { Dialog } from "./Dialog";
 import { IconBack, IconChevron } from "./icons";
 import { useMachines } from "./MachinesScreen";
 import { SwitchSetting } from "./SettingControls";
+import { Select } from "./Select";
 
 const TRANSPORT_LABEL = { stdio: "mcpStdio", http: "mcpHttp", sse: "mcpSse" } as const satisfies Record<Transport, MessageKey>;
 
@@ -192,13 +193,14 @@ function ServerDialog({
                 <label className="field-label" htmlFor="mcp-transport">
                     {t("mcpTransport")}
                 </label>
-                <select id="mcp-transport" className="input" value={d.transport} onChange={(e) => set("transport", e.target.value as Transport)} data-testid="mcp-transport">
-                    {TRANSPORTS.map((x) => (
-                        <option key={x} value={x}>
-                            {t(TRANSPORT_LABEL[x])}
-                        </option>
-                    ))}
-                </select>
+                <Select
+                    id="mcp-transport"
+                    className="input"
+                    value={d.transport}
+                    options={TRANSPORTS.map((x) => ({ value: x, label: t(TRANSPORT_LABEL[x]) }))}
+                    onChange={(x) => set("transport", x)}
+                    testId="mcp-transport"
+                />
                 {d.transport === "stdio" ? (
                     <>
                         <label className="field-label" htmlFor="mcp-command">
@@ -237,11 +239,18 @@ function ServerDialog({
                             <div className="text">
                                 <div className="label">{m.host}</div>
                             </div>
-                            <select className="input setting-select" aria-label={m.host} value={triOf(bindingState(places, id, target))} onChange={(e) => place(target, boolOf(e.target.value as Tri))} data-testid={`mcp-machine-${m.id}`}>
-                                <option value="inherit">{t("mcpInherit")}</option>
-                                <option value="on">{t("optOn")}</option>
-                                <option value="off">{t("optOff")}</option>
-                            </select>
+                            <Select<Tri>
+                                className="input setting-select"
+                                aria-label={m.host}
+                                value={triOf(bindingState(places, id, target))}
+                                options={[
+                                    { value: "inherit", label: t("mcpInherit") },
+                                    { value: "on", label: t("optOn") },
+                                    { value: "off", label: t("optOff") },
+                                ]}
+                                onChange={(v) => place(target, boolOf(v))}
+                                testId={`mcp-machine-${m.id}`}
+                            />
                         </div>
                     );
                 })}
@@ -262,13 +271,14 @@ function ServerDialog({
                 ))}
                 {machines.length > 0 && (
                     <div className="mcp-folder-add">
-                        <select className="input" aria-label={t("machine")} value={folderMachine} onChange={(e) => setFolderMachine(e.target.value)} data-testid="mcp-folder-machine">
-                            {machines.map((m) => (
-                                <option key={m.id} value={m.id}>
-                                    {m.host}
-                                </option>
-                            ))}
-                        </select>
+                        <Select
+                            className="input"
+                            aria-label={t("machine")}
+                            value={folderMachine}
+                            options={machines.map((m) => ({ value: m.id, label: m.host }))}
+                            onChange={setFolderMachine}
+                            testId="mcp-folder-machine"
+                        />
                         <input className="input mono-input" aria-label={t("folder")} value={folderPath} placeholder="/home/me/project" spellCheck={false} onChange={(e) => setFolderPath(e.target.value)} data-testid="mcp-folder-path" />
                         <button
                             type="button"

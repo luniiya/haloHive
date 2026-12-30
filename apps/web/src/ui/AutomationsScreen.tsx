@@ -17,13 +17,14 @@ import {
     type IntervalUnit,
     type ScheduleDraft,
 } from "@/sessions/automationsModel";
-import { PERMISSION_MODES, type PermissionMode } from "@/sessions/controlsModel";
+import { PERMISSION_MODES } from "@/sessions/controlsModel";
 import { expandHome, machineList, recentFolders, shortenHome, type MachineInfo } from "@/sessions/newSessionModel";
 import { detectAgents, setAutomationCount, useStore } from "@/store/store";
 import { modeLabel } from "./SessionControls";
 import { Dialog } from "./Dialog";
 import { IconBack } from "./icons";
 import { InfoSection, useMachines } from "./MachinesScreen";
+import { Select } from "./Select";
 import { agentName } from "./NewSessionScreen";
 
 const RUN_LABEL: Record<AutomationRunState, MessageKey> = {
@@ -429,13 +430,14 @@ export function AutomationEditScreen() {
                                     aria-label={t("autoEveryLabel")}
                                     data-testid="auto-every"
                                 />
-                                <select className="input" value={sched.unit} onChange={(e) => setSched({ ...sched, unit: e.target.value as IntervalUnit })} aria-label={t("autoUnit")} data-testid="auto-unit">
-                                    {UNITS.map((u) => (
-                                        <option key={u} value={u}>
-                                            {unitText(2, u).replace(/^\S+\s*/, "")}
-                                        </option>
-                                    ))}
-                                </select>
+                                <Select
+                                    className="input"
+                                    value={sched.unit}
+                                    options={UNITS.map((u) => ({ value: u, label: unitText(2, u).replace(/^\S+\s*/, "") }))}
+                                    onChange={(unit) => setSched({ ...sched, unit })}
+                                    aria-label={t("autoUnit")}
+                                    testId="auto-unit"
+                                />
                             </div>
                         )}
                         {sched.kind === "cron" && (
@@ -506,13 +508,13 @@ export function AutomationEditScreen() {
 
                     <label className="field">
                         <span>{t("permissionMode")}</span>
-                        <select className="input" value={draft.permissionMode} onChange={(e) => set({ permissionMode: e.target.value as PermissionMode })} data-testid="auto-mode">
-                            {PERMISSION_MODES.map((m) => (
-                                <option key={m} value={m}>
-                                    {modeLabel(m)}
-                                </option>
-                            ))}
-                        </select>
+                        <Select
+                            className="input"
+                            value={draft.permissionMode}
+                            options={PERMISSION_MODES.map((m) => ({ value: m, label: modeLabel(m) }))}
+                            onChange={(permissionMode) => set({ permissionMode })}
+                            testId="auto-mode"
+                        />
                     </label>
 
                     <label className="field">

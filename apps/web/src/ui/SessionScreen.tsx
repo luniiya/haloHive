@@ -41,6 +41,7 @@ import { machineTerminalEnabled } from "@/sessions/machinesModel";
 import { withSummary } from "@/sessions/sessionActionsModel";
 import { PillIndicator } from "./PillIndicator";
 import { AgentMark, agentMarkId } from "./AgentMark";
+import { Select } from "./Select";
 import { slashCommands } from "@/sessions/slashModel";
 
 /** Header title; double-click edits it in place (Enter or leaving the field saves, Escape cancels). */
@@ -434,14 +435,12 @@ function SessionView({ id }: { id: string }) {
                 onSendNow={canSendNow ? sendNow : undefined}
                 controls={closedChat ? (
                     <>
-                        <select className="choice" aria-label={t("machine")} value={machine?.id ?? ""} disabled={resuming || !machineId}
-                            onChange={(e) => { chooseMachine(e.target.value); setResumeFailed(null); }}>
-                            {choices.map((m) => <option key={m.id} value={m.id} disabled={!m.online}>{m.host}</option>)}
-                        </select>
-                        <select className="choice" aria-label={t("agent")} value={agent} disabled={resuming || picker.detecting || !machineId}
-                            onChange={(e) => { picker.choose(e.target.value); setResumeFailed(null); }}>
-                            {picker.agents.map((a) => <option key={a} value={a}>{agentName(a)}</option>)}
-                        </select>
+                        <Select className="choice" aria-label={t("machine")} value={machine?.id ?? ""} disabled={resuming || !machineId}
+                            options={choices.map((m) => ({ value: m.id, label: m.host, disabled: !m.online }))}
+                            onChange={(id) => { chooseMachine(id); setResumeFailed(null); }} testId="chat-machine" />
+                        <Select className="choice" aria-label={t("agent")} value={agent ?? ""} disabled={resuming || picker.detecting || !machineId}
+                            options={picker.agents.map((a) => ({ value: a, label: agentName(a), icon: <AgentMark agent={agentMarkId(a)} size={14} /> }))}
+                            onChange={(a) => { picker.choose(a); setResumeFailed(null); }} testId="chat-agent" />
                     </>
                 ) : row ? <SessionControls sessionId={id} controls={controls} agent={meta.flavor} /> : null}
                 aside={row ? <UsageRings meta={rawMeta} messages={tr?.messages ?? []} /> : null}

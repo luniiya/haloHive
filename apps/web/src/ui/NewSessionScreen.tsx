@@ -10,6 +10,7 @@ import { defaultPermissionMode } from "@/sessions/settingsModel";
 import { useAccountSettings } from "@/store/accountSettings";
 import { machineCall, detectAgents, loadMachines, spawnSession, useStore } from "@/store/store";
 import { ModelPicker } from "./ModelPicker";
+import { Select } from "./Select";
 import { Dialog } from "./Dialog";
 import { IconBack } from "./icons";
 import { modeLabel } from "./SessionControls";
@@ -245,13 +246,13 @@ export function NewSessionScreen() {
                             {profiles.length > 1 && (
                                 <label className="field">
                                     <span>{t("profile")}</span>
-                                    <select className="input" value={profile?.id ?? ""} onChange={(e) => setPickedProfiles((p) => ({ ...p, [agent]: e.target.value }))} data-testid="profile">
-                                        {profiles.map((p) => (
-                                            <option key={p.id} value={p.id}>
-                                                {p.name}
-                                            </option>
-                                        ))}
-                                    </select>
+                                    <Select
+                                        className="input"
+                                        value={profile?.id ?? ""}
+                                        options={profiles.map((p) => ({ value: p.id, label: p.name }))}
+                                        onChange={(id) => setPickedProfiles((p) => ({ ...p, [agent]: id }))}
+                                        testId="profile"
+                                    />
                                     {profileEnv && profileEnv.fromMachine.length > 0 && <p className="field-note">{t("profileFromMachine").replace("{names}", profileEnv.fromMachine.join(", "))}</p>}
                                 </label>
                             )}
@@ -273,13 +274,7 @@ export function NewSessionScreen() {
 
                             <label className="field">
                                 <span>{t("permissionMode")}</span>
-                                <select className="input" value={mode} onChange={(e) => setPickedMode(e.target.value as PermissionMode)} data-testid="mode">
-                                    {PERMISSION_MODES.map((m) => (
-                                        <option key={m} value={m}>
-                                            {modeLabel(m)}
-                                        </option>
-                                    ))}
-                                </select>
+                                <Select className="input" value={mode} options={PERMISSION_MODES.map((m) => ({ value: m, label: modeLabel(m) }))} onChange={setPickedMode} testId="mode" />
                             </label>
 
                             <label className="field">
